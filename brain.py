@@ -3,6 +3,7 @@
 import atexit
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.request
@@ -11,7 +12,7 @@ from pathlib import Path
 MIMVOX = r"C:\Workspace\Projects\mimvox\data\runtime"
 LLAMA = MIMVOX + r"\llama\llama-server.exe"
 CUDA = MIMVOX + r"\engine\.venv\Lib\site-packages\torch\lib"  # NVIDIA files, needed to use the video card
-MODEL = Path(__file__).parent / "models" / "Qwen3.5-4B-Q4_K_M.gguf"
+MODEL = Path(__file__).parent / "models" / "Qwen3.5-4B-heretic.i1-Q4_K_M.gguf"  # the original: Qwen3.5-4B-Q4_K_M.gguf
 PORT = 8777
 URL = f"http://127.0.0.1:{PORT}"
 REMEMBER = 20  # how many past messages the AI sees
@@ -45,6 +46,7 @@ def start():
     """Start the AI server and wait until the model is loaded."""
     server = subprocess.Popen(
         [LLAMA, "-m", str(MODEL), "--port", str(PORT), "-c", "8192", "-np", "1",
+         "-lm", "none",  # do not keep a copy of the model in RAM, the video card has it
          "--reasoning", "off", "--no-ui", "--offline"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -62,8 +64,19 @@ def start():
     raise SystemExit("The AI server could not start.")
 
 
-def ask(text):
-    """Send a message and return {"emotion": ..., "say": ...}."""
+def readable(answer):
+    """Turn the JSON written so far into "(emotion) words"."""
+    emotion = re.search(r'"emotion":\s*"(\w+)"', answer)
+    say = re.search(r'"say":\s*"((?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*)', answer)
+    if not emotion or not say:
+        return ""
+    return f"({emotion[1]}) " + json.loads(f'"{say[1]}"')
+
+
+def ask(text, show):
+    """Send a message and return {"emotion": ..., "say": ...}.
+
+    The AI writes word by word. show() gets each new bit of text as it comes."""
     history.append({"role": "user", "content": text})
     body = {
         "messages": [{"role": "system", "content": PROMPT}, *history[-REMEMBER - 1:]],
@@ -72,18 +85,29 @@ def ask(text):
         "top_p": 0.8,
         "top_k": 20,
         "max_tokens": 400,
+        "stream": True,
     }
     request = urllib.request.Request(
         URL + "/v1/chat/completions",
         json.dumps(body).encode(),
         {"Content-Type": "application/json"},
     )
+    answer = shown = ""
     with urllib.request.urlopen(request) as response:
-        answer = json.load(response)["choices"][0]["message"]["content"]
+        for line in response:
+            if not line.startswith(b"data: {"):
+                continue
+            for choice in json.loads(line[6:])["choices"]:
+                answer += choice["delta"].get("content") or ""
+            now = readable(answer)
+            show(now[len(shown):])
+            shown = now
     try:
         result = json.loads(answer)
     except json.JSONDecodeError:  # the answer was too long and got cut off
         history.pop()
-        return {"emotion": "neutral", "say": "Sorry, I rambled too long. Ask me again?"}
+        sorry = "Sorry, I rambled too long. Ask me again?"
+        show(f"... {sorry}")
+        return {"emotion": "neutral", "say": sorry}
     history.append({"role": "assistant", "content": answer})
     return result
