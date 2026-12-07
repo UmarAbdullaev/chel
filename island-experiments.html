@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chel's island (experiments)</title>
+<!-- Only for trying things out. The eyes, moods and timing are copied from island-mockup.html. -->
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { --strip: #2d2d30; --page: #1f1f21; --text: #c9c9c9; --on: #fff;
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: #262626; color: #eaeaea; font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+  body.black { --strip: #000; --page: #333; --text: #b9b9b9; }
+  body.light { --strip: #dfe3ea; --page: #fff; --text: #444; --on: #111; }
+
+  /* a maximized app window */
+  .window { height: 82px; background: var(--page); }
+  .strip { height: 40px; background: var(--strip); display: flex; align-items: flex-end; padding-left: 8px; overflow: hidden; }
+  .tab { height: 34px; padding: 0 12px; display: flex; align-items: center; color: var(--text); font-size: 12px; width: 130px; border-radius: 8px 8px 0 0; }
+  .tab.on { background: var(--page); color: var(--on); }
+  .caption { margin-left: auto; height: 40px; display: flex; }
+  .caption span { width: 46px; display: grid; place-items: center; font: 10px "Segoe Fluent Icons", "Segoe MDL2 Assets"; color: var(--on); }
+
+  canvas { display: block; pointer-events: none; }
+  #live { position: fixed; top: 0; left: 0; z-index: 3; }
+
+  /* what is inside her when she is open */
+  #panel { position: fixed; top: 0; left: 0; width: 308px; z-index: 4; visibility: hidden; font-size: 13px; }
+  #words { min-height: 42px; margin: 0 0 10px; text-align: center; line-height: 21px; color: #dcdcdc; }
+  #row { display: flex; gap: 8px; }
+  #row input, #panel button { height: 34px; border: 0; border-radius: 17px; padding: 0 14px; background: #1c1c1e; color: #fff; font: inherit; }
+  #row input { flex: 1; min-width: 0; }
+  #row input::placeholder { color: #9a9a9a; }
+  #panel button:hover { background: #2c2c2e; }
+  #panel button.icon { width: 34px; padding: 0; font: 15px "Segoe Fluent Icons", "Segoe MDL2 Assets"; }
+  #top { display: flex; align-items: center; justify-content: space-between; }
+  #top b { font-size: 14px; font-weight: 600; }
+  #preview { margin: 10px 0 8px; border-radius: 10px; overflow: hidden; background: linear-gradient(var(--strip) 40px, var(--page) 40px); }
+  #switches { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  #switches label { height: 32px; display: flex; align-items: center; gap: 9px; }
+  #switches input { width: 17px; height: 17px; margin: 0; accent-color: #4ab6ff; }
+  .slider { height: 32px; display: grid; grid-template-columns: 104px 1fr 42px; align-items: center; gap: 10px; }
+  .slider input { width: 100%; margin: 0; accent-color: #4ab6ff; }
+  .slider output { text-align: right; color: #b8b8b8; font-variant-numeric: tabular-nums; }
+  .slider.off { color: #8a8a8a; }
+  :focus-visible { outline: 2px solid #4ab6ff; outline-offset: 2px; }
+
+  main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 310px 24px 36px; }
+  #stage { overflow: hidden; border-radius: 12px; background: var(--page); position: relative; }
+  #stage i { position: absolute; inset: 0 0 auto; background: var(--strip); }
+  #stage canvas { position: relative; }
+  main p { margin: 12px 0 0; color: #bdbdbd; }
+
+  #controls { position: sticky; bottom: 0; z-index: 2; background: #1b1b1b; padding: 12px 24px; display: flex; flex-wrap: wrap; gap: 8px 28px; justify-content: center; }
+  .group { display: flex; flex-wrap: wrap; gap: 6px; }
+  .group button { height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: #363636; color: #fff; font: inherit; font-size: 13px; }
+  .group button:hover { background: #454545; }
+  .group button[aria-pressed=true] { background: #d7ecff; color: #06243f; }
+</style>
+
+<div class="window">
+  <div class="strip">
+    <div class="tab">Inbox</div><div class="tab">YouTube</div><div class="tab on">New tab</div>
+    <div class="caption" aria-hidden="true"><span>&#xE921;</span><span>&#xE923;</span><span>&#xE8BB;</span></div>
+  </div>
+</div>
+<canvas id="live"></canvas>
+<div id="panel">
+  <div id="talk-view">
+    <p id="words"></p>
+    <div id="row"><input placeholder="Type to Chel" aria-label="Type to Chel"><button id="nap">Nap</button><button class="icon" id="gear" aria-label="Settings" title="Settings">&#xE713;</button></div>
+  </div>
+  <div id="settings-view" hidden>
+    <div id="top"><button class="icon" id="back" aria-label="Back" title="Back">&#xE72B;</button><b>Settings</b><button id="reset">Reset</button></div>
+    <div id="preview"><canvas></canvas></div>
+    <div id="switches"></div>
+    <div id="sliders"></div>
+  </div>
+</div>
+
+<main>
+  <div id="stage"><i></i><canvas></canvas></div>
+  <p>Enlarged. Point at the real one at the top of the page to open her, then press the gear.</p>
+</main>
+
+<div id="controls">
+  <div class="group" role="group" aria-label="Moments">
+    <button data-do="talk">Talk to her</button>
+    <button data-do="nap">Nap or wake</button>
+    <button data-do="peek">Talk while she naps</button>
+    <button data-do="trouble">Something went wrong</button>
+  </div>
+  <div class="group" id="moods" role="group" aria-label="Moods"></div>
+  <div class="group" id="windows" role="group" aria-label="Window color"></div>
+</div>
+
+<script>
+// ---------- Settings ----------
+// Each one: its name, how it starts, what the small preview shows while you change it, and for a slider [lowest, highest, step, unit].
+const SETTINGS = {
+  body:     { name: "Body", start: true, demo: "rest" },
+  floating: { name: "Floating", start: true, demo: "rest" },
+  bubble:   { name: "Bubble", start: true, demo: "listening" },
+  light:    { name: "Edge light", start: true, demo: "listening" },
+  shy:      { name: "Shy", start: false, demo: "hide" },
+  size:     { name: "Size", start: 105, demo: "rest", slider: [80, 140, 5, "%"] },
+  grow:     { name: "Grows to talk", start: 140, demo: "grown", slider: [0, 150, 10, "%"] },
+  eyes:     { name: "Eyes", start: 95, demo: "rest", slider: [70, 130, 5, "%"] },
+  stay:     { name: "Stays out for", start: 8, demo: "", slider: [2, 30, 1, " s"], needs: "shy" },
+};
+const set = {};
+for (const key in SETTINGS) set[key] = SETTINGS[key].start;
+try { const saved = JSON.parse(localStorage.getItem("chel-island")) || {}; for (const key in set) if (typeof saved[key] === typeof set[key]) set[key] = saved[key]; } catch {}
+const save = () => { try { localStorage.setItem("chel-island", JSON.stringify(set)); } catch {} };  // some previews can't save
+
+// ---------- Sizes at 100% ----------
+// [width, height, corner, eye size]. Title bars are 40 high.
+const ATTACHED = { rest: [72, 28, 13, 12], active: [104, 38, 17, 19], nap: [52, 16, 8, 9], note: [0, 34, 15, 15] };
+const FLOATING = { rest: [66, 26, 13, 12], active: [104, 31, 15.5, 17], nap: [42, 13, 6.5, 8], note: [0, 30, 15, 14] };
+const PEEK = { rest: 11, nap: 6 };  // how many pixels of her you still see when she hides
+const STAY = { mouse: 2, nap: 2 };  // how many seconds she stays out after the mouse left, and after falling asleep
+
+// ---------- Her eyes (copied from island-mockup.html) ----------
+const EYE = { w: 1.34, h: 1, tilt: 3, top: 0, slope: 0, topArch: 0, bot: 0, botArch: 0 };
+const FACE = { gap: 2.2, x: 0, y: 0, roll: 0, light: 1 };
+const LOOKS = {
+  neutral:   {},
+  happy:     { both: { h: 1, w: 1.52, bot: .4, botArch: .36, tilt: -3 }, gap: 2.3, y: .06, light: 1.1 },
+  playful:   { left: { h: 1.06, bot: .16, botArch: .14 }, right: { h: .98, w: 1.46, bot: .4, botArch: .36, tilt: -2 }, roll: -7, light: 1.08 },
+  sarcastic: { left: { top: .46, slope: .02 }, right: { top: .3, slope: -.1, h: 1.04 }, x: .3, roll: 3 },
+  sad:       { both: { h: .96, w: 1.18, top: .24, slope: -.34, tilt: -7 }, gap: 2.08, y: .16, light: .72 },
+  angry:     { both: { h: .96, w: 1.52, top: .46, slope: .2, tilt: 5 }, gap: 2.2, y: -.04, light: 1.12 },
+  surprised: { both: { h: 1.32, w: 1.36, tilt: 0 }, gap: 2.4, y: -.05, light: 1.2 },
+  listening: { both: { h: 1.14, w: 1.3, tilt: 1 }, gap: 2.24, roll: 4, light: 1.12 },
+  thinking:  { both: { h: .86, top: .1, tilt: 2 }, x: .42, y: -.24, light: .95 },
+  sleepy:    { both: { top: .56, topArch: -.06, h: .98 }, y: .1, light: .6 },
+  asleep:    { both: { h: .1, w: 1.22, tilt: -2 }, y: .18, light: .34 },
+  puzzled:   { left: { h: 1.16, w: 1.2 }, right: { h: .8, top: .16, slope: -.06 }, roll: -6 },
+  peeking:   { left: { h: .1, w: 1.22, tilt: -2 }, right: { top: .5, h: .9 }, y: .1, light: .6, roll: -3 },
+};
+const MOODS = ["neutral", "happy", "playful", "sarcastic", "sad", "angry", "surprised"];
+const SPEED = { x: 26, y: 26, top: 24, bot: 22, light: 12, roll: 13, default: 18 };
+
+const calmMotion = matchMedia("(prefers-reduced-motion: reduce)");
+function spring(store, key, goal, dt, speed, bounce = 1) {
+  if (calmMotion.matches) bounce = 1;
+  const v = "v_" + key;
+  if (!(v in store)) { store[key] ??= goal; store[v] = 0; }
+  const steps = Math.max(1, Math.ceil(dt / .004)), t = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    store[v] += ((goal - store[key]) * speed * speed - 2 * bounce * speed * store[v]) * t;
+    store[key] += store[v] * t;
+  }
+  return store[key];
+}
+
+// ---------- What she is doing: one Chel, shown in every body (copied, with words in short pieces added) ----------
+const face = { bob: 0 };
+let look = "neutral", mood = "neutral", state = "rest", napping = false, note = "", run = 0, time = 0;
+let level = 0, levelGoal = 0, blink = 0, blinkAt = 2, blinkStart = -1, glance = { x: 0, y: 0 }, glanceAt = 3;
+let pieces = [], spokeAt = 0;
+const mouse = { x: innerWidth / 2, y: 400, moved: -9 };
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
+const doBlink = () => { if (blinkStart < 0 && !napping) blinkStart = time; };
+let stirred = -99;  // when her look last changed
+function show(name) { if (look !== name) { look = name; stirred = time; if (!["asleep", "sleepy"].includes(name)) doBlink(); } }
+
+async function talk() {
+  const me = ++run, gone = () => me !== run;
+  if (napping) { await wake(); if (run !== me + 1) return; run = me; }
+  note = "";
+  state = "listening"; show("listening"); $("words").textContent = "Listening";
+  await wait(2300); if (gone()) return;
+  state = "thinking"; level = levelGoal = 0; show("thinking"); $("words").textContent = "You: tell me something fun";
+  await wait(600); if (gone()) return; glance.x = -.75;
+  await wait(650); if (gone()) return; glance.x = 0;
+  const lines = [["playful", "Octopuses have three hearts. Greedy, if you ask me."], ["happy", "Wombat poop is cube shaped. You're welcome."], ["surprised", "Bananas are berries, and strawberries are not!"], ["sarcastic", "Fun? It's two in the morning. Sleep is fun."]];
+  const [feeling, words] = lines[me % lines.length];
+  pieces = words.match(/.{1,27}(\s|$)/g).map(piece => piece.trim()); spokeAt = time;
+  mood = feeling; state = "speaking"; show(feeling); $("words").textContent = words; press();
+  await wait(3600); if (gone()) return;
+  state = "rest"; levelGoal = 0;
+  await wait(1500); if (gone()) return;
+  mood = "neutral"; show("neutral"); press();
+}
+async function nap() {
+  const me = ++run; note = ""; levelGoal = 0;
+  state = "rest"; show("sleepy"); $("words").textContent = "Going to sleep";
+  await wait(550); if (me !== run) return; look = "neutral";
+  await wait(260); if (me !== run) return; look = "sleepy";
+  await wait(700); if (me !== run) return;
+  napping = true; look = "asleep"; $("nap").textContent = "Wake up"; $("words").textContent = "Napping. The graphics card is all yours.";
+}
+async function wake() {
+  const me = ++run; state = "waking"; $("words").textContent = "Waking up";
+  look = "sleepy"; await wait(900); if (me !== run) return;
+  look = "asleep"; await wait(500); if (me !== run) return;
+  look = "sleepy"; await wait(700); if (me !== run) return;
+  napping = false; doBlink(); look = "surprised"; await wait(420); if (me !== run) return;
+  glance.x = -.5; show("neutral"); await wait(420); if (me !== run) return;
+  glance.x = .5; await wait(420); if (me !== run) return;
+  glance.x = 0; state = "rest"; awake(); mood = "neutral"; press();
+}
+async function peek() {
+  if (!napping) { const me = run + 1; await nap(); await wait(1300); if (me !== run) return; }
+  const me = ++run; state = "rest"; look = "peeking"; await wait(1500); if (me === run) look = "asleep";
+}
+async function trouble() {
+  const me = ++run; state = "rest"; levelGoal = 0; awake(); show("puzzled"); note = "I heard nothing. Is the mic on?";
+  await wait(3200); if (me !== run) return; note = ""; mood = "neutral"; show("neutral"); press();
+}
+function awake() { napping = false; $("nap").textContent = "Nap"; $("words").textContent = "Hold right Ctrl and talk, or type."; }
+
+function updateFace(dt) {
+  time += dt;
+  const want = LOOKS[look], asleep = napping && look === "asleep";
+  if (time > blinkAt && state !== "waking") { doBlink(); blinkAt = time + (Math.random() < .18 ? .28 : 2.4 + Math.random() * 3.6); }
+  if (blinkStart >= 0) {
+    const t = time - blinkStart;
+    blink = t < .07 ? t / .07 : t < .1 ? 1 : 1 - (t - .1) / .13;
+    if (t > .23) { blink = 0; blinkStart = -1; }
+    blink = blink * blink * (3 - 2 * blink);
+  }
+  if (state === "rest" && !napping) {
+    if (time - mouse.moved < 1.2) {
+      glance.x = clamp((mouse.x - live.now.x) / 420, -1, 1) * .6;
+      glance.y = clamp((mouse.y - 14) / 420, -.3, 1) * .3;
+    } else if (time > glanceAt) {
+      const away = Math.random() < .45;
+      glance = { x: away ? (Math.random() - .5) * .9 : 0, y: away ? (Math.random() - .4) * .25 : 0 };
+      glanceAt = time + 1.2 + Math.random() * 3.5;
+      if (Math.abs(glance.x) > .3 && Math.random() < .5) doBlink();
+    }
+  } else if (state !== "thinking" && state !== "waking") glance.x = glance.y = 0;
+  if (state === "speaking" || state === "listening") {
+    const beat = Math.sin(time * 17) * .5 + Math.sin(time * 11.3 + 1) * .35 + Math.sin(time * 29) * .25;
+    levelGoal = Math.max(0, beat) * (Math.sin(time * 2.1) > -.75 ? 1 : 0) * (state === "speaking" ? 1 : .6);
+  }
+  level += (levelGoal - level) * Math.min(1, dt * 22);
+  const calm = look === "surprised" ? .55 : 1;
+  for (const side of ["left", "right"]) {
+    const eye = { ...EYE, ...want.both, ...want[side] };
+    for (const key in eye) spring(face, side + key, eye[key], dt, SPEED[key] || SPEED.default, calm);
+  }
+  for (const key in FACE) {
+    let goal = key in want ? want[key] : FACE[key];
+    if (key === "x" || key === "y") goal += glance[key];
+    if (key === "light" && asleep) goal += Math.sin(time * 1.3) * .08;  // breathing
+    spring(face, key, goal, dt, SPEED[key] || SPEED.default, key === "gap" ? calm : 1);
+  }
+  face.bob += ((state !== "rest" ? Math.sin(time * 2.4) * .035 : 0) - face.bob) * Math.min(1, dt * 6);
+}
+
+// ---------- Drawing the eyes ----------
+const spare = document.createElement("canvas");
+function outline(ctx, side, S) {
+  const e = key => face[side + key], inner = side === "left" ? 1 : -1;
+  const talkH = state === "speaking" ? level * .16 : state === "listening" ? level * .1 : 0;
+  const W = e("w") * S * (1 + blink * .1 - talkH * .25), H = Math.max(.07 * S, e("h") * S * (1 - blink * .93) * (1 + talkH));
+  const up = [], down = [], N = 48;
+  for (let i = 0; i <= N; i++) {
+    const x = Math.cos(Math.PI * (1 - i / N)) * W / 2, u = x / (W / 2), arch = 1 - u * u;
+    const oval = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 2.06)), 1 / 2.06) * H / 2;
+    const a = Math.max(-oval, -H / 2 + H * (e("top") + e("slope") * u * inner * .5 - e("topArch") * arch));
+    const b = Math.min(oval, H / 2 - H * (e("bot") + e("botArch") * arch));
+    if (a < b) { up.push([x, a]); down.unshift([x, b]); }
+  }
+  ctx.beginPath(); [...up, ...down].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+}
+// px: how many real pixels one unit is. ink: for a light background, darker and without glow.
+function eyes(ctx, cx, cy, S, px, ink = false) {
+  const w = S * 6, h = S * 4;
+  spare.width = Math.ceil(w * px); spare.height = Math.ceil(h * px);
+  const s = spare.getContext("2d"); s.scale(px, px); s.lineJoin = "round";
+  const colors = ink ? ["#0b62d6", "#0757c4", "#044aad"] : ["#2f9ffb", "#1b86f0", "#0d6bdc"];
+  for (const side of ["left", "right"]) {
+    const sign = side === "left" ? -1 : 1;
+    s.save();
+    s.translate(w / 2, h / 2); s.rotate(face.roll * Math.PI / 180);
+    s.translate((sign * face.gap / 2 + face.x * .62) * S, (face.y * .8 + face.bob) * S); s.scale(1 - .16 * Math.max(0, face.x * sign), 1);
+    s.rotate(-sign * face[side + "tilt"] * Math.PI / 180);
+    const glow = s.createRadialGradient(0, 0, 0, 0, 0, S * .85);
+    glow.addColorStop(0, colors[0]); glow.addColorStop(.6, colors[1]); glow.addColorStop(1, colors[2]);
+    s.fillStyle = s.strokeStyle = glow; s.lineWidth = S * .09;
+    outline(s, side, S); s.fill(); s.stroke();
+    s.restore();
+  }
+  const lines = clamp((S * devicePixelRatio - 16) / 22, 0, 1);
+  if (lines && !ink) {
+    const gap = Math.max(3 / px, S / 9.5);
+    s.globalCompositeOperation = "destination-out"; s.fillStyle = `rgba(0,0,0,${.42 * lines})`;
+    for (let y = 0; y < h; y += gap) s.fillRect(0, y, w, gap * .34);
+  }
+  const light = face.light + (state === "speaking" ? level * .18 : 0);
+  const layer = (blur, alpha) => { ctx.filter = blur ? `blur(${blur * px}px)` : "none"; ctx.globalAlpha = clamp(alpha, 0, 1); ctx.drawImage(spare, cx - w / 2, cy - h / 2, spare.width / px, spare.height / px); };
+  ctx.save();
+  if (ink) layer(0, .35 + light * .65);
+  else {
+    ctx.globalCompositeOperation = "lighter"; layer(S * .36, .42 * light); layer(S * .13, .3 * light);
+    ctx.globalCompositeOperation = "source-over"; layer(S * .026, light);
+  }
+  ctx.restore();
+}
+
+// ---------- Drawing the body ----------
+// b is the body right now: x (its middle), y (its top), w, h, r. bud is the bubble next to it, or nothing.
+function attached(ctx, b) {
+  const l = b.x - b.w / 2, r = b.x + b.w / 2, low = Math.max(2, b.y + b.h), c = Math.max(0, Math.min(b.r, low / 2, b.w / 2)), ear = Math.min(7, low - c);
+  ctx.fillStyle = "#000"; ctx.beginPath();
+  ctx.moveTo(l - ear, 0); ctx.quadraticCurveTo(l, 0, l, ear); ctx.lineTo(l, low - c); ctx.arcTo(l, low, l + c, low, c);
+  ctx.lineTo(r - c, low); ctx.arcTo(r, low, r, low - c, c); ctx.lineTo(r, ear); ctx.quadraticCurveTo(r, 0, r + ear, 0);
+  ctx.fill();
+}
+function pill(ctx, b) { ctx.beginPath(); ctx.roundRect(b.x - b.w / 2, b.y, b.w, b.h, Math.max(0, Math.min(b.r, b.w / 2, b.h / 2))); }
+// Two capsules next to each other that stick together when they are close, column by column.
+function pair(ctx, b, bud) {
+  if (!bud) return pill(ctx, b);
+  const middle = b.y + b.h / 2, pull = clamp(bud.w * .6, .1, 13), tall = Math.max(b.h, bud.h) / 2 + 4;
+  const away = (p, x, y) => { const r = Math.min(p.r, p.w / 2, p.h / 2), qx = Math.abs(x - p.x) - p.w / 2 + r, qy = y - p.h / 2 + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; };
+  const inside = (x, y) => { const p = away(b, x, y), q = away(bud, x, y), h = Math.max(0, pull - Math.abs(p - q)); return Math.min(p, q) - h * h / (4 * pull) < 0; };
+  let part = [];
+  const finish = () => {
+    if (part.length > 1) {
+      part.forEach(([x, y], i) => i ? ctx.lineTo(x, middle - y) : ctx.moveTo(x, middle - y));
+      for (const [x, y] of part.reverse()) ctx.lineTo(x, middle + y);
+      ctx.closePath();
+    }
+    part = [];
+  };
+  ctx.beginPath();
+  const end = Math.max(b.x + b.w / 2, bud.x + bud.w / 2) + 3;
+  for (let x = Math.min(b.x - b.w / 2, bud.x - bud.w / 2) - 1; x < end; x += .5) {
+    if (!inside(x, 0)) { finish(); continue; }
+    let low = 0, high = tall; for (let i = 0; i < 9; i++) { const y = (low + high) / 2; if (inside(x, y)) low = y; else high = y; }
+    part.push([x, low]);
+  }
+  finish();
+}
+function floating(ctx, b, bud, px) {
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = 7 * px; ctx.shadowOffsetY = 2 * px;
+  ctx.fillStyle = "#000"; pair(ctx, b, bud); ctx.fill(); ctx.restore();
+  const light = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);  // a thin rim, lit from above
+  light.addColorStop(0, "rgba(255,255,255,.34)"); light.addColorStop(.5, "rgba(255,255,255,.09)"); light.addColorStop(1, "rgba(255,255,255,.2)");
+  ctx.strokeStyle = light; ctx.lineWidth = .8; pair(ctx, b, bud); ctx.stroke();
+}
+function paint(ctx, b, bud, isle) {
+  const solid = clamp(isle.now.solid, 0, 1), loose = set.floating || b.y > 1.5;  // when Floating goes off she joins the edge once she touches it
+  if (loose && solid > .99) return floating(ctx, b, bud, isle.px);  // only here the bubble sticks to her like a liquid
+  ctx.save();
+  if (bud) { ctx.globalAlpha = clamp((bud.w - 8) / 20, 0, 1); floating(ctx, bud, null, isle.px); }
+  ctx.globalAlpha = solid;
+  if (solid > .01) { if (loose) floating(ctx, b, null, isle.px); else attached(ctx, b); }
+  ctx.restore();
+}
+// What is in the bubble: your voice, dots, or words. Visible once the bubble has its size.
+function inBubble(ctx, bud, isle) {
+  const ready = isle.budKind ? clamp(1 - Math.abs(isle.now.budW - isle.budGoal) / 12, 0, 1) : 0, middle = bud.y + bud.h / 2;
+  if (!ready) return;
+  ctx.save(); ctx.globalAlpha = ready; ctx.fillStyle = "#cfe6ff";
+  if (isle.budKind === "listening") for (let i = 0; i < 5; i++) {
+    const tall = Math.min(bud.h - 8, 3 + isle.level * 22 * (.45 + .55 * Math.abs(Math.sin(time * (7 + i * 1.7) + i * 2))));
+    ctx.beginPath(); ctx.roundRect(bud.x - 12.25 + i * 5.5, middle - tall / 2, 2.5, tall, 1.25); ctx.fill();
+  } else if (isle.budKind === "thinking") for (let i = 0; i < 3; i++) {
+    ctx.globalAlpha = ready * (.35 + .65 * Math.max(0, Math.sin(time * 6 - i * .9)));
+    ctx.beginPath(); ctx.arc(bud.x - 7 + i * 7, middle, 1.9, 0, 7); ctx.fill();
+  } else write(ctx, isle.budText, bud.x - bud.w / 2 + 14, middle);
+  ctx.restore();
+}
+// Light along the edge of the screen. It starts at her sides, and the louder the voice, the further it goes.
+function edgeLight(ctx, b, bud, isle) {
+  const on = clamp(isle.now.beam, 0, 1); if (on < .01) return;
+  const left = b.x - b.w / 2, right = Math.max(b.x + b.w / 2, bud ? bud.x + bud.w / 2 : 0), reach = 70 + isle.level * 240, all = right - left + reach * 2;
+  const light = ctx.createLinearGradient(left - reach, 0, right + reach, 0);
+  light.addColorStop(0, "rgba(47,159,251,0)"); light.addColorStop(reach / all, "#46acff"); light.addColorStop(1 - reach / all, "#46acff"); light.addColorStop(1, "rgba(47,159,251,0)");
+  ctx.save(); ctx.fillStyle = light; ctx.globalAlpha = on; ctx.fillRect(left - reach, 0, all, 2);
+  for (let y = 2; y < 10; y += .5) { ctx.globalAlpha = on * (.3 + isle.level * .3) * (1 - (y - 2) / 8) ** 2; ctx.fillRect(left - reach, y, all, .5); }
+  ctx.restore();
+}
+const FONT = '12px "Segoe UI Variable Text", "Segoe UI", sans-serif';
+function write(ctx, text, x, y) { ctx.font = FONT; ctx.textBaseline = "middle"; ctx.fillText(text, x, y + .5); }
+const ruler = document.createElement("canvas").getContext("2d"); ruler.font = FONT;
+const lengthOf = text => ruler.measureText(text).width;
+
+// ---------- One island: the real one, the enlarged one, or the small preview in the settings ----------
+const demo = { state: "", until: 0 };
+class Island {
+  constructor(canvas, kind) { this.canvas = canvas; this.ctx = canvas.getContext("2d"); this.kind = kind; this.now = {}; this.outUntil = 0; }
+
+  isNear() {
+    if (this.kind === "real") return Math.hypot(mouse.x - (this.now.x ?? this.width / 2), mouse.y) < 150;
+    if (this.kind === "preview") return false;
+    const box = this.canvas.getBoundingClientRect();
+    return mouse.x > box.left && mouse.x < box.right && mouse.y > box.top && mouse.y < box.bottom;
+  }
+  update(dt) {
+    const n = this.now, real = this.kind === "real", open = real && hover, near = this.isNear(), k = set.size / 100;
+    const trying = !real && time < demo.until ? demo.state : "", doing = ["listening", "grown"].includes(trying) ? trying : state, active = doing !== "rest";
+    this.level = trying === "listening" ? .5 + .5 * Math.sin(time * 9) * Math.sin(time * 5.3) : level;
+    const mode = open ? "open" : note ? (set.bubble ? "active" : "note") : active ? "active" : napping ? "nap" : "rest";
+
+    // How big she is
+    const sizes = set.floating ? FLOATING : ATTACHED;
+    let w, h, r, eye, y, eyeY;
+    if (open) {
+      const settings = view === "settings";
+      [w, h, r, eye] = [340, settings ? $("settings-view").offsetHeight + 28 : napping ? 150 : 178, set.floating ? 32 : 26, settings ? 0 : 30];
+      y = set.floating ? 8 : 0; eyeY = napping ? 28 : 50;
+    } else {
+      [w, h, r, eye] = sizes[mode].map((size, i) => (mode === "active" ? sizes.rest[i] + (size - sizes.rest[i]) * set.grow / 100 : size) * k);
+      eye *= set.eyes / 100;
+      if (mode === "note") w = 74 * k + lengthOf(note) + 18;
+      y = set.floating ? (mode === "active" || mode === "note" ? 5 : 6) : 0;
+      if (!set.body && mode !== "note") y = Math.max(0, 20 - h / 2);  // without a body the eyes sit in the middle of the title bar
+      eyeY = h / 2;
+    }
+
+    // Shy: she hides behind the edge with half her eyes showing, until your mouse is near or something happens. Afterwards she stays out for a while.
+    if (open || active || note || look === "peeking") this.outUntil = time + set.stay;
+    else this.outUntil = Math.min(Math.max(this.outUntil, stirred + set.stay, near ? time + STAY.mouse : 0), time + Math.max(set.stay, STAY.mouse));
+    if (near) this.lastNear = time;
+    if (napping && look === "asleep") { this.sleptAt ??= time; this.outUntil = Math.min(this.outUntil, Math.max(this.sleptAt + STAY.nap, (this.lastNear ?? -99) + STAY.mouse)); } else this.sleptAt = null;
+    if (set.shy && PEEK[mode] && (trying === "hide" || time > this.outUntil && trying !== "rest")) {
+      if (set.body && !set.floating) { h = PEEK[mode]; r = Math.min(r, h * .75); } else y = PEEK[mode] - h;
+      eyeY = 1.5 - y; if (mode === "rest") eye += 1.5;
+    }
+
+    // The bubble always floats, also next to an attached body.
+    const kind = !set.bubble || open ? "" : note ? "words" : ["listening", "thinking", "speaking"].includes(doing) ? doing : "", gap = set.body && !set.floating ? 11 : 8;
+    if (kind === "words") this.budText = note;
+    if (kind === "speaking") this.budText = pieces[clamp(Math.floor((time - spokeAt) / 3.6 * pieces.length), 0, pieces.length - 1)];
+    this.budKind = kind;
+    let x = this.width / 2, budX = 8, budW = 3, budH = 3;
+    if (kind) {
+      budW = kind === "listening" ? 48 : kind === "thinking" ? 38 : lengthOf(this.budText) + 28; budH = clamp((y + h / 2 - 5) * 2, 22, 29);
+      budX = w / 2 + gap + budW / 2; x -= (budW + gap) / 2;  // together they stay in the middle
+    }
+    this.budGoal = budW;
+    spring(n, "budX", budX, dt, 17, .8); spring(n, "budW", budW, dt, 17, .85); spring(n, "budH", budH, dt, 19, .9);
+    // A small attached body is too high up for it, so there the bubble hangs a little lower than her middle.
+    spring(n, "budY", kind && set.body && !set.floating ? Math.max(0, 5 + budH / 2 - y - h / 2) : 0, dt, 19);
+
+    const beside = note && !open && !set.bubble, loud = doing === "speaking" && !open && !set.bubble ? level : 0;
+    const bounce = set.floating ? (open ? .74 : .56) : (open ? .78 : .92);
+    spring(n, "x", x, dt, 17, .85); spring(n, "y", y, dt, 16, bounce); spring(n, "r", r, dt, 19);
+    spring(n, "w", w + loud * (set.floating ? 9 : 5), dt, 19, bounce); spring(n, "h", h - loud * (set.floating ? 2.5 : 0), dt, 19, bounce);
+    spring(n, "eye", eye, dt, eye ? 19 : 40, eye ? bounce : 1);
+    spring(n, "eyeX", beside ? 38 * k - w / 2 : 0, dt, 19); spring(n, "eyeY", eyeY, dt, 19);
+    spring(n, "panel", open ? 1 : 0, dt, open ? 14 : 34);
+    spring(n, "note", beside ? 1 : 0, dt, beside ? 12 : 34);
+    spring(n, "solid", set.body || open || beside ? 1 : 0, dt, 16);
+    spring(n, "beam", set.light && (doing === "listening" || doing === "speaking") ? 1 : 0, dt, 9);
+    if (note) this.noteText = note;
+  }
+  draw(scale, width, height) {
+    const { canvas, ctx, now: n } = this, px = this.px = scale * devicePixelRatio, W = Math.round(width * px), H = Math.round(height * px);
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; canvas.style.width = width * scale + "px"; canvas.style.height = height * scale + "px"; }
+    ctx.setTransform(px, 0, 0, px, 0, 0); ctx.clearRect(0, 0, width + 2, height + 2);
+    const b = { x: n.x, y: n.y, w: Math.max(2, n.w), h: Math.max(2, n.h), r: n.r }, budH = Math.max(1, n.budH);
+    const bud = n.budW < 4 ? null : { x: b.x + n.budX, w: n.budW, h: budH, y: b.y + (b.h - budH) / 2 + n.budY, r: Math.min(n.budW, budH) / 2 };
+    edgeLight(ctx, b, bud, this); paint(ctx, b, bud, this); if (bud) inBubble(ctx, bud, this);
+    if (n.eye > 1.5) eyes(ctx, b.x + n.eyeX, b.y + n.eyeY, n.eye, px, document.body.classList.contains("light") && n.solid < .5);
+    if (n.note > .4) { ctx.save(); ctx.globalAlpha = clamp(n.note * 1.6 - .6, 0, 1); ctx.fillStyle = "#cfe6ff"; write(ctx, this.noteText, b.x - b.w / 2 + 74 * set.size / 100, b.y + n.eyeY); ctx.restore(); }
+  }
+}
+
+// ---------- Opening her, and her settings ----------
+const live = new Island($("live"), "real"), big = new Island($("stage").querySelector("canvas"), "enlarged"), preview = new Island($("preview").querySelector("canvas"), "preview");
+Object.assign(live.now, { x: innerWidth / 2, y: 0, w: 72, h: 28, panel: 0 });  // the mouse can move before the first picture
+let hover = false, overSince = 0, leftAt = 0, holding = false, view = "talk", last = performance.now();
+function turn(to) { view = to; $("talk-view").hidden = to !== "talk"; $("settings-view").hidden = to !== "settings"; }
+function checkHover(t) {
+  const n = live.now, over = Math.abs(mouse.x - n.x) < n.w / 2 + 4 && mouse.y >= 0 && mouse.y < n.y + n.h + 4, input = $("row").querySelector("input");
+  if (over || holding || document.activeElement === input && input.value) {
+    leftAt = 0; overSince ||= t; if (t - overSince > 220) hover = true;
+  } else {
+    overSince = 0; leftAt ||= t; if (t - leftAt > (view === "settings" ? 500 : 60)) hover = false;  // a little patience while you change things
+  }
+  if (!hover && view === "settings" && n.panel < .05) turn("talk");
+}
+function showSettings() {
+  for (const key in SETTINGS) {
+    const { box, input, output } = SETTINGS[key], { slider, needs } = SETTINGS[key];
+    if (!slider) { input.checked = set[key]; continue; }
+    input.value = set[key]; output.textContent = set[key] + slider[3];
+    input.disabled = !!needs && !set[needs]; box.classList.toggle("off", input.disabled);
+  }
+}
+for (const [key, one] of Object.entries(SETTINGS)) {
+  const box = one.box = document.createElement("label"), input = one.input = document.createElement("input");
+  input.dataset.setting = key;
+  if (one.slider) {
+    const [min, max, step] = one.slider; one.output = document.createElement("output");
+    Object.assign(input, { type: "range", min, max, step }); box.className = "slider"; box.append(one.name, input, one.output); $("sliders").append(box);
+  } else { input.type = "checkbox"; box.append(input, one.name); $("switches").append(box); }
+  input.oninput = () => {
+    set[key] = one.slider ? +input.value : input.checked;
+    demo.state = one.demo; demo.until = one.demo ? time + 2.2 : 0;
+    save(); showSettings();
+  };
+}
+$("gear").onclick = () => turn("settings");
+$("back").onclick = () => turn("talk");
+$("reset").onclick = () => { for (const key in set) set[key] = SETTINGS[key].start; demo.until = 0; save(); showSettings(); };
+$("panel").addEventListener("pointerdown", () => holding = true);
+for (const name of ["pointerup", "pointercancel", "blur"]) addEventListener(name, () => holding = false);
+
+function frame(t) {
+  const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t;
+  updateFace(dt); checkHover(t);
+  live.width = document.documentElement.clientWidth; live.update(dt); live.draw(1, live.width, 470);
+  const n = live.now, panel = $("panel").style;
+  panel.opacity = clamp(n.panel * 1.6 - .6, 0, 1); panel.visibility = n.panel > .05 ? "visible" : "hidden"; panel.pointerEvents = hover ? "auto" : "none";
+  panel.transform = `translate(${n.x - 154}px, ${n.y + n.h - 14 - $("panel").offsetHeight}px)`;
+  const wide = $("stage").clientWidth, scale = Math.min(3, wide / 380);
+  $("stage").querySelector("i").style.height = 40 * scale + "px";
+  big.width = wide / scale; big.update(dt); big.draw(scale, big.width, 64);
+  preview.width = 308; preview.update(dt); if (view === "settings") preview.draw(1, 308, 62);
+  requestAnimationFrame(frame);
+}
+
+// ---------- The buttons of this page ----------
+function press() { for (const b of $("moods").children) b.setAttribute("aria-pressed", b.textContent === mood); }
+for (const name of MOODS) {
+  const b = document.createElement("button"); b.textContent = name;
+  b.onclick = () => { run++; awake(); note = ""; state = "rest"; levelGoal = 0; mood = name; show(name); press(); };
+  $("moods").append(b);
+}
+for (const [name, label] of [["", "Grey window"], ["black", "Black"], ["light", "Light"]]) {
+  const b = document.createElement("button"); b.textContent = label; b.setAttribute("aria-pressed", !name);
+  b.onclick = () => { document.body.className = name; for (const other of $("windows").children) other.setAttribute("aria-pressed", other === b); };
+  $("windows").append(b);
+}
+const actions = { talk, nap: () => napping ? wake() : nap(), peek, trouble };
+for (const b of document.querySelectorAll("[data-do]")) b.onclick = () => actions[b.dataset.do]();
+$("nap").onclick = () => actions.nap();
+$("row").querySelector("input").onkeydown = e => { if (e.key === "Enter" && e.target.value) { e.target.value = ""; talk(); } };
+addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.moved = time; });
+document.documentElement.addEventListener("mouseleave", () => { mouse.y = 9999; });
+awake(); press(); showSettings(); requestAnimationFrame(frame);
+</script>
+</html>

@@ -1,6 +1,5 @@
 """Runs the local AI and gets its answers as JSON."""
 
-import atexit
 import ctypes
 import json
 import os
@@ -9,6 +8,8 @@ import subprocess
 import time
 import urllib.request
 from pathlib import Path
+
+import leash
 
 MIMVOX = r"C:\Workspace\Projects\mimvox\data\runtime"
 LLAMA = MIMVOX + r"\llama\llama-server.exe"
@@ -44,22 +45,21 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-history = []
+history = []  # it is kept while she sleeps
 
 
 def start():
     """Start the AI server and wait until the model is loaded."""
-    server = subprocess.Popen(
+    server = leash.start(
         [LLAMA, "-m", str(MODEL), "--port", str(PORT), "-c", "8192", "-np", "1",
          "-lm", "none",  # do not keep a copy of the model in RAM, the video card has it
          "--reasoning", "off", "--no-ui", "--offline"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        flags=subprocess.CREATE_NO_WINDOW,
         env={**os.environ, "PATH": CUDA + os.pathsep + os.environ["PATH"]},
     )
-    atexit.register(server.wait)  # these run in reverse order: kill, then wait
-    atexit.register(server.kill)
     while server.poll() is None:
         try:
             urllib.request.urlopen(URL + "/health", timeout=2)
@@ -67,12 +67,31 @@ def start():
         except OSError:
             time.sleep(0.3)
     else:
-        raise SystemExit("The AI server could not start.")
+        raise RuntimeError("the AI server could not start")
     # The voice goes first on the video card (0 is the lowest priority). Otherwise the AI slows it down while writing.
     # Windows only accepts this once the model is loaded.
     ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
-    ask("Hi", lambda emotion, pace, say: None)  # makes the AI read its instructions now, so the first answer is not slow
-    history.clear()
+    # Makes the AI read its instructions and the chat now, so the first answer is not slow.
+    with write([*history, {"role": "user", "content": "Hi"}], max_tokens=1) as response:
+        response.read()
+
+
+def write(messages, max_tokens=400):
+    """Make the AI write the next answer. It comes word by word."""
+    body = {
+        "messages": [{"role": "system", "content": PROMPT}, *messages],
+        "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": SCHEMA}},
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "max_tokens": max_tokens,
+        "stream": True,
+    }
+    return urllib.request.urlopen(urllib.request.Request(
+        URL + "/v1/chat/completions",
+        json.dumps(body).encode(),
+        {"Content-Type": "application/json"},
+    ))
 
 
 def forget():
@@ -94,28 +113,21 @@ def readable(answer):
     return emotion[1], pace[1], json.loads(f'"{say[1]}"')
 
 
+def hear(text):
+    """Remember what you said."""
+    if history and history[-1]["role"] == "user":  # you went on before she said anything
+        text = history.pop()["content"] + "\n" + text
+    forget()
+    history.append({"role": "user", "content": text})
+
+
 def ask(text, show):
     """Send a message and return {"emotion": ..., "pace": ..., "say": ...}, or None if the answer was too long.
 
     The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far."""
-    forget()
-    history.append({"role": "user", "content": text})
-    body = {
-        "messages": [{"role": "system", "content": PROMPT}, *history],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": SCHEMA}},
-        "temperature": 0.7,
-        "top_p": 0.8,
-        "top_k": 20,
-        "max_tokens": 400,
-        "stream": True,
-    }
-    request = urllib.request.Request(
-        URL + "/v1/chat/completions",
-        json.dumps(body).encode(),
-        {"Content-Type": "application/json"},
-    )
+    hear(text)
     answer = ""
-    with urllib.request.urlopen(request) as response:
+    with write(history) as response:
         for line in response:
             if not line.startswith(b"data: {"):
                 continue
@@ -131,3 +143,12 @@ def ask(text, show):
         return None
     history.append({"role": "assistant", "content": answer})
     return result
+
+
+def cut_off(emotion, pace, said):
+    """You interrupted her, so she only remembers the words she really said."""
+    if history[-1]["role"] == "assistant":
+        history.pop()
+    if said:
+        answer = {"emotion": emotion, "pace": pace, "say": said + "..."}
+        history.append({"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)})
