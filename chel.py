@@ -1,18 +1,19 @@
-def reply(text):
-    return text
+import brain
 
 
 def main():
+    print("Waking up...")
+    brain.start()
     print("Type something. Ctrl+C to quit.")
     while True:
-        try:
-            text = input("you:  ").strip()
-        except (KeyboardInterrupt, EOFError):
-            print()
-            break
+        text = input("you:  ").strip()
         if text:
-            print("chel:", reply(text))
+            answer = brain.ask(text)
+            print(f"chel: ({answer['emotion']}) {answer['say']}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print()
