@@ -11,6 +11,8 @@ import winsound
 
 URL = "http://127.0.0.1:8765"
 VOICE = "chel-regular"  # the voice's id in Mimvox
+EXPRESSIVENESS = 1.2  # how much her delivery varies: 0.1 is flat and steady, 1.5 is wild, 0.8 is Mimvox's normal
+SPEEDS = {"slow": 0.8, "normal": 1.0, "fast": 1.2}  # how fast she speaks at each pace she picks, 0.8 to 1.3
 PAUSE = 0.2  # seconds of silence between two pieces of speech, the same as Mimvox uses
 
 # A finished sentence. A very short one ("Sure!") is joined with the next, and "Dr." does not end one.
@@ -68,6 +70,7 @@ class Speech:
     Two things happen at once: one thread turns finished sentences into sound, the other plays the sound."""
 
     def __init__(self):
+        self.speed = SPEEDS["normal"]  # changed when she has picked her pace
         self.used = 0  # how many letters were sent to be spoken
         self.turn = 0  # goes up when she has to drop what she was going to say
         self.problem = None  # what went wrong
@@ -122,7 +125,8 @@ class Speech:
 
     def generate(self, stream, text, turn):
         """Make one piece of speech. Mimvox sends it sentence by sentence."""
-        job = call("tts.generate", voice_id=VOICE, text=text, quality="fast")["job"]
+        job = call("tts.generate", voice_id=VOICE, text=text, quality="fast",
+                   expressiveness=EXPRESSIVENESS, speed=self.speed)["job"]
         for event in listen(stream):
             if event.get("job") != job:
                 continue

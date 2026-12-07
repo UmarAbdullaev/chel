@@ -20,10 +20,11 @@ def answer(text):
     speech = voice.Speech()
     shown = 0
 
-    def show(emotion, say):
+    def show(emotion, pace, say):
         nonlocal shown
         if not shown:
-            print(f"({emotion}) ", end="")
+            print(f"({emotion}, {pace}) ", end="")
+            speech.speed = voice.SPEEDS[pace]
         print(say[shown:], end="", flush=True)
         shown = len(say)
         speech.hear(say)

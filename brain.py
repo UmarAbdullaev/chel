@@ -20,6 +20,7 @@ REMEMBER = 60  # when the chat has this many messages, the older half is forgott
 ROOM = 15000  # the same when it has this many letters, so it always fits in the AI's 8192 tokens
 
 EMOTIONS = ["neutral", "happy", "playful", "sarcastic", "sad", "angry", "surprised"]
+PACES = ["slow", "normal", "fast"]  # voice.py says how fast each one is
 
 PROMPT = f"""You are Chel, a personal assistant: useful, quick and playful.
 Your words are spoken aloud, so use 1-3 short sentences, with no emojis, lists or *actions*.
@@ -28,6 +29,7 @@ You can only talk for now. You can't open apps or websites, or do anything on th
 
 Answer in JSON:
 "emotion": how you say it, one of {", ".join(EMOTIONS)}
+"pace": how fast you speak, "slow", "normal" or "fast", normally "normal"
 "say": the words you speak"""
 
 # The server only lets the AI write JSON that fits this.
@@ -35,9 +37,10 @@ SCHEMA = {
     "type": "object",
     "properties": {
         "emotion": {"enum": EMOTIONS},
+        "pace": {"enum": PACES},
         "say": {"type": "string"},
     },
-    "required": ["emotion", "say"],
+    "required": ["emotion", "pace", "say"],
     "additionalProperties": False,
 }
 
@@ -68,7 +71,7 @@ def start():
     # The voice goes first on the video card (0 is the lowest priority). Otherwise the AI slows it down while writing.
     # Windows only accepts this once the model is loaded.
     ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
-    ask("Hi", lambda emotion, say: None)  # makes the AI read its instructions now, so the first answer is not slow
+    ask("Hi", lambda emotion, pace, say: None)  # makes the AI read its instructions now, so the first answer is not slow
     history.clear()
 
 
@@ -82,18 +85,19 @@ def forget():
 
 
 def readable(answer):
-    """Get the emotion and the words from the JSON written so far."""
+    """Get the emotion, the pace and the words from the JSON written so far."""
     emotion = re.search(r'"emotion":\s*"(\w+)"', answer)
+    pace = re.search(r'"pace":\s*"(\w+)"', answer)
     say = re.search(r'"say":\s*"((?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*)', answer)
-    if not emotion or not say:
-        return "", ""
-    return emotion[1], json.loads(f'"{say[1]}"')
+    if not emotion or not pace or not say:
+        return "", "", ""
+    return emotion[1], pace[1], json.loads(f'"{say[1]}"')
 
 
 def ask(text, show):
-    """Send a message and return {"emotion": ..., "say": ...}, or None if the answer was too long.
+    """Send a message and return {"emotion": ..., "pace": ..., "say": ...}, or None if the answer was too long.
 
-    The AI writes word by word. Each time, show() gets the emotion and all the words so far."""
+    The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far."""
     forget()
     history.append({"role": "user", "content": text})
     body = {
@@ -117,9 +121,9 @@ def ask(text, show):
                 continue
             for choice in json.loads(line[6:])["choices"]:
                 answer += choice["delta"].get("content") or ""
-            emotion, say = readable(answer)
+            emotion, pace, say = readable(answer)
             if say:
-                show(emotion, say)
+                show(emotion, pace, say)
     try:
         result = json.loads(answer)
     except json.JSONDecodeError:  # the answer was too long and got cut off
