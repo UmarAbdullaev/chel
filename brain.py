@@ -15,7 +15,8 @@ CUDA = MIMVOX + r"\engine\.venv\Lib\site-packages\torch\lib"  # NVIDIA files, ne
 MODEL = Path(__file__).parent / "models" / "Qwen3.5-4B-heretic.i1-Q4_K_M.gguf"  # the original: Qwen3.5-4B-Q4_K_M.gguf
 PORT = 8777
 URL = f"http://127.0.0.1:{PORT}"
-REMEMBER = 20  # how many past messages the AI sees
+REMEMBER = 60  # when the chat has this many messages, the older half is forgotten
+ROOM = 15000  # the same when it has this many letters, so it always fits in the AI's 8192 tokens
 
 EMOTIONS = ["neutral", "happy", "playful", "sarcastic", "sad", "angry", "surprised"]
 
@@ -58,10 +59,22 @@ def start():
     while server.poll() is None:
         try:
             urllib.request.urlopen(URL + "/health", timeout=2)
-            return
+            break
         except OSError:
             time.sleep(0.3)
-    raise SystemExit("The AI server could not start.")
+    else:
+        raise SystemExit("The AI server could not start.")
+    ask("Hi", lambda words: None)  # makes the AI read its instructions now, so the first answer is not slow
+    history.clear()
+
+
+def forget():
+    """Forget the older half of the chat when it gets too long.
+
+    The AI only reads what changed since last time. Forgetting a little every time would make it
+    reread the whole chat for every answer, so a lot is forgotten at once, but rarely."""
+    if len(history) >= REMEMBER or sum(len(message["content"]) for message in history) > ROOM:
+        del history[:len(history) // 4 * 2]  # an even number, so it still starts with the user
 
 
 def readable(answer):
@@ -77,9 +90,10 @@ def ask(text, show):
     """Send a message and return {"emotion": ..., "say": ...}.
 
     The AI writes word by word. show() gets each new bit of text as it comes."""
+    forget()
     history.append({"role": "user", "content": text})
     body = {
-        "messages": [{"role": "system", "content": PROMPT}, *history[-REMEMBER - 1:]],
+        "messages": [{"role": "system", "content": PROMPT}, *history],
         "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": SCHEMA}},
         "temperature": 0.7,
         "top_p": 0.8,
