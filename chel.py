@@ -1,3 +1,4 @@
+import msvcrt
 import os
 import time
 
@@ -46,6 +47,43 @@ def answer(text):
         print(f"(no voice: {problem})")
 
 
+def open_ears():
+    """Get ready to listen. Returns None if that is not possible; typing still works then."""
+    try:
+        import ears
+        listener = ears.Ears()
+        listener.mic.start()
+        return listener
+    except Exception as error:
+        print(f"(can't listen: {error})")
+        return None
+
+
+def get_text(listener):
+    """Wait until you type something or hold the key and talk. Returns the words."""
+    print("you:  ", end="", flush=True)
+    if not listener:
+        return input().strip()
+    import ears
+    listener.forget()
+    while not msvcrt.kbhit():
+        if ears.held():
+            print("(listening)", end="", flush=True)
+            ears.beep("listening")
+            sound = listener.record()
+            text = "" if sound is None else listener.understand(sound)
+            print("\r\x1b[Kyou:  ", end="", flush=True)  # remove "(listening)"
+            if text:
+                ears.beep("understood")
+                print(text)
+                return text
+            if sound is not None:
+                print("(I heard nothing)")
+                return ""
+        time.sleep(0.01)
+    return input().strip()  # it also gets the letter that was just typed
+
+
 def main():
     os.system("")  # lets older Windows consoles show faint text
     print("Waking up...")
@@ -53,9 +91,13 @@ def main():
     problem = voice.warm_up()
     if problem:
         print(f"(no voice: {problem})")
-    print("Type something. Ctrl+C to quit.")
+    listener = open_ears()
+    if listener:
+        print("Hold right Ctrl and talk, or type something. Ctrl+C to quit.")
+    else:
+        print("Type something. Ctrl+C to quit.")
     while True:
-        text = input("you:  ").strip()
+        text = get_text(listener)
         if text:
             print("chel: ", end="", flush=True)
             answer(text)
