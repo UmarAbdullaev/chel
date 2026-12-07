@@ -1,6 +1,7 @@
 """Runs the local AI and gets its answers as JSON."""
 
 import atexit
+import ctypes
 import json
 import os
 import re
@@ -64,7 +65,10 @@ def start():
             time.sleep(0.3)
     else:
         raise SystemExit("The AI server could not start.")
-    ask("Hi", lambda words: None)  # makes the AI read its instructions now, so the first answer is not slow
+    # The voice goes first on the video card (0 is the lowest priority). Otherwise the AI slows it down while writing.
+    # Windows only accepts this once the model is loaded.
+    ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
+    ask("Hi", lambda emotion, say: None)  # makes the AI read its instructions now, so the first answer is not slow
     history.clear()
 
 
@@ -78,18 +82,18 @@ def forget():
 
 
 def readable(answer):
-    """Turn the JSON written so far into "(emotion) words"."""
+    """Get the emotion and the words from the JSON written so far."""
     emotion = re.search(r'"emotion":\s*"(\w+)"', answer)
     say = re.search(r'"say":\s*"((?:[^"\\]|\\u[0-9a-fA-F]{4}|\\[^u])*)', answer)
     if not emotion or not say:
-        return ""
-    return f"({emotion[1]}) " + json.loads(f'"{say[1]}"')
+        return "", ""
+    return emotion[1], json.loads(f'"{say[1]}"')
 
 
 def ask(text, show):
-    """Send a message and return {"emotion": ..., "say": ...}.
+    """Send a message and return {"emotion": ..., "say": ...}, or None if the answer was too long.
 
-    The AI writes word by word. show() gets each new bit of text as it comes."""
+    The AI writes word by word. Each time, show() gets the emotion and all the words so far."""
     forget()
     history.append({"role": "user", "content": text})
     body = {
@@ -106,22 +110,20 @@ def ask(text, show):
         json.dumps(body).encode(),
         {"Content-Type": "application/json"},
     )
-    answer = shown = ""
+    answer = ""
     with urllib.request.urlopen(request) as response:
         for line in response:
             if not line.startswith(b"data: {"):
                 continue
             for choice in json.loads(line[6:])["choices"]:
                 answer += choice["delta"].get("content") or ""
-            now = readable(answer)
-            show(now[len(shown):])
-            shown = now
+            emotion, say = readable(answer)
+            if say:
+                show(emotion, say)
     try:
         result = json.loads(answer)
     except json.JSONDecodeError:  # the answer was too long and got cut off
         history.pop()
-        sorry = "Sorry, I rambled too long. Ask me again?"
-        show(f"... {sorry}")
-        return {"emotion": "neutral", "say": sorry}
+        return None
     history.append({"role": "assistant", "content": answer})
     return result
