@@ -1,4 +1,5 @@
 import brain
+import voice
 
 
 def main():
@@ -10,6 +11,9 @@ def main():
         if text:
             answer = brain.ask(text)
             print(f"chel: ({answer['emotion']}) {answer['say']}")
+            problem = voice.say(answer["say"])
+            if problem:
+                print(f"(no voice: {problem})")
 
 
 if __name__ == "__main__":
