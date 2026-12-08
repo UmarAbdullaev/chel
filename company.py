@@ -3,6 +3,7 @@
 Everything here runs in the same thread as her answers. What you do under People in her settings waits until she is done."""
 
 import copy
+import time
 
 import brain
 import feelings
@@ -10,6 +11,34 @@ import memory
 import people
 import settings
 
+SOON = 10 * 60  # seconds after she learned a name. Until then, typing "no, I'm Bob" corrects it. After that she asks, because it can be someone else
+
+# What she says then, word for word. The AI made something else of it too often. {0} is the name she knows, {1} the new one.
+WHICH = "Did I get your name wrong, {0}, or are you someone new?"
+
+# The hidden question about their answer.
+ANSWER = """Chel, an AI assistant, thought the user is called {0}, but they said {1}. She asked: "Did I get your name wrong, {0}, or are you someone new?" What does the user answer?
+
+new: they are another person than {0}.
+wrong: they are the same person, and {1} is their right name.
+unclear: anything else, also only "yes" or "no".
+
+Examples:
+"someone new" -> new
+"i'm a friend of {0}" -> new
+"{0} went out" -> new
+"the second" -> new
+"we never met" -> new
+"you got it wrong" -> wrong
+"wrong name" -> wrong
+"it's still me" -> wrong
+"my name was never {0}" -> wrong
+"the first one" -> wrong
+"yes" -> unclear
+"what's the weather" -> unclear"""
+
+learned = {}  # name: when she learned it. Only since she was started
+unsure = None  # what she has to ask, or just asked: (the name she knows, the new one, when)
 undo = None  # how the people were before your last change, see change()
 
 
@@ -49,16 +78,28 @@ def settle():
 
 def introduce(text, typed):
     """Find out if they say who they are. Returns the name if she thought it was someone else, or ""."""
-    before = people.who
-    if name := people.find_name(brain.last_words(), text, brain.question):
+    global unsure
+    before, there = people.who, everyone()
+    asked, unsure = unsure, None
+    if asked and asked[0] == before and time.monotonic() - asked[2] < people.GONE:
+        if brain.question(ANSWER.format(*asked), f'The user said: "{text}"', memory.shape(answer={"enum": ["new", "wrong", "unclear"]}))["answer"] == "wrong":
+            return correct(before, asked[1])
+        if typed or not people.voice():  # otherwise she hears that it is still the same person
+            people.call(asked[1], typed=True, exact=True)  # also if it is unclear, because then nothing of the other one changes
+    elif name := people.find_name(brain.last_words(), text, brain.question):
         exact = people.is_exact(text, typed)
-        if typed and people.FIXES.search(text) and wrong_name(before, people.real_name(name, exact)):
-            rename(before, people.real_name(name, exact))
-            done()
-            return people.who
+        name = people.real_name(name, exact)
+        if typed and people.FIXES.search(text) and not memory.stranger(before) and name != before:
+            if nothing_about(before) or name not in there and time.monotonic() - learned.get(before, -SOON) < SOON:
+                return correct(before, name)
+            if name not in there:
+                unsure = before, name, time.monotonic()
+                return ""
         people.call(name, typed, bool(people.CORRECTS.search(text)), exact)
     if people.who == before:
         return ""
+    if people.who not in there:
+        learned[people.who] = time.monotonic()
     if memory.stranger(settings.values["owner"]):  # the first one with a name
         settings.values["owner"] = people.who
         settings.save()
@@ -67,13 +108,23 @@ def introduce(text, typed):
     return people.who
 
 
-def wrong_name(before, name):
-    """They typed "no, it's Umar". Is that a better name for the same person, and not someone else she knows?"""
-    if memory.stranger(before) or name == before:
-        return False
-    one = memory.of(before)
-    nothing = before not in people.voices and not (one["facts"] or one["old"] or one["coming"])
-    return name not in everyone() or nothing  # there is nothing to lose, so it was only a misheard name
+def correct(before, name):
+    """It is the same person, but this is the right name."""
+    rename(before, name)
+    learned[name] = time.monotonic()
+    done()
+    return people.who
+
+
+def nothing_about(name):
+    """Is there no voice and no memory of this person? Then it was only a misheard name."""
+    one = memory.of(name)
+    return name not in people.voices and not (one["facts"] or one["old"] or one["coming"])
+
+
+def which():
+    """What she has to say because she isn't sure who this is, or ""."""
+    return WHICH.format(*unsure) if unsure else ""
 
 
 def forget(name):

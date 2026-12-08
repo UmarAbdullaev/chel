@@ -168,13 +168,15 @@ def read():
         response.read()
 
 
-def write(messages, max_tokens=400, without=()):
-    """Make the AI write the next answer. It comes word by word. without: emotions she can't have now."""
+def write(messages, max_tokens=400, without=(), exactly=""):
+    """Make the AI write the next answer. It comes word by word. without: emotions she can't have now. exactly: see ask()."""
     if person not in told:
         learn()
     messages = [{"role": one["role"], "content": one["content"]} for one in messages]  # without the time
     emotion = {"enum": [one for one in EMOTIONS if one not in without]}
     schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
+    if exactly:
+        schema["properties"]["say"] = {"const": exactly}
     body = {
         "messages": [{"role": "system", "content": personality.line(being) + "\n" + PROMPT + told.get(person, "")}, *messages],
         "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
@@ -262,10 +264,10 @@ def hear(text):
     memory.save_chats(chats)
 
 
-def ask(text, show, more=""):
+def ask(text, show, more="", exactly=""):
     """Send a message and return {"emotion": ..., "pace": ..., "say": ...}, or None if the answer was too long.
 
-    more: what else she should know for this message.
+    more: what else she should know for this message. exactly: the words she has to say, so the AI only picks how.
     The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far."""
     if memory.edited:
         memory.edited = False
@@ -273,7 +275,7 @@ def ask(text, show, more=""):
         learn()
     hear(feelings.note(text, more, person))
     answer = ""
-    with write(history, without=feelings.level()[1]) as response:
+    with write(history, without=feelings.level()[1], exactly=exactly) as response:
         for line in response:
             if not line.startswith(b"data: {"):
                 continue

@@ -156,6 +156,8 @@ def note_for(text, typed):
     if found := people.FORGET.fullmatch(text):
         only_voice = people.who == settings.values["owner"] and not memory.stranger(people.who) or found[1].lower() == "my voice"
         return people.FORGOT_VOICE if only_voice else people.FORGOT, "forget voice" if only_voice else "forget"
+    if company.which():  # she only asks that
+        return "", ""
     memory.later(people.who, brain.last_words(), text, people.voice(), people.run)  # it is saved together with the chat
     if people.should_ask(typed):
         return people.ASK, "ask"
@@ -216,7 +218,7 @@ def answer(text, typed=True):
         speech = voice.Speech()
         if more:
             debug(more)
-        result = brain.ask(text, show, more)
+        result = brain.ask(text, show, more, exactly=company.which())
         if result:
             rest = result["say"][speech.used:]
         else:
