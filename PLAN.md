@@ -96,9 +96,13 @@ How it works:
 - Every stranger gets a random id with their own chat, at most 8 at once. Once there is a name, everything they said before moves to it, also the facts in it. Strangers are never saved in a file, and are forgotten after 10 quiet minutes.
 - If she takes one person for two strangers, they are merged when both have 3 seconds of speech and match from 0.55, or when one of them gets a name. The messages go back in the order they were said. If they don't match, the same name still joins them.
 - A new name makes a new person. A name she knows adds this voice as another example of that person. That covers new mics, colds and mistakes.
-- After 10 quiet minutes, what is typed counts as the owner again. Typing "it's Umar" switches right away, but never moves a voice. A sentence of less than a second works like typing.
+- After 10 quiet minutes, what is typed counts as the owner again. Typing "it's Umar" switches right away, and doesn't move a voice. A sentence of less than a second works like typing.
 - Voice examples are never blended, and don't change after they are saved. A correction moves only the speaking voice's example and its memories. If she only mixed up two people, nothing moves and the voice gets its own example.
 - A voice she surely knows needs clear words like "no" or "my name is" to get another name, so "I'm Batman" does nothing.
+- If she misheard a name ("Moon" for "Umar"), the same voice can correct it: then everything moves to the right name, also if it is the owner. If the owner only typed the name and a guest's voice was taken for theirs, only the voice moves.
+- A typed correction ("no, it's Umar") also gives the person a new name, with everything. "I'm Bob" without a "no" is someone else who types. If she already knows the other name, she only switches to that person, unless there is nothing saved about the wrong one. A guest who types "no, I'm Bob" does rename you: change it back under People.
+- By voice, "Omar" is the same as "Umar" if that is the owner. Not if it is typed or spelled, or "not Omar, Umar".
+- For a message that looks like a correction ("No, I meant Umar", "not Moon, Umar", "it's U M A R") there is an extra hidden question. It was right in 39 of 39 messages from a real chat and like it, and in 20 of 20 new ones. Asking yes or no instead didn't work, the AI nearly always said no.
 - The owner's name can have one wrong letter, because "Umar" is easily heard as "Omar". For others, give both the same name under People.
 - "Forget me" deletes everything about someone, but of the owner only the voice.
 

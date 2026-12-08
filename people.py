@@ -75,6 +75,30 @@ Chel said: "What's your name?" "Tom." -> themselves, "Tom"
 Chel said: "What's your name?" "why do you want to know" -> nobody
 Chel said: "What's your name?" "a friend of Ann" -> nobody"""
 
+# The hidden question when it looks like she has the wrong name. {0} is that name.
+WRONG_NAME = """Chel, an AI assistant, thinks the user is called {0}. What does the user's last message correct?
+
+name: their own name, because Chel got it wrong. Give the right name.
+something else: a place, a day, a thing, or the name of someone else.
+nothing: they don't correct anything.
+
+Examples:
+Chel said: "Hi {0}!" The user said: "no, Tom" -> name, "Tom"
+Chel said: "Hi {0}!" The user said: "not {0}, Tom" -> name, "Tom"
+Chel said: "Hi {0}!" The user said: "i meant Tom" -> name, "Tom"
+Chel said: "Nice to meet you, {0}!" The user said: "i said Tom, not {0}" -> name, "Tom"
+Chel said: "Tim? Got it!" The user said: "not Tim, it's Tom" -> name, "Tom"
+Chel said: "What can I do, {0}?" The user said: "that's wrong, it's Tom" -> name, "Tom"
+Chel said: "You're {0}, right?" The user said: "no, it's Tom, spelled Tom" -> name, "Tom"
+Chel said: "Hi {0}!" The user said: "no, thanks" -> nothing
+Chel said: "Hi {0}!" The user said: "no, you're wrong" -> nothing
+Chel said: "Which day, {0}?" The user said: "no, Monday" -> something else
+Chel said: "It rains in Rome, {0}." The user said: "i meant Milan, not Rome" -> something else
+Chel said: "Is your dog called Max, {0}?" The user said: "no, it's Rex" -> something else
+Chel said: "Who won, {0}?" The user said: "not Ann, it's Kate" -> something else
+Chel said: "Which music, {0}?" The user said: "no, Mozart" -> something else
+Chel said: "Hi {0}!" The user said: "i meant my friend Tom" -> something else"""
+
 # What she gets to read in front of their message.
 ASK = "You don't know their name yet. Answer them in one sentence, then ask: what's your name?"
 ASKED = re.compile(r"your name|call you|who (?:are you|am i|is this)|who i'?m|introduce", re.IGNORECASE)  # did she really ask?
@@ -90,6 +114,8 @@ NAMED = re.compile(rf"(?i:\bmy (?:real |actual )?name\b)|{INTRO}{BETWEEN}{CAPITA
 NAMED_SMALL = re.compile(INTRO + BETWEEN + r"\w+(?: \w+)?\W*$")  # for who types everything in small letters
 # A voice she surely knows needs clear words to get another name. "I'm Batman" is not enough.
 CORRECTS = re.compile(r"\b(my (real |actual )?name|not|no|nope|actually|joking|kidding|lied|wrong)\b", re.IGNORECASE)
+FIXES = re.compile(r"\b(no|nope|not|wrong|meant|mean|said|spelled|spell|misheard|actually)\b", re.IGNORECASE)  # worth that question
+SPELLED = re.compile(r"\b(?:[A-Z]{1,3}[ .,-]+)+[A-Z]{1,2}\b")  # "U M A R". Her ears also write "UM A R"
 HERS = [name.lower() for name in personality.ALL]  # what you can call her
 NO_NAMES = {*"a an the my your his her our me you i not no yes yeah user".split(), *HERS}
 FORGET = re.compile(rf"\W*(?:(?:hey|ok|okay|{'|'.join(map(re.escape, HERS))}|please|just|can you|could you|i want you to)\W+)*(?:forget|delete) "
@@ -105,10 +131,10 @@ recent = np.zeros(0, np.float32)  # what they said, only the last seconds. Never
 sentence = None  # the voiceprint of the last sentence, or None if it was much too short
 # People without a name, and those whose voice she hasn't heard enough of. They stay while others talk in between.
 # id: {"sound": what they said, only the last seconds, "print": its voiceprint, "asked": did she ask who they are?,
-# "promised": their real name, if she knows it already}
+# "promised": their real name, if she knows it already, "told": did this voice say the name itself?}
 strangers = {}
 visitor = ""  # the id of the last one who said something
-expecting = ""  # the id of who she just asked, so their next message can be only a name
+expecting = ""  # the id of who she just asked, or should have asked, so their next message can be only a name
 moves = []  # what belongs to someone else now: (from, to, what), see memory.move(). company.py does it
 
 
@@ -182,7 +208,7 @@ def new_stranger(sound=None, promised="", id=""):
     while len(strangers) >= STRANGERS:
         leave(next(one for one in strangers if one != settings.values["owner"]))
     visitor = id or "?" + uuid.uuid4().hex[:8]
-    strangers[visitor] = {"sound": np.zeros(0, np.float32), "print": None, "asked": False, "promised": promised}
+    strangers[visitor] = {"sound": np.zeros(0, np.float32), "print": None, "asked": False, "promised": promised, "told": False}
     if sound is not None:
         more(visitor, sound)
     return visitor
@@ -337,13 +363,16 @@ def join(before, sound):
 
 def should_ask(typed=False):
     """Is it time to ask who this is? Call did_ask() when she did. With their voice she waits, maybe she knows it after all."""
-    return who in strangers and not strangers[who]["asked"] and (typed or not model or enough(strangers[who]))
+    global expecting
+    if who not in strangers or strangers[who]["asked"] or not (typed or not model or enough(strangers[who])):
+        return False
+    expecting = who  # sometimes she forgets to ask, but they may still say only their name
+    return True
 
 
 def did_ask():
-    global expecting
     if who in strangers:
-        strangers[who]["asked"], expecting = True, who
+        strangers[who]["asked"] = True
 
 
 def voice():
@@ -355,7 +384,7 @@ def voice():
 
 def save_voice(name, one):
     """Save a stranger's voice as a new example of this person."""
-    example = {"id": uuid.uuid4().hex[:8], "added": memory.now(), "seconds": round(seconds(one["sound"]), 1),
+    example = {"id": uuid.uuid4().hex[:8], "added": memory.now(), "seconds": round(seconds(one["sound"]), 1), "told": one["told"],
                "print": [round(float(number), 4) for number in one["print"]]}
     voices.setdefault(name, []).append(example)
     save()
@@ -378,6 +407,44 @@ def claims(name, text):
     return re.search(rf"{INTRO}{BETWEEN}(?i:{re.escape(name)})\b(?!'s)|\b(?i:{re.escape(name)}){AFTER}", text)
 
 
+def join_letters(text):
+    """Make one name of spelled letters: "it's U M A R" becomes "it's Umar"."""
+    def joined(found):
+        letters = re.sub(r"[^A-Z]", "", found[0])
+        return letters.title() if len(letters) > 2 and re.search(r"\b[A-Z]\b", found[0]) else found[0]
+    return SPELLED.sub(joined, text)
+
+
+def corrected(before, text, ask):
+    """Do they say that she has the wrong name? Returns the right one, or ""."""
+    if memory.stranger(who) or len(text.split()) > 12:
+        return ""
+    about = re.search(rf"\b{re.escape(who)}\b", before + " " + text, re.IGNORECASE)
+    fixes = FIXES.search(text) and (about or re.search(INTRO + CAPITAL, text))
+    if not (fixes or about and SPELLED.search(text)):
+        return ""
+    joined = join_letters(text)
+    found = ask(WRONG_NAME.format(who), (f'Chel said: "{before}"\n' if before else "") + f'The user said: "{joined}"', {"anyOf": [
+        memory.shape(what={"const": "name"}, name={"type": "string", "minLength": 2, "maxLength": 30}),
+        memory.shape(what={"enum": ["something else", "nothing"]}),
+    ]})
+    spelled = [word for word in re.findall(r"\w+", joined) if word not in re.findall(r"\w+", text)]
+    name = spelled[-1] if spelled and "name" in found else found.get("name", "")
+    return clean_name(name, joined)
+
+
+def clean_name(name, text):
+    """The name the way it is in the text, or "" if it can't be one."""
+    name = name.strip(" .,!?\"'")
+    at = text.lower().find(name.lower())
+    if (not name or at < 0 or len(name.split()) > 3 or set(name.lower().split()) & NO_NAMES
+            or re.search(rf"\bnot {re.escape(name)}\b", text, re.IGNORECASE)):
+        return ""
+    if text.islower():
+        return name.title()
+    return text[at:at + len(name)] if text[at].isupper() else ""
+
+
 def find_name(before, text, ask):
     """Do they say who they are? Returns the name, or "". before: what she had said. ask: see memory.look()."""
     global expecting
@@ -388,40 +455,43 @@ def find_name(before, text, ask):
     for name in [*voices, *memory.everyone]:  # "it's Umar" is clear
         if re.fullmatch(rf"\W*(?:(?:hey|hi|ok|okay)\W+)?{INTRO}(?i:me,? )?(?i:{re.escape(name)}(?: here| again| now)?)\W*", text):
             return name
+    if name := corrected(before, text, ask):
+        return name
+    text = join_letters(text)
     if not (answer or NAMED.search(text) or text.islower() and NAMED_SMALL.search(text)):
         return ""
     found = ask(QUESTION, (f'Chel said: "{before}"\n' if before else "") + f'They said: "{text}"', {"anyOf": [
         memory.shape(who={"enum": ["nobody", "someone else", "not serious"]}),
         memory.shape(who={"const": "themselves"}, name={"type": "string", "minLength": 2, "maxLength": 30}),
     ]})
-    name = found.get("name", "").strip(" .,!?\"'")
-    at = text.lower().find(name.lower())
-    if (not name or at < 0 or len(name.split()) > 3 or set(name.lower().split()) & NO_NAMES
-            or re.search(rf"\bnot {re.escape(name)}\b", text, re.IGNORECASE) or not answer and not claims(name, text)):
-        return ""
-    if text.islower():
-        return name.title()
-    return text[at:at + len(name)] if text[at].isupper() else ""
+    name = clean_name(found.get("name", ""), text)
+    return name if name and (answer or claims(name, text)) else ""
 
 
-def real_name(name):
+def is_exact(text, typed):
+    """Can she trust every letter of a name in this message? Yes if it is typed or spelled, or if it is "not Omar, Umar"."""
+    return typed or join_letters(text) != text or bool(re.search(rf"\bnot {re.escape(who)}\b", text, re.IGNORECASE))
+
+
+def real_name(name, exact=False):
     """The name the way she knows it. The owner's can have one wrong letter, because "Umar" is easily heard as "Omar"."""
     owner = settings.values["owner"]
     if same := next((one for one in [*voices, *memory.everyone] if one.casefold() == name.casefold()), ""):
         return same
     wrong = sum(a != b for a, b in zip(name.casefold(), owner.casefold()))
-    return owner if len(name) == len(owner) and wrong == 1 else name
+    return owner if len(name) == len(owner) and wrong == 1 and not exact else name
 
 
-def call(name, typed=False, corrects=True):
-    """They said who they are. corrects: they clearly said that it was wrong before.
+def call(name, typed=False, corrects=True, exact=False):
+    """They said who they are. corrects: they clearly said that it was wrong before. exact: see is_exact().
 
     If she knew this voice under another name, only this example moves to the right person, with what she learned from
-    it. If she just mixed up two people, the voice gets its own example. Typing never changes whose voice it is."""
+    it. But if the wrong name came from this voice too, like "Moon" for "Umar", there is no Moon, so everything moves. If she just mixed up two people, the voice gets its own example. Typing never changes whose voice it is."""
     global talking
-    name, before = real_name(name), who
+    name, before = real_name(name, exact), who
     if name == before:
         return
+    new = name not in voices and name not in memory.everyone
     if typed and (before not in strangers or name in voices):
         talking = None
         turn_to(name)
@@ -430,7 +500,7 @@ def call(name, typed=False, corrects=True):
         example = talking[1]
         if sentence is None or alike(sentence, example) < STAY:  # someone else took over, with a sentence too short to tell
             talking = None
-            new_stranger(promised=name)
+            strangers[new_stranger(promised=name)]["told"] = True
             turn_to(name)
             return
         if alike(voiceprint(recent), example) >= SURE:
@@ -438,7 +508,9 @@ def call(name, typed=False, corrects=True):
                 return  # it is surely the same voice, so it was a joke, or they introduced someone
             give(example, before, name)
             talking = name, example
-            gone = before not in voices and before != settings.values["owner"]
+            gone = before not in voices and (before != settings.values["owner"] or new and example.get("told", False))
+            example["told"] = True
+            save()
             moves.append((before, name, None if gone else ("voice", example["id"])))
             turn_to(name)
             return
@@ -447,7 +519,8 @@ def call(name, typed=False, corrects=True):
     elif before in strangers:
         id, source, what = before, before, None
     elif visitor in strangers and strangers[visitor]["promised"] == before:
-        id, source, what = visitor, before, ("run", run)
+        id, source = visitor, before
+        what = None if new and before not in voices and strangers[id]["told"] else ("run", run)
     else:  # she was talking to someone else, so maybe it is a stranger from before
         same, id = closest_stranger(sentence) if sentence is not None else (0, "")
         source, what = id, None
@@ -455,6 +528,7 @@ def call(name, typed=False, corrects=True):
             id, source = new_stranger(), ""
     if source:
         moves.append((source, name, what))
+    strangers[id]["told"] = not typed
     if enough(strangers[id]):
         add(name, id)
     else:

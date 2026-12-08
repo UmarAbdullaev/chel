@@ -34,6 +34,9 @@ def load():
 def settle():
     """Use the chat and the memories of who is talking, and move what turned out to be someone else's."""
     for before, name, what in people.moves:
+        if what is None and before == settings.values["owner"]:  # the owner has another name now
+            settings.values["owner"] = name
+            settings.save()
         memory.move(before, name, what)
         brain.move(before, name, everything=what is None)
         feelings.move(before, name)
@@ -48,7 +51,12 @@ def introduce(text, typed):
     """Find out if they say who they are. Returns the name if she thought it was someone else, or ""."""
     before = people.who
     if name := people.find_name(brain.last_words(), text, brain.question):
-        people.call(name, typed, bool(people.CORRECTS.search(text)))
+        exact = people.is_exact(text, typed)
+        if typed and people.FIXES.search(text) and wrong_name(before, people.real_name(name, exact)):
+            rename(before, people.real_name(name, exact))
+            done()
+            return people.who
+        people.call(name, typed, bool(people.CORRECTS.search(text)), exact)
     if people.who == before:
         return ""
     if memory.stranger(settings.values["owner"]):  # the first one with a name
@@ -57,6 +65,15 @@ def introduce(text, typed):
     memory.meet(people.who)
     settle()
     return people.who
+
+
+def wrong_name(before, name):
+    """They typed "no, it's Umar". Is that a better name for the same person, and not someone else she knows?"""
+    if memory.stranger(before) or name == before:
+        return False
+    one = memory.of(before)
+    nothing = before not in people.voices and not (one["facts"] or one["old"] or one["coming"])
+    return name not in everyone() or nothing  # there is nothing to lose, so it was only a misheard name
 
 
 def forget(name):
@@ -101,19 +118,7 @@ def change(what, name, value=""):
     names = {name, value} if what == "rename" else {name}
     undo = copy_of(names), owner, people.who, feelings.saved["who"]
     if what == "rename":
-        if owner in names:
-            settings.values["owner"] = value
-            settings.save()
-        if name in people.voices:
-            people.voices[value] = people.voices.get(value, []) + people.voices.pop(name)
-            people.save()
-        memory.move(name, value)
-        brain.move(name, value, everything=True)
-        feelings.move(name, value)
-        memory.meet(value)
-        people.who = value if people.who == name else people.who
-        if name in people.strangers:  # the owner got a name, and maybe she knows the voice already
-            people.strangers[name]["promised"] = value
+        rename(name, value)
     elif what == "own":
         if not memory.stranger(name):
             settings.values["owner"] = name
@@ -129,6 +134,24 @@ def change(what, name, value=""):
             del people.voices[name]
         people.save()
     done()
+
+
+def rename(name, value):
+    """If she knows someone with the new name, they become one person."""
+    if settings.values["owner"] in (name, value):
+        settings.values["owner"] = value
+        settings.save()
+    if name in people.voices:
+        people.voices[value] = people.voices.get(value, []) + people.voices.pop(name)
+        people.save()
+    memory.move(name, value)
+    brain.move(name, value, everything=True)
+    feelings.move(name, value)
+    memory.meet(value)
+    people.who = value if people.who == name else people.who
+    for id, one in people.strangers.items():  # maybe she has heard a bit of the voice already
+        if name in (id, one["promised"]):
+            one["promised"] = value
 
 
 def put_back(before, owner, who, upset_by):
