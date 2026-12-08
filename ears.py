@@ -69,9 +69,15 @@ class Ears:
         self.recording = None  # the sound so far, while the key is held
         self.level = 0  # how loud you are (0-1), for the island
         self.loudest = QUIET
-        self.mic = sounddevice.InputStream(
-            device=MIC, samplerate=RATE, channels=1, dtype="float32", blocksize=BLOCK, callback=self.hear)
-        self.mic.start()
+        sounddevice._terminate()  # it keeps a list of all mics from when it started, and that is wrong after you
+        sounddevice._initialize()  # plug a headset in or out. This makes a new one. Nothing plays while she wakes up
+        try:
+            self.mic = sounddevice.InputStream(
+                device=MIC, samplerate=RATE, channels=1, dtype="float32", blocksize=BLOCK, callback=self.hear)
+            self.mic.start()
+        except (sounddevice.PortAudioError, ValueError) as error:
+            print(f"(the mic: {error})")
+            raise RuntimeError("the microphone doesn't open. Is it switched on in Windows? Then let me nap and wake me again.") from error
         self.loading = ThreadPoolExecutor(1).submit(load)
 
     def close(self):

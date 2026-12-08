@@ -14,11 +14,13 @@ from urllib.error import HTTPError
 
 from PySide6.QtWidgets import QApplication
 
+import actions
 import body
 import brain
 import chime
 import company
 import feelings
+import hands
 import memory
 import people
 import personality
@@ -150,7 +152,9 @@ def do_chores():
 
 
 def note_for(text, typed):
-    """What else she should know for this message. Returns that, and if she has to ask for the name or forget them."""
+    """Do what they want, and find out what else she should know for this message.
+
+    Returns that, and if she has to ask for the name, forget them or sleep."""
     if text == POKED:
         return "", ""
     if found := people.FORGET.fullmatch(text):
@@ -159,9 +163,23 @@ def note_for(text, typed):
     if company.which():  # she only asks that
         return "", ""
     memory.later(people.who, brain.last_words(), text, people.voice(), people.run)  # it is saved together with the chat
+    did, sleepy = act(text)
+    if did:
+        return did, "sleep" if sleepy else ""  # the rest can wait until the next message
     if people.should_ask(typed):
         return people.ASK, "ask"
     return memory.remind(people.who, text), ""
+
+
+def act(text):
+    """Do what you want on the laptop. Returns what she should know about it, and if she has to sleep after her answer."""
+    began = time.perf_counter()
+    try:
+        some = actions.pick(brain.last_words(), text, brain.question)
+    except (OSError, HTTPException, ValueError, KeyError):  # then she only talks
+        return "", False
+    debug(f"{', '.join(' '.join(filter(None, one.values())) for one in some) or 'nothing to do'} | {time.perf_counter() - began:.2f}s")
+    return actions.do(some, people.who)
 
 
 def answer(text, typed=True):
@@ -243,6 +261,8 @@ def answer(text, typed=True):
                 read_silently(told, emotion)
         window.tell("done")
         complain(problems)
+        if todo == "sleep":
+            wishes.put(("nap", ""))
     except Interrupted:
         said = speech.stop() if speech else ""
         if told == SORRY:
@@ -418,6 +438,7 @@ def wake():
     print("Waking up...")
     window.tell("waking")
     company.settle()  # maybe you picked another personality
+    hands.look()
     body.wake()  # you can already talk or type meanwhile
 
 

@@ -34,7 +34,7 @@ PACES = ["slow", "normal", "fast"]  # voice.py says how fast each one is
 # The first line is above this, see personality.py.
 PROMPT = f"""Your words are spoken aloud, so use 1-3 short sentences, with no emojis, lists or *actions*.
 If you don't know something, say so.
-You can only talk for now. You can't open apps or websites, or do anything on the computer, so don't offer to.
+On the computer you can only open apps, websites and folders, search the web, change the volume, pause or skip music, and lock it. You can't see the screen or do anything else, so don't offer to.
 
 Answer in JSON:
 "emotion": how you say it, one of {", ".join(EMOTIONS)}

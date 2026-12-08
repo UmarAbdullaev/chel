@@ -222,6 +222,52 @@ Decided and built: one to three quick pokes are only an effect. The fourth makes
 
 Only the fourth poke changes her mood, not each one, and none count while she wakes up. She is told why she is upset, or she makes up a reason.
 
+## Actions
+
+She does things on the laptop. Built: open an app, website or folder, search the web, volume, play/pause/next/previous, lock the laptop, and dozing off. `actions.py` finds out what you want, with the questions and the notes she gets at the top. `hands.py` does it, with the websites and folders she knows at the top.
+
+Decided:
+
+- A fixed list. Timers, alarms and reminders come next. They also have to work while she sleeps and after a restart.
+- No "switch to Jarvis" for now.
+
+How it works:
+
+- Python knows simple messages like "hi", "pause" or "open youtube" without the AI. For the others there are two hidden questions: what kind of message is it, and only for a command, which actions.
+- She does it first and talks after that. A note tells her what really happened, so she only says it worked if it did.
+- Dozing off is a real nap, so only you wake her. She says bye first.
+- Everyone can use the volume and the music. The rest is only for the owner (`FOR_EVERYONE` in `actions.py`).
+- Apps come from the start menu, each time she wakes up. She never opens anything that installs or uninstalls.
+- Pausing uses what Windows knows about the player, because the pause key would start the music if nothing is playing.
+- She only locks the laptop if "lock" was said, by you or by her just before. Without that, "stop the video for a second" also wanted to lock it.
+
+Tested with her AI, without the voice:
+
+- One question for everything is too weak: in 6 of 25 normal messages she did something nobody asked for. With a list of actions as the answer it was 16 of 25.
+- Two questions: 42 of 47 messages she had never seen were right, and one normal message did something ("sing something" started the music). After fixing that and a few others, 156 of all 162 test messages are right, and nothing is done unasked.
+- All mistakes left are commands she misses, like "have a rest" or "don't let me forget the laundry".
+- A message Python knows takes no extra time, others 0.3 seconds. For a command the AI needs 0.8 seconds before she does it.
+- The note has to say plainly "they want this, but you can't, nothing happened". With "if it only needs words, say them, otherwise..." she promised to close Steam and to make coffee.
+
+Suggested, for later: actions that give her information, like the weather or your screen. After that free commands, which always need your yes.
+
+## Light mode
+
+Decided: for later, not built. It is for a PC without a good video card, like Umar's other one: a Core i5 with probably a GTX 750 Ti. Her voice does not run on that card, and her AI does not fit on it.
+
+Suggested:
+
+- A switch in her settings, not a separate "chel-light", so nothing has to be built twice. It counts from the next time she wakes up.
+- A smaller AI, Qwen3.5 2B, on the processor. The 0.8B saves less than 1 GB and is probably too weak.
+- A Piper voice instead of Mimvox. `sherpa-onnx`, which she already uses for hearing, can run it. It can't copy the Mimvox voices, so the voice list is a different one.
+- The rest stays the same. If the 2B needs simpler instructions or hidden questions, only those texts get a light version.
+- Nothing in light mode may need Mimvox's folder. The AI server comes from there now, so Chel needs her own.
+- Each PC has its own memory and feelings.
+
+Guessed, not tested: about 2.5 GB on disk and 3 to 4 GB of RAM. On an old i5 an answer may take several seconds.
+
+First steps: find out which i5 and how much RAM the other PC has, then try the 2B on the laptop's processor, with the test messages for the actions too. If she is not good enough, the rest is not worth building.
+
 ## Maybe later
 
 - Talking without holding a key. A new voice then has to say "Chel" first, because of the TV.
