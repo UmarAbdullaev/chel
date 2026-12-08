@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QGraphicsOpacityEffect, QGridLayout, Q
                                QPushButton, QSlider, QVBoxLayout, QWidget)
 
 import chime
+import feelings
 import presence
 import settings
 from face import Face, clamp
@@ -25,6 +26,7 @@ CLOSE_AFTER = .06  # the same for closing
 PATIENCE = .5  # for closing the settings
 CLOSE_EYES = 10 * 60  # seconds without you until she closes her eyes. Only for show: chel.py switches everything off later
 POKES, POKE_TIME = 4, 4  # this many clicks on her in this many seconds annoy her
+NOTICE = 10  # you see an effect when her mood changes by more than this, see feelings.py
 MIDDLE = 100  # let go of her this close to the middle of the screen (in pixels), and she goes exactly there
 LONGEST = 400  # letters of her answer that fit in the window. Of a longer one you see the end
 
@@ -159,6 +161,8 @@ class Window(QWidget):
         self.carried = self.dropped = False  # are you dragging her, and did you just let go?
         self.falling = False  # is she on her way up?
         self.pokes = []
+        self.felt = None  # the last change of her mood that she showed
+        self.mood_sound, self.sound_at = "", 0  # it waits until she is done talking
         self.before = None  # the window you were in before you typed to her
         self.ink = False
         self.seen, self.area, self.styles = None, QRectF(), None
@@ -196,6 +200,11 @@ class Window(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.label)
         column.addLayout(row)
+        self.mood = QLabel(alignment=Qt.AlignCenter)  # you can switch it off in the settings
+        self.mood.setFont(font(11))
+        self.mood.setStyleSheet("color: #9a9a9a")
+        self.mood.setFixedHeight(16)
+        column.addWidget(self.mood)
 
         self.options = QWidget()
         column = QVBoxLayout(self.options, spacing=0)
@@ -372,6 +381,20 @@ class Window(QWidget):
             self.then(3.2, lambda: setattr(self, "note", ""))
             self.then(3.3, self.fall_asleep)
 
+    def show_feeling(self):
+        """Her mood changed: she lights up or flinches, more for a bigger change. It is strongest when she gets
+        annoyed or forgives you, and only then there is a sound."""
+        self.felt = what, amount = feelings.changed
+        now = feelings.mood()
+        turned = feelings.upset(now) != feelings.upset(now - amount)
+        if turned:
+            self.mood_sound, self.sound_at = "annoyed" if amount < 0 else "forgiven", self.face.time + .6
+        if self.face.napping or what == "poke" and not turned:
+            return
+        if turned or abs(amount) > NOTICE:
+            strength = clamp(abs(amount) / 30, .7 if turned else .3, 1)
+            self.face.jolt = strength if amount > 0 else -strength
+
     def then(self, seconds, action):
         self.plan.append((self.face.time + seconds, action))
 
@@ -444,6 +467,7 @@ class Window(QWidget):
         if not free:
             return
         if enough:
+            feelings.feel("poke")
             self.pokes = []
             self.pressed.emit("poked")
         elif self.off:
@@ -621,12 +645,22 @@ class Window(QWidget):
             if self.view == "settings":
                 size = 340, self.options.sizeHint().height() + 28, 32 if floats else 26, 0, 50
             else:
-                size = 340, (108 if face.napping else 136) + self.height_of_words(), 32 if floats else 26, 30, 28 if face.napping else 50
+                mood = 26 if values["mood"] else 0  # the line below the input
+                size = 340, (108 if face.napping else 136) + self.height_of_words() + mood, 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False
             chime.play("dropped")
         loading = 1 if self.just_loaded else self.progress() if self.loading else None
-        face.awake = loading or 0
+        face.awake, face.mood = loading or 0, feelings.mood()
+        if feelings.changed is not self.felt:
+            self.show_feeling()
+        if face.napping:
+            self.mood_sound = ""
+        elif face.state != "rest":
+            self.sound_at = max(self.sound_at, face.time + .3)
+        elif self.mood_sound and face.time > self.sound_at:
+            chime.play(self.mood_sound)
+            self.mood_sound = ""
         live.update(dt, values["place"] * self.width(), self.width(), size,
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
                     (mouse.x(), mouse.y()) if self.carried else None, loading)
@@ -659,6 +693,8 @@ class Window(QWidget):
             self.preview.move_on(dt, self.demo if self.face.time < self.demo_until else "")
         else:
             self.label.setFixedHeight(self.height_of_words())
+            self.mood.setVisible(values["mood"])
+            self.mood.setText(feelings.describe())
         panel.setFixedHeight((self.options if self.view == "settings" else self.talk).sizeHint().height())
         panel.move(round(n["x"] - 154), round(n["y"] + n["h"] - 14 - panel.height()))
         self.fade.setEnabled(seen < .99)

@@ -65,33 +65,43 @@ Tested with CAM++ (the copy in Mimvox) on 20 recordings of Umar. 1 is the same v
 
 ## 1. Mood, and 4. closeness and moments
 
-Nothing is built.
+Mood is built: the numbers, the notes she gets and the hidden question are at the top of `feelings.py`. Her eyes and the pokes use it, and you can see it below the input. Closeness and moments are not built.
+
+She also gets the date and time now, in the hidden note with your message. She is bad at counting days.
+
+When her mood changes by more than 10 she lights up or flinches, more for a bigger change. A soft sound plays only when she gets annoyed or forgives you, after she is done talking. Her eyes stay blue.
+
+Her eyes follow a curve (decided): almost neutral around 0, and fully happy or sad only at 100 or -100. `CURVE` in `face.py` changes it. This replaces the looks in the table below.
+
+Next, not built: she repeats herself. In two real chats she got stuck on "the wall" and on "coffee", and she often says "just kidding". Try a setting that makes repeating harder, and test it by replaying those chats. She also pretends she can do things like making coffee.
 
 Decided:
 
 - Feelings change with time, not with the number of messages.
 - One formula for everything, with a maximum and percentages.
-- One insult is about 20 minutes annoyed.
+- The AI decides how strong an insult or a compliment was: a little, clearly or a lot. Python decides how much that counts.
+- Her mood goes up more easily than it goes down. An apology always helps.
 - It is fine that she takes some insults as jokes.
 - One voice for now, not one per mood. She picks her own speed, which is built. Expressiveness stays a setting in `voice.py`.
 
 ### Mood
 
-Suggested: from -100 to 100. 0 is normal, below -15 she is annoyed, and from -15 to -8 a little cool.
+Built: from -100 to 100. 0 is normal. From 15 up she is happy, below -8 a bit annoyed, below -35 annoyed and below -55 hurt.
 
 `new = old + (goal - old) * strength`
 
 | What happens | Goal | Strength |
 |---|---|---|
-| Insult | -100 | 30% |
-| Insult she laughs off | -100 | 15% |
-| Compliment | 100, or 0 while she is hurt | 20% |
-| Joke | 100, or 0 while she is hurt | 10% |
-| Apology, only while she is hurt | 0 | 50% |
-| Poke | -100 | 5% |
-| Time | 0 | half of it every 20 minutes |
+| Insult | -100 | 5%, 15% or 30% |
+| Insult she laughs off | -100 | half of that |
+| Compliment | 100 | 15%, 30% or 45% |
+| Joke | 100 | 8% |
+| Apology, only while she is hurt | 0 | 60% |
+| The fourth quick poke | -100 | 9% |
+| Time, in a bad mood | 0 | half of it every 20 minutes |
+| Time, in a good mood | 0 | half of it every 8 hours |
 
-- Saying sorry, a compliment or a joke again right away does almost nothing. Half of the strength is back after 10 minutes. Insults always count fully.
+- Repeating something nice right away counts 60%. Half of the strength is back after 3 minutes. Insults always count fully, and so does the first apology after she got upset.
 - She always still helps, whatever her mood.
 
 ### Her eyes show her mood
@@ -106,7 +116,7 @@ Decided:
 |---|---|---|
 | Good | a bit brighter, lower lids slightly raised, almost a smile | follows your mouse eagerly, looks around more |
 | Normal | as now | as now |
-| A little cool | lids slightly lower | follows your mouse less |
+| A bit annoyed | lids slightly lower | follows your mouse less |
 | Annoyed | flat, half-closed lids, a bit dimmer | looks away from your mouse |
 
 - Closeness is not in the shape of her eyes, but in what she does. When someone she barely knows comes back, they get a short look. Someone close gets happy eyes.
@@ -132,13 +142,16 @@ Tested:
 - Ask the AI separately after each answer what your message was: normal, kind, joking, rude, sorry or personal. With rules and examples, 60 of 62 messages were right and all 12 insults were caught. It takes about 0.3 seconds and does not slow the next answer.
 - Asking for this inside her own answer is too weak. It caught about 6 in 10 insults.
 - A short note about her mood before your message works, and so does taking happy and playful away from her while she is hurt.
-- This note worked for hurt: "The user was mean to you. Be cold and distant: one short sentence, no warmth, but still help."
+- The note is short (decided): the time, one or two words for her mood, and the real reason, like `Your mood: a bit annoyed, because the user said "you're useless".` It has no rules for how to act. With rules she answered everything in a flat, neutral way, and even "Don't insult them" made her friendly again.
+- Without the mood in the note she isn't annoyed at all, although the insult is still in the chat. Without the reason she makes one up.
+- More steps don't help: "slightly annoyed" and "a bit annoyed" sound the same, and so do all the happy words.
+- After a restart she is harsher, because the friendly chat before the insult is gone.
 
 ### Poking
 
 Decided and built: one to three quick pokes are only an effect. The fourth makes her say something, or wakes her from a nap. Pokes do not interrupt her while she talks.
 
-Later, with moods: each poke counts, and her mood decides if she is playful or snappy about it.
+Only the fourth poke changes her mood, not each one, and none count while she wakes up. She is told why she is upset, or she makes up a reason.
 
 ## Maybe later
 

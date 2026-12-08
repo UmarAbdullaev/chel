@@ -13,6 +13,7 @@ SETTINGS = {
     "bubble": ("Bubble", True, "listening", None),
     "light": ("Edge light", True, "listening", None),
     "shy": ("Shy", False, "hide", None),
+    "mood": ("Show mood", True, "", None),
     "size": ("Size", 105, "rest", (80, 140, 5, "%")),
     "grow": ("Grows to talk", 140, "grown", (0, 150, 10, "%")),
     "eyes": ("Eyes", 95, "rest", (70, 130, 5, "%")),

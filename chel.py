@@ -9,12 +9,14 @@ import sys
 import textwrap
 import threading
 import time
+from http.client import HTTPException
 
 from PySide6.QtWidgets import QApplication
 
 import body
 import brain
 import chime
+import feelings
 import presence
 import settings
 import voice
@@ -32,6 +34,7 @@ wishes = queue.Queue()  # what you did in her window: ("say", words), or ("nap",
 speech = None  # what she is saying
 piece = ""  # what is in the bubble when she has no voice
 window = None
+judging = None  # finds out how you treated her, while she talks
 
 
 class Interrupted(Exception):
@@ -83,6 +86,24 @@ def complain(problems):
                     "\n".join(problem[0].upper() + problem[1:] for problem in problems))
 
 
+def judge(before, text, emotion):
+    """Find out how you treated her, and change her mood."""
+    try:
+        label, how = brain.judge(before, text)
+    except (OSError, HTTPException, ValueError, KeyError):  # she fell asleep meanwhile
+        return
+    feelings.feel(label, how, laughed=emotion in ("happy", "playful"), words=text)
+    debug(f"you were: {label}{f' ({how})' if label in ('rude', 'kind') else ''} | mood {feelings.mood():.0f}")
+
+
+def start_judging(*about):
+    """Do it at the same time, so nothing waits for it."""
+    global judging
+    if about[1] != POKED:  # the window already counted the pokes
+        judging = threading.Thread(target=judge, args=about, daemon=True)
+        judging.start()
+
+
 def answer(text):
     """Show and speak the answer while the AI writes it."""
     global speech, piece
@@ -119,9 +140,13 @@ def answer(text):
             window.tell("words", say)
 
     told = ""
+    judged = False
     try:
         problems = body.ready(check)
         asked = time.perf_counter()
+        if judging:
+            judging.join()  # your last message counts first. The AI can only do one thing at a time anyway
+        before = brain.last_words()
         speech = voice.Speech()
         result = brain.ask(text, show)
         if result:
@@ -132,6 +157,8 @@ def answer(text):
             print(f"... {SORRY}", end="")
         print()
         written = time.perf_counter()
+        start_judging(before, text, emotion)
+        judged = True
         problem = speech.finish(
             rest,
             started=lambda spoke: debug(f"text {written - asked:.2f}s | spoke after {spoke - asked:.2f}s"),
@@ -149,6 +176,8 @@ def answer(text):
             pass  # that answer is already forgotten
         elif speech:
             brain.cut_off(emotion, pace, said)
+            if not judged:
+                start_judging(before, text, emotion)
         else:  # she was still waking up
             brain.hear(text)
         print()
@@ -244,12 +273,15 @@ def react():
     """You poked her, so she says something about it.
 
     She only remembers the last time, so you can talk about it. With more of them she says the same line again and again."""
-    poked = {"role": "user", "content": POKED}
-    if poked in brain.history:
-        at = brain.history.index(poked)
-        del brain.history[at:at + 2]  # the poke and what she said
+    def poked(message):
+        return message["content"].split("\n")[1:] == [POKED]  # the first line is the note about her mood
+
+    for at, message in enumerate(brain.history):
+        if poked(message):
+            del brain.history[at:at + 2]  # the poke and what she said
+            break
     answer(POKED)
-    if brain.history and brain.history[-1] == poked:  # you interrupted her before she said anything
+    if brain.history and poked(brain.history[-1]):  # you interrupted her before she said anything
         brain.history.pop()
 
 
@@ -299,6 +331,7 @@ def main():
     if ctypes.windll.kernel32.GetLastError() == 183:  # it existed already
         sys.exit("Chel is already running.")
     settings.load()
+    feelings.load()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()

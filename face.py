@@ -15,7 +15,7 @@ EYE = {"w": 1.34, "h": 1, "tilt": 3, "top": 0, "slope": 0, "topArch": 0, "bot": 
 # gap: between the middles of the eyes. x, y: where she looks. roll: head tilt in degrees. light: brightness.
 FACE = {"gap": 2.2, "x": 0, "y": 0, "roll": 0, "light": 1}
 LOOKS = {
-    "neutral": {},
+    "neutral": {},  # changed by her mood, see resting()
     "happy": {"both": {"h": 1, "w": 1.52, "bot": .4, "botArch": .36, "tilt": -3}, "gap": 2.3, "y": .06, "light": 1.1},
     "playful": {"left": {"h": 1.06, "bot": .16, "botArch": .14},
                 "right": {"h": .98, "w": 1.46, "bot": .4, "botArch": .36, "tilt": -2}, "roll": -7, "light": 1.08},
@@ -42,6 +42,8 @@ LOOKS = {
 }
 SPEED = {"x": 26, "y": 26, "top": 24, "bot": 22, "light": 12, "roll": 13}  # how quickly each number changes
 NORMAL_SPEED = 18
+CURVE = 2  # how long her eyes stay neutral when her mood changes: 1 = they change evenly, higher = only a strong mood shows
+JOLT = .35  # seconds until most of the effect is gone when her mood changes
 
 animations = ctypes.c_int(1)
 ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(animations), 0)
@@ -56,6 +58,14 @@ def drowsy(awake):
     """Heavy eyes that open and get brighter the more awake she is (0-1)."""
     return {"left": {"top": .64 - .5 * awake, "topArch": -.06, "h": .98},
             "right": {"top": .7 - .56 * awake, "topArch": -.06, "h": .98}, "y": .16 - .14 * awake, "light": .5 + .45 * awake}
+
+
+def resting(mood):
+    """Her eyes when she does nothing special. Around 0 they are almost neutral, and at 100 or -100 fully happy or sad."""
+    part = (abs(mood) / 100) ** CURVE
+    goal = LOOKS["happy" if mood > 0 else "sad"]
+    both = {key: EYE[key] + (value - EYE[key]) * part for key, value in goal["both"].items()}
+    return {"both": both, **{key: FACE[key] + (goal[key] - FACE[key]) * part for key in FACE if key in goal}}
 
 
 class Springs(dict):
@@ -86,6 +96,8 @@ class Face:
         self.state = "rest"  # rest, listening, thinking, speaking or waking
         self.look = "asleep"
         self.napping = True
+        self.mood = 0  # from -100 to 100. It shows in her "neutral" look
+        self.jolt = 0  # her mood just changed: above 0 she lights up, below 0 she flinches. It fades by itself
         self.awake = 0  # how far she is with waking up (0-1)
         self.pace = 1  # below 1 her eyes move slower, like when she is sleepy
         self.time = 0
@@ -120,27 +132,36 @@ class Face:
             self.blink = at * at * (3 - 2 * at)
 
         if self.state == "rest" and not self.napping and self.look != "asleep":
-            if mouse:
-                self.glance = [clamp(mouse[0] / 420, -1, 1) * .6, clamp(mouse[1] / 420, -.3, 1) * .3]
+            if mouse:  # in a good mood she follows it eagerly, when she is annoyed she looks away from it
+                follow = clamp(1 + self.mood * (.01 if self.mood > 0 else .05), -.6, 1.25)
+                self.glance = [clamp(mouse[0] / 420, -1, 1) * .6 * follow, clamp(mouse[1] / 420, -.3, 1) * .3 * max(0, follow)]
             elif self.time > self.glance_at:
                 away = random.random() < .45
                 self.glance = [random.uniform(-.45, .45), random.uniform(-.1, .15)] if away else [0, 0]
-                self.glance_at = self.time + random.uniform(1.2, 4.7)
+                self.glance_at = self.time + random.uniform(1.2, 4.7) * (1 - .4 * clamp(self.mood / 40, 0, 1))  # more when happy
                 if abs(self.glance[0]) > .3 and random.random() < .5:
                     self.do_blink()
         elif self.state not in ("thinking", "waking"):
             self.glance = [0, 0]
 
         self.level += (loudness - self.level) * min(1, dt * 22)
-        want = drowsy(self.awake) if self.look == "drowsy" else LOOKS[self.look]
+        want = {"drowsy": drowsy(self.awake), "neutral": resting(self.mood)}.get(self.look) or LOOKS[self.look]
+        self.jolt = 0 if abs(self.jolt) < .01 else self.jolt * math.exp(-dt / JOLT)
+        up, down = max(0, self.jolt), max(0, -self.jolt)
         calm = .55 if self.look in ("surprised", "startled") else 1
         for side in ("left", "right"):
             for key, goal in {**EYE, **want.get("both", {}), **want.get(side, {})}.items():
+                if key == "h":
+                    goal *= 1 + .14 * up - .45 * down
                 self.now.go(side + key, goal, dt, SPEED.get(key, NORMAL_SPEED) * self.pace, calm)
         for key, normal in FACE.items():
             goal = want.get(key, normal)
             if key in ("x", "y"):
                 goal += self.glance[key == "y"]
+            if key == "y":
+                goal += .12 * down - .22 * up
+            if key == "light":
+                goal += .45 * up - .5 * down
             if key == "light" and self.look == "asleep":
                 goal += math.sin(self.time * 1.3) * .08  # breathing
             self.now.go(key, goal, dt, SPEED.get(key, NORMAL_SPEED) * self.pace, calm if key == "gap" else 1)

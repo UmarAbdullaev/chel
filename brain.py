@@ -9,6 +9,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+import feelings
 import leash
 
 MIMVOX = r"C:\Workspace\Projects\mimvox\data\runtime"
@@ -76,22 +77,54 @@ def start():
         response.read()
 
 
-def write(messages, max_tokens=400):
-    """Make the AI write the next answer. It comes word by word."""
+def write(messages, max_tokens=400, without=()):
+    """Make the AI write the next answer. It comes word by word. without: emotions she can't have now."""
+    emotion = {"enum": [one for one in EMOTIONS if one not in without]}
+    schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
     body = {
         "messages": [{"role": "system", "content": PROMPT}, *messages],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": SCHEMA}},
+        "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
         "temperature": 0.7,
         "top_p": 0.8,
         "top_k": 20,
         "max_tokens": max_tokens,
         "stream": True,
     }
+    return send(body)
+
+
+def send(body, **more):
     return urllib.request.urlopen(urllib.request.Request(
         URL + "/v1/chat/completions",
         json.dumps(body).encode(),
         {"Content-Type": "application/json"},
-    ))
+    ), **more)
+
+
+def judge(before, text):
+    """Ask the AI how you treated her with this message. before: what she had said. Returns one of feelings.LABELS and how strong it was."""
+    before = f'Chel said: "{before}"\n' if before else ""
+    schema = {
+        "type": "object",
+        "properties": {"label": {"enum": feelings.LABELS}, "level": {"enum": feelings.STRENGTHS}},
+        "required": ["label", "level"],
+        "additionalProperties": False,
+    }
+    with send({
+        "messages": [{"role": "system", "content": feelings.QUESTION},
+                     {"role": "user", "content": f'{before}The user said: "{text}"'}],
+        "response_format": {"type": "json_schema", "json_schema": {"name": "label", "schema": schema}},
+        "temperature": 0,
+        "max_tokens": 60,
+    }, timeout=10) as response:
+        answer = json.loads(json.load(response)["choices"][0]["message"]["content"])
+        return answer["label"], answer["level"]
+
+
+def last_words():
+    """What she said last, or "" if she said nothing yet."""
+    answers = [message["content"] for message in history if message["role"] == "assistant"]
+    return json.loads(answers[-1])["say"] if answers else ""
 
 
 def forget():
@@ -125,9 +158,9 @@ def ask(text, show):
     """Send a message and return {"emotion": ..., "pace": ..., "say": ...}, or None if the answer was too long.
 
     The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far."""
-    hear(text)
+    hear(feelings.note(text))
     answer = ""
-    with write(history) as response:
+    with write(history, without=feelings.level()[1]) as response:
         for line in response:
             if not line.startswith(b"data: {"):
                 continue
