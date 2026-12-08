@@ -22,7 +22,7 @@ import lightvoice
 import parts
 import personality
 
-FOLDER = Path(__file__).parent / "models" / "voice"  # her own folder, so Mimvox's window can be open at the same time
+FOLDER = Path(__file__).parents[1] / "models" / "voice"  # her own folder, so Mimvox's window can be open at the same time
 # She copies the voice she uses from Mimvox, again each time she wakes up. This is what she doesn't copy. "rvc" is what Mimvox learned from training a voice. With it, the first sentence takes over a
 # minute, the others 0.3 seconds longer, and it needs 1 GB more of the video card. The voice works without it too
 SKIP = "dataset", "rvc"

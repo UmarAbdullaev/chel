@@ -7,10 +7,10 @@ import wave
 
 import numpy as np
 
+import test_ears  # first, because it knows where the code is
 import ears
 import memory
 import people
-import test_ears
 
 FOLDER = test_ears.FOLDER / "people"
 SENTENCES = test_ears.SENTENCES[10:18]

@@ -3,7 +3,7 @@ rem Deletes what Chel knows: her memories, the chats, the voices of people and h
 setlocal
 cd /d "%~dp0"
 title Make Chel forget
-if not exist chel.py goto wrong
+if not exist code\chel.py goto wrong
 powershell -NoProfile -Command "$m = $null; exit [int][Threading.Mutex]::TryOpenExisting('Chel is running', [ref]$m)"
 if errorlevel 1 goto running
 

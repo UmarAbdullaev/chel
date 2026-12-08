@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-FILE = Path(__file__).parent / "feelings.json"
+FILE = Path(__file__).parents[1] / "feelings.json"
 
 FADE = 20  # minutes until half of a bad mood is gone
 GOOD_FADE = 8 * 60  # the same for a good mood. It lasts much longer

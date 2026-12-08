@@ -22,7 +22,7 @@ from urllib.error import HTTPError
 import settings
 import usage
 
-MODELS = Path(__file__).parent / "models"
+MODELS = Path(__file__).parents[1] / "models"
 LOADING = MODELS / "downloads"  # what is not finished yet
 TRIES = 5  # how often she tries again when the connection breaks, each time from where it stopped
 ROOM = 300_000_000  # bytes that have to stay free on the disk
@@ -128,7 +128,7 @@ def ears():
 
 def mimvox():
     """Where Mimvox is, as {"code", "data", "python"}, or None. She also looks next to her own folder and the one above it."""
-    here = Path(__file__).resolve().parent
+    here = Path(__file__).resolve().parents[1]
     picked = settings.values["mimvox"]
     for code in [Path(picked)] if picked else [here.parent / "mimvox", here.parent.parent / "mimvox"]:
         if not (code / "engine" / "src" / "mimvox_engine").is_dir():

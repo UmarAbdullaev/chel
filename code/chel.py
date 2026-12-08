@@ -1,6 +1,6 @@
 """Starts Chel. The window and her eyes run in the main thread, everything she does runs in a second one (live).
 
-Start her with "python chel.py" to read along, or with "pythonw chel.py" without a console."""
+Start her with "python code/chel.py" to read along, or with "pythonw code/chel.py" without a console."""
 
 import ctypes
 import queue

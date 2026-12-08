@@ -21,8 +21,8 @@ import memory
 import personality
 import settings
 
-MODEL = Path(__file__).parent / "models" / "campplus" / "campplus.onnx"
-VOICES = Path(__file__).parent / "voices.json"
+MODEL = Path(__file__).parents[1] / "models" / "campplus" / "campplus.onnx"
+VOICES = Path(__file__).parents[1] / "voices.json"
 RATE = 16000  # sound samples per second, the same as in ears.py
 
 # How alike two voices are: 1 is the same, 0 is completely different.

@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-FILE = Path(__file__).parent / "settings.json"
+FILE = Path(__file__).parents[1] / "settings.json"
 
 # Each one: its name, how it starts, what the small preview shows while you change it,
 # and for a slider (lowest, highest, step, unit).

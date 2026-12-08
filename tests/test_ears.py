@@ -3,6 +3,7 @@
 The recordings and results are saved in models/voice-test (not in git), to try other models on them."""
 
 import re
+import sys
 import time
 import wave
 from pathlib import Path
@@ -10,9 +11,10 @@ from pathlib import Path
 import numpy as np
 import sounddevice
 
+sys.path.insert(0, str(Path(__file__).parents[1] / "code"))
 import ears
 
-FOLDER = Path(__file__).parent / "models" / "voice-test"
+FOLDER = Path(__file__).parents[1] / "models" / "voice-test"
 SENTENCES = [
     "Yeah.",
     "No.",

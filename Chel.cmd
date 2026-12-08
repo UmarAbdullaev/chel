@@ -32,11 +32,11 @@ copy /y requirements.txt .venv\installed.txt >nul
 
 :start
 if /i "%~1"=="debug" (
-    .venv\Scripts\python.exe chel.py
+    .venv\Scripts\python.exe code\chel.py
     pause
     exit /b
 )
-start "" .venv\Scripts\pythonw.exe chel.py
+start "" .venv\Scripts\pythonw.exe code\chel.py
 exit /b 0
 
 :nopython
