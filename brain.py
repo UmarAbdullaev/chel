@@ -184,13 +184,14 @@ def hear(text):
     memory.save_chat(history)
 
 
-def ask(text, show):
+def ask(text, show, more=""):
     """Send a message and return {"emotion": ..., "pace": ..., "say": ...}, or None if the answer was too long.
 
+    more: what else she should know for this message.
     The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far."""
     if memory.edited:
         learn()
-    hear(feelings.note(text))
+    hear(feelings.note(text, more))
     answer = ""
     with write(history, without=feelings.level()[1]) as response:
         for line in response:

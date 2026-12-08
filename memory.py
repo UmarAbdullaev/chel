@@ -1,13 +1,16 @@
-"""What she remembers after a restart: the recent chat word for word, and facts about you.
+"""What she remembers after a restart: the recent chat word for word, facts about you, and what is coming up for you.
 
-The facts are in memory.json. You can change them in her settings, or in the file while she is closed. The chat is in chat.json, together with the
+The facts and events are in memory.json. You can change them in her settings, or in the file while she is closed. The chat is in chat.json, together with the
 messages she hasn't looked through for facts yet. Delete a file while she is closed to make her forget what is in it."""
 
 import json
 import os
 import threading
 import time
+from datetime import date
 from pathlib import Path
+
+import events
 
 FACTS = Path(__file__).parent / "memory.json"
 CHAT = Path(__file__).parent / "chat.json"
@@ -116,6 +119,9 @@ Examples:
 "once met an actor" -> low"""
 
 facts, old = [], []
+coming = []  # what is coming up for you, see events.py
+last = 0.0  # when you said something for the last time
+back = False  # you were away for hours, and she didn't answer you since
 unchecked = []  # your messages she hasn't looked through yet: {"time": ..., "before": what she had said, "text": ...}
 others = {}  # other people in the file
 lock = threading.RLock()  # you can change the facts in the window while she looks for new ones
@@ -166,13 +172,17 @@ def clean(one):
 
 def load():
     """Read what she remembers. Returns the chat."""
+    global last
     data = read(FACTS)
     mine = data.pop(PERSON, {})
     others.update(data)
     for name, into in (("facts", facts), ("old", old)):
         saved = mine.get(name) if type(mine) is dict else None
         into[:] = filter(None, map(clean, saved if type(saved) is list else []))
+    saved = mine.get("coming") if type(mine) is dict else None
+    coming[:] = [one for one in (saved if type(saved) is list else []) if events.good(one)]
     data = read(CHAT)
+    last = float(data["last"]) if type(data.get("last")) in (int, float) else 0.0
     waiting = data.get("unchecked")
     unchecked[:] = [one for one in (waiting if type(waiting) is list else [])
                     if type(one) is dict and all(type(one.get(key)) is str for key in ("time", "before", "text"))]
@@ -191,7 +201,7 @@ def good(chat):
 
 
 def save_chat(chat):
-    write(CHAT, json.dumps({"unchecked": unchecked, "chat": chat}, indent=1, ensure_ascii=False))
+    write(CHAT, json.dumps({"last": last, "unchecked": unchecked, "chat": chat}, indent=1, ensure_ascii=False))
 
 
 def save_facts():
@@ -199,7 +209,7 @@ def save_facts():
         return "[" + ",".join("\n  " + json.dumps(one, ensure_ascii=False) for one in some) + "\n ]"
 
     people = [f' {json.dumps(name, ensure_ascii=False)}: {json.dumps(data, ensure_ascii=False)}' for name, data in others.items()]
-    mine = f' "{PERSON}": {{"facts": {lines(facts)},\n "old": {lines(old)}}}'
+    mine = f' "{PERSON}": {{"facts": {lines(facts)},\n "old": {lines(old)},\n "coming": {lines(coming)}}}'
     write(FACTS, "{\n" + ",\n".join([mine, *people]) + "\n}\n")
 
 
@@ -216,7 +226,23 @@ def known():
 
 def later(before, text):
     """Look for facts in this message when you are quiet. before: what she had said."""
+    global last, back
+    back = back or 0 < last < time.time() - events.AWAY * 3600
+    last = time.time()
     unchecked.append({"time": now(), "before": before, "text": text})
+
+
+def remind(text):
+    """What she should know about your events for this message, or ""."""
+    global back
+    with lock:
+        before = json.dumps(coming)
+        coming[:] = [one for one in coming if not events.over(one, date.today())]
+        note = events.remind(text, coming, back, date.today())
+        if json.dumps(coming) != before:
+            save_facts()
+    back = False
+    return note
 
 
 def shape(**properties):
@@ -228,7 +254,7 @@ def numbered(some):
 
 
 def look(message, ask):
-    """Look for facts in one message. ask(question, text, shape) asks the AI.
+    """Look for facts and events in one message. ask(question, text, shape) asks the AI.
 
     Returns what happened, as a list of texts. Nothing changes until all questions are answered, so it can be stopped
     at any time with an error in ask()."""
@@ -239,7 +265,7 @@ def look(message, ask):
               facts={"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "maxLength": 80}}),
     ]})
     with lock:
-        start = facts.copy(), old.copy()
+        start = facts.copy(), old.copy(), coming.copy()
     new, gone, happened = [dict(one) for one in start[0]], [dict(one) for one in start[1]], []
     touched = set()  # the places of the facts that come from this message
     for fact in found.get("facts", []):
@@ -278,11 +304,14 @@ def look(message, ask):
             touched.add(len(new))
             new.append(one)
             happened.append(f"new: {fact} ({one['important']})")
+    ahead = [dict(one) for one in start[2]]
+    if events.worth_asking(found["kind"], message["text"], ahead, date.fromisoformat(message["time"][:10])):
+        happened += events.look(message, ahead, ask, shape)
     happened += [f"no room for: {one['fact']}" for one in make_room(new, gone)]
     with lock:
-        if (facts, old) == start:
-            if (new, gone) != start:
-                facts[:], old[:] = new, gone[-OLD:]
+        if (facts, old, coming) == start:
+            if (new, gone, ahead) != start:
+                facts[:], old[:], coming[:] = new, gone[-OLD:], ahead
                 save_facts()
             return happened
     return look(message, ask)  # you changed the facts meanwhile, so compare again
@@ -304,6 +333,16 @@ def make_room(new, gone):
 def find(fact):
     """The list this fact is in, and its place there."""
     return next(((some, at) for some in (facts, old) for at, one in enumerate(some) if one["fact"] == fact), (None, 0))
+
+
+def change_event(one, keep):
+    """Delete an event, or put it back."""
+    with lock:
+        if keep and one not in coming:
+            coming.append(one)
+        elif not keep and one in coming:
+            coming.remove(one)
+        save_facts()
 
 
 def change(what, fact, value=None):

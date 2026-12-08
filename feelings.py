@@ -156,9 +156,9 @@ def last_change():
     return f"{changed[0].capitalize()} {changed[1]:+.0f}, {max(0, time.time() - saved['time']) / 60:.0f} min ago"
 
 
-def note(text):
-    """Put the time and her mood in front of your message."""
+def note(text, more=""):
+    """Put the time, her mood and more in front of your message."""
     info, now = time.strftime(INFO), mood()
     if level(now)[0] != "normal":
         info += f" Your mood: {level(now)[0]}" + (f", because {saved['why']}." if upset(now) else ".")
-    return f"({info})\n{text}"
+    return f"({info}{more and ' ' + more})\n{text}"

@@ -182,7 +182,10 @@ def answer(text):
             judging.join()  # your last message counts first. The AI can only do one thing at a time anyway
         before = brain.last_words()
         speech = voice.Speech()
-        result = brain.ask(text, show)
+        more = "" if text == POKED else memory.remind(text)
+        if more:
+            debug(more)
+        result = brain.ask(text, show, more)
         if result:
             rest = result["say"][speech.used:]
         else:

@@ -20,7 +20,7 @@ Decided:
 
 ## 2. Memory
 
-Built: the recent chat and the facts, in `memory.py`. The questions for the AI and all numbers are at the top. Not built: what is coming up for you, see below.
+Built: the recent chat and the facts, in `memory.py`. The questions for the AI and all numbers are at the top. What is coming up for you is in `events.py`, see below.
 
 - The chat is saved after every message, in `chat.json`. After a restart or a crash she goes on with it.
 - The facts are in `memory.json`: at most 40, each with a rating (high, middle or low), when it was added and when you last mentioned it.
@@ -47,25 +47,21 @@ Suggested, for when she knows people by voice:
 
 ### What is coming up for you
 
-Next, not built. Build it when step 14 is committed, because both change the same files.
+Built, in `events.py`. The questions, the notes she gets and all numbers are at the top.
 
 Decided: this replaces the summary of the older chat. She remembers things like "job interview, Thursday", and not what else you talked about.
 
-Suggested:
+- She looks for events together with the facts. The AI finds the event and copies the words you used for the day, and Python turns them into a date.
+- "It moved to Friday", "it's cancelled" and "it went great" change or remove it.
+- They are in `memory.json`, and you can see and delete them under Memories. They are gone 3 days after the date, or after 14 days without a date.
+- They are not in her instructions. She gets them in the hidden note with your message: when your message is about one, or when you come back after 4 hours or more. Then it is one event, once from the day before and once after it.
 
-- Finding it: messages she already sorts as `now` get one more small question while you are quiet. Is it something a friend would ask about later, what is it, and which day did you say?
-- Python turns the day into a date, because she is bad at counting days. It counts from the day you said it, not from when she looks at the message.
-- It is in `memory.json`, and you can see and delete it under Memories. It is gone a few days after the date.
-- It is not in her instructions. She gets it in the hidden note with your message, in two cases: when you come back after 4 hours or more, once before it and once after it, and when your message is about it, like "what do I have on Thursday".
-- The note, as tested: `The user's job interview at Nordlet was yesterday. Ask how it went.` and `The user's job interview at Nordlet is tomorrow. Mention it.`
+Tested:
 
-Tested, on small numbers and before `FRESH` was added:
-
-- A summary made things up from small talk, and kept a wrong name from a real chat. With it in her instructions she brought it up in 19 of 40 answers that had nothing to do with it.
-- What is coming up, in her instructions: 6 of 40. She also said "tomorrow" for something in 2 days.
-- Finding it: 19 of 22 new messages were right, and nothing was made up from a real chat of 29 messages. Wrong: "my sister's birthday is on saturday, i need a present" (sorted as a question), "what happens on thursday" (kept as an event) and "next week" (the day was lost).
-- The note after hours away: she used it in 4 of 6 tries. She skipped it when asked for a joke.
-- Not tested: giving her the note when your message is about it.
+- A summary made things up from small talk, and kept a wrong name from a real chat. She brought it up in 19 of 40 answers that had nothing to do with it. Events in her instructions: 6 of 40.
+- Finding events: 35 of 36 messages were right, and nothing was made up from a real chat of 29 messages. Missed: "Tonight I'm meeting Sam for dinner."
+- Coming back: she brought it up in all 16 tries, also after a question or a joke, and didn't go on about it afterwards. 10 messages that had nothing to do with it got no note.
+- She can make up a detail, like the time of an appointment.
 
 ## 3. Knowing people by voice
 
@@ -168,7 +164,7 @@ Suggested: from 0 to 100, the same formula with much smaller percentages. At mos
 
 ### Moments
 
-What is coming up for you is a part of this that comes earlier, see Memory.
+What is coming up for you is a part of this that is already built, see Memory.
 
 Suggested:
 

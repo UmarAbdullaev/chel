@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QGraphicsOpacityEffect, QGridLayout, Q
                                QPushButton, QScrollArea, QSlider, QVBoxLayout, QWidget)
 
 import chime
+import events
 import feelings
 import memory
 import presence
@@ -302,15 +303,20 @@ class Window(QWidget):
     def show_memories(self):
         """Fill the list again, if something changed."""
         with memory.lock:
-            facts, old = memory.facts.copy(), memory.old.copy()
-        if self.shown == (facts, old):
+            facts, old, coming = memory.facts.copy(), memory.old.copy(), memory.coming.copy()
+        if self.shown == (facts, old, coming):
             return
-        self.shown = facts, old
+        self.shown = facts, old, coming
         self.count.setText(f"Memories {len(facts)}/{memory.LIMIT}")
         self.undo.setVisible(bool(self.deleted))
         inside = QWidget(objectName="facts")
         column = QVBoxLayout(inside, spacing=6)
         column.setContentsMargins(0, 0, 8, 0)
+        if coming:
+            column.addWidget(QLabel("Coming up:"))
+            for one in sorted(coming, key=lambda one: one["from"] or "9"):
+                column.addLayout(self.event_row(one))
+            column.addWidget(QLabel("Facts:"))
         if not facts:
             column.addWidget(QLabel("She doesn't know anything about you yet.", alignment=Qt.AlignCenter))
         for one in reversed(facts):
@@ -352,6 +358,27 @@ class Window(QWidget):
         row.addWidget(button("Delete", lambda: self.change_fact("delete", fact), "\ue74d"))
         return row
 
+    def event_row(self, one):
+        row = QHBoxLayout(spacing=6)
+        text = QLineEdit(one["what"], readOnly=True, focusPolicy=Qt.NoFocus)
+        text.setCursorPosition(0)
+        text.setAccessibleName("Event")
+        text.setToolTip(f"{one['what']}\nYou told her: {one['added']}")
+        row.addWidget(text, 1)
+        day = QLabel(events.short(one), alignment=Qt.AlignCenter)
+        day.setFont(font(11))
+        day.setStyleSheet("color: #9a9a9a")
+        day.setFixedWidth(62)
+        row.addWidget(day)
+        row.addWidget(button("Delete", lambda: self.delete_event(one), "\ue74d"))
+        return row
+
+    def delete_event(self, one):
+        if isinstance(editing := self.focusWidget(), QLineEdit) and editing is not self.new_fact:
+            editing.clearFocus()  # saves what you typed
+        self.deleted = one
+        memory.change_event(one, False)
+
     def edit_fact(self, text):
         """You are done changing a fact."""
         fact, new = text.property("fact"), text.text().strip()
@@ -374,7 +401,10 @@ class Window(QWidget):
 
     def undo_delete(self):
         if self.deleted:
-            memory.change("add", self.deleted["fact"], self.deleted)
+            if "what" in self.deleted:
+                memory.change_event(self.deleted, True)
+            else:
+                memory.change("add", self.deleted["fact"], self.deleted)
             self.deleted = None
 
     def add_fact(self):
