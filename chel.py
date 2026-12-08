@@ -10,6 +10,7 @@ import textwrap
 import threading
 import time
 from http.client import HTTPException
+from urllib.error import HTTPError
 
 from PySide6.QtWidgets import QApplication
 
@@ -17,6 +18,7 @@ import body
 import brain
 import chime
 import feelings
+import memory
 import presence
 import settings
 import voice
@@ -35,6 +37,8 @@ speech = None  # what she is saying
 piece = ""  # what is in the bubble when she has no voice
 window = None
 judging = None  # finds out how you treated her, while she talks
+learning = None  # looks for facts about you, while you are quiet
+busy = threading.Event()  # you want something, so looking for facts has to stop
 
 
 class Interrupted(Exception):
@@ -104,9 +108,39 @@ def start_judging(*about):
         judging.start()
 
 
+def learn():
+    """Look for facts about you in the messages she hasn't looked through yet, until you want something."""
+    def ask(*about):
+        if busy.is_set():
+            raise Interrupted
+        return brain.question(*about)
+
+    while memory.unchecked:
+        try:
+            for what in memory.look(memory.unchecked[0], ask):
+                debug(what)
+        except (Interrupted, HTTPException, OSError) as error:
+            if not isinstance(error, HTTPError):
+                return  # this message stays for later. Maybe she fell asleep
+        except (ValueError, KeyError):  # she can't make sense of this one, and trying again would not help
+            pass
+        memory.unchecked.pop(0)
+        memory.save_chat(brain.history)
+
+
+def stop_learning():
+    """Let the AI do something else. It only finishes the question it is at, about 0.3 seconds."""
+    busy.set()
+    if learning:
+        learning.join()
+
+
 def answer(text):
     """Show and speak the answer while the AI writes it."""
     global speech, piece
+    stop_learning()
+    if text != POKED:
+        memory.later(brain.last_words(), text)  # it is saved together with the chat
     if text == POKED:
         window.tell("annoyed")
     else:
@@ -222,7 +256,9 @@ def listen():
 
 def wait():
     """Wait until you want something. Returns one of the wishes, or ("doze", "") if you went away."""
+    global learning
     waking = body.waking()
+    quiet = time.monotonic()  # since when you are quiet
     if body.listener:
         body.listener.forget()
     while wishes.empty():
@@ -231,8 +267,20 @@ def wait():
             problems = body.ready(check)
             window.tell("awake")
             complain(problems)
-        if body.key_held() and (text := listen()):
-            return "say", text
+        if body.key_held():
+            busy.set()
+            if text := listen():
+                return "say", text
+            quiet = time.monotonic()
+        if window.open:  # maybe you are going to type
+            busy.set()
+            quiet = time.monotonic()
+        if memory.unchecked and not waking and time.monotonic() - quiet > memory.QUIET:
+            quiet = time.monotonic()  # if it fails, she tries again after the same time
+            if not (learning and learning.is_alive()):
+                busy.clear()
+                learning = threading.Thread(target=learn, daemon=True)
+                learning.start()
         if presence.away() > SLEEP_AFTER:
             return "doze", ""
         time.sleep(0.01)
@@ -246,7 +294,9 @@ def sleep(only_until_back=False, why="", short=""):
     A nap you chose yourself is never ended by anything else, so a game is not disturbed."""
     if not short:  # otherwise she first says what went wrong
         window.tell("nap")
+    busy.set()
     body.sleep()
+    stop_learning()
     window.tell("off", why, short)
     print("(asleep)")
     held = False
@@ -283,6 +333,7 @@ def react():
     answer(POKED)
     if brain.history and poked(brain.history[-1]):  # you interrupted her before she said anything
         brain.history.pop()
+        memory.save_chat(brain.history)
 
 
 def annoyed_awake():
@@ -332,6 +383,7 @@ def main():
         sys.exit("Chel is already running.")
     settings.load()
     feelings.load()
+    brain.load()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()

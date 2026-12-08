@@ -11,6 +11,7 @@ from pathlib import Path
 
 import feelings
 import leash
+import memory
 
 MIMVOX = r"C:\Workspace\Projects\mimvox\data\runtime"
 LLAMA = MIMVOX + r"\llama\llama-server.exe"
@@ -46,7 +47,23 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-history = []  # it is kept while she sleeps
+history = []  # it is kept while she sleeps, and saved by memory.py
+known = ""  # the facts about you that are in her instructions now, see learn()
+
+
+def load():
+    """Remember the chat from before she was closed."""
+    history[:] = memory.load()
+
+
+def learn():
+    """Put the newest facts in her instructions.
+
+    After that the AI has to reread the whole chat. So this is only done when it has to do that anyway,
+    or when you changed the facts yourself."""
+    global known
+    memory.edited = False
+    known = memory.known()
 
 
 def start():
@@ -72,6 +89,7 @@ def start():
     # The voice goes first on the video card (0 is the lowest priority). Otherwise the AI slows it down while writing.
     # Windows only accepts this once the model is loaded.
     ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
+    learn()
     # Makes the AI read its instructions and the chat now, so the first answer is not slow.
     with write([*history, {"role": "user", "content": "Hi"}], max_tokens=1) as response:
         response.read()
@@ -82,7 +100,7 @@ def write(messages, max_tokens=400, without=()):
     emotion = {"enum": [one for one in EMOTIONS if one not in without]}
     schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
     body = {
-        "messages": [{"role": "system", "content": PROMPT}, *messages],
+        "messages": [{"role": "system", "content": PROMPT + known}, *messages],
         "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
         "temperature": 0.7,
         "top_p": 0.8,
@@ -110,15 +128,19 @@ def judge(before, text):
         "required": ["label", "level"],
         "additionalProperties": False,
     }
+    answer = question(feelings.QUESTION, f'{before}The user said: "{text}"', schema)
+    return answer["label"], answer["level"]
+
+
+def question(rules, text, schema):
+    """Ask the AI something hidden, that has nothing to do with the chat. Returns its answer, which fits the schema."""
     with send({
-        "messages": [{"role": "system", "content": feelings.QUESTION},
-                     {"role": "user", "content": f'{before}The user said: "{text}"'}],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "label", "schema": schema}},
+        "messages": [{"role": "system", "content": rules}, {"role": "user", "content": text}],
+        "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
         "temperature": 0,
-        "max_tokens": 60,
+        "max_tokens": 200,
     }, timeout=10) as response:
-        answer = json.loads(json.load(response)["choices"][0]["message"]["content"])
-        return answer["label"], answer["level"]
+        return json.loads(json.load(response)["choices"][0]["message"]["content"])
 
 
 def last_words():
@@ -134,6 +156,7 @@ def forget():
     reread the whole chat for every answer, so a lot is forgotten at once, but rarely."""
     if len(history) >= REMEMBER or sum(len(message["content"]) for message in history) > ROOM:
         del history[:len(history) // 4 * 2]  # an even number, so it still starts with the user
+        learn()
 
 
 def readable(answer):
@@ -152,12 +175,15 @@ def hear(text):
         text = history.pop()["content"] + "\n" + text
     forget()
     history.append({"role": "user", "content": text})
+    memory.save_chat(history)
 
 
 def ask(text, show):
     """Send a message and return {"emotion": ..., "pace": ..., "say": ...}, or None if the answer was too long.
 
     The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far."""
+    if memory.edited:
+        learn()
     hear(feelings.note(text))
     answer = ""
     with write(history, without=feelings.level()[1]) as response:
@@ -173,8 +199,10 @@ def ask(text, show):
         result = json.loads(answer)
     except json.JSONDecodeError:  # the answer was too long and got cut off
         history.pop()
+        memory.save_chat(history)
         return None
     history.append({"role": "assistant", "content": answer})
+    memory.save_chat(history)
     return result
 
 
@@ -185,3 +213,4 @@ def cut_off(emotion, pace, said):
     if said:
         answer = {"emotion": emotion, "pace": pace, "say": said + "..."}
         history.append({"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)})
+    memory.save_chat(history)

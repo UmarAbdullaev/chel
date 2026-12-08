@@ -2,3 +2,6 @@ models/
 __pycache__/
 settings.json
 feelings.json
+memory*.json
+chat*.json
+*.json.new

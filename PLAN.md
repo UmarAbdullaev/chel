@@ -20,15 +20,30 @@ Decided:
 
 ## 2. Memory
 
-Nothing is built. Now she only knows the current chat, and forgets it when you quit her.
+Built: the recent chat and the facts, in `memory.py`. The questions for the AI and all numbers are at the top. Not built: the summary of the older chat, which was Umar's idea. Show the wording for her instructions first.
 
-Umar's idea: the AI summarizes the older chat.
+- The chat is saved after every message, in `chat.json`. After a restart or a crash she goes on with it.
+- The facts are in `memory.json`: at most 40, each with a rating (high, middle or low), when it was added and when you last mentioned it.
+- You can see and change them in her settings, under Memories.
+- She looks for facts when you have been quiet for 10 seconds, one message at a time. She stops when you want something. Messages she didn't get to are saved for later.
+- When the list is full, the lowest rating goes first, and then what you haven't mentioned for the longest. It becomes an old fact, which she doesn't read. "Forget that I..." really deletes a fact, but it stays in the recent chat until that is dropped.
+- New facts come into her instructions when she has to reread the chat anyway: when she wakes up or drops the older half. What you change under Memories counts from your next message.
 
-Suggested:
+Tested:
 
-- The recent chat word for word, a summary of the older chat, and a small file with facts that you can edit. She reads it when she starts.
-- Facts first, summaries after that.
-- Per person from the start, and every memory notes which voice example it came from. Step 3 needs that.
+- Asking about a whole batch at once makes mistakes, and so does asking which fact to drop. Small questions work: what kind of message is it, is it in the list, how important is it. Of 16 messages she had never seen, 15 were right.
+- A normal message takes 0.3 seconds, one with a fact 1 to 2. An answer is at most about 0.3 seconds later if she was just checking.
+- 10, 20 or 40 facts make no difference in how often she brings them up. The sentence above the list does.
+- The recent chat is stronger than the facts. If you change a fact under Memories but the chat says something else, she can still say the old one.
+
+Suggested, for when she knows people by voice:
+
+- Facts are grouped per person, and everyone has their own 40. `memory.json` already has a group for this.
+- She only reads the facts of who is talking, so she doesn't tell them to someone else, and it doesn't get heavier.
+- One small general group for what is true for everybody at home, like "the wifi is called Nest". Someone she doesn't know only gets that one.
+- What you tell about someone else ("my sister plays piano") stays with you.
+- The recent chat has to be per person too, or it gives away what the facts don't.
+- From then on, every fact and every waiting message notes which voice example it came from.
 
 ## 3. Knowing people by voice
 
