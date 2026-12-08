@@ -19,7 +19,7 @@ Next time, `Chel.cmd` just starts her. She can also start with Windows: Settings
 
 ## Use
 
-Hold right Ctrl and talk, or move the mouse to her and type. Her settings are there too. If she naps, press right Ctrl four times quickly to wake her.
+Hold right Ctrl and talk, or move the mouse to her and type. Her settings are there too. Her icon next to the clock opens her, and a right-click on it lets her nap or closes her. If she naps, press right Ctrl four times quickly to wake her.
 
 ## Change her parts
 

@@ -28,6 +28,7 @@ import personality
 import presence
 import settings
 import voice
+from tray import Tray
 from window import Window
 
 DEBUG = True  # show how long the text and the voice took
@@ -544,12 +545,14 @@ def main():
     window.try_voice = new_voice.set
     window.typed.connect(lambda text: wishes.put(("say", text)))
     window.pressed.connect(lambda name: app.quit() if name == "bye" else wishes.put((name, "")))
+    tray = Tray(window)
     signal.signal(signal.SIGINT, lambda *_: wishes.put(("quit", "")))  # Ctrl+C in the console
     life = threading.Thread(target=live, daemon=True)
     life.start()
     try:
         app.exec()
     finally:
+        tray.hide()  # otherwise it stays there until you move the mouse over it
         wishes.put(("quit", ""))
         life.join(5)
         body.sleep()

@@ -32,6 +32,7 @@ CLOSED, OPEN = 90, 620  # how high the window is
 OPEN_AFTER = .22  # seconds the mouse has to be on her until she opens
 CLOSE_AFTER = .06  # the same for closing
 PATIENCE = .5  # for closing the settings
+STAY_OPEN = 8  # seconds she stays open after you clicked her icon next to the clock, until the mouse is on her
 CLOSE_EYES = 10 * 60  # seconds without you until she closes her eyes. Only for show: chel.py switches everything off later
 POKES, POKE_TIME = 4, 4  # this many clicks on her in this many seconds annoy her
 NOTICE = 10  # you see an effect when her mood changes by more than this, see feelings.py
@@ -170,6 +171,7 @@ class Window(QWidget):
         self.did = []  # which steps of waking up she did
         self.plan = []  # what she does next: (when, action)
         self.open, self.over_since, self.left_at = False, None, None
+        self.open_until = 0  # she was opened from her icon next to the clock, and the mouse isn't on her yet
         self.view = "talk"
         self.demo, self.demo_until = "", 0
         self.mouse, self.mouse_moved = QPointF(0, 999), -9
@@ -625,6 +627,13 @@ class Window(QWidget):
         self.show_settings()
         self.show_voice()
 
+    def come_out(self, view="talk"):
+        """Open her without the mouse on her. She waits a moment for it."""
+        self.turn(view)
+        self.open, self.open_until = True, time.perf_counter() + STAY_OPEN
+        self.resize(self.width(), OPEN)
+        self.timer.start(0)
+
     def open_workshop(self):
         self.turn("talk")
         self.workshop.open()
@@ -897,7 +906,7 @@ class Window(QWidget):
 
     def pick_up(self):
         """You drag her: she closes, comes loose from the edge and hangs on your mouse."""
-        self.carried, self.open = True, False
+        self.carried, self.open, self.open_until = True, False, 0
         chime.play("picked up")
         self.give_focus_back()
         # Not the whole height, or Windows would think she is a fullscreen game
@@ -930,7 +939,9 @@ class Window(QWidget):
             over = False
         field = self.focusWidget()
         typing = isinstance(field, QLineEdit) and field.hasFocus() and self.in_front() and field.text() not in ("", field.property("fact"))
-        if over or self.open and (mine or typing):
+        if over:
+            self.open_until = 0
+        if over or self.open and (mine or typing or now < self.open_until):
             self.left_at = None
             self.over_since = self.over_since or now
             if now - self.over_since > OPEN_AFTER and not self.open:
