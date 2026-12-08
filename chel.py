@@ -21,6 +21,7 @@ import company
 import feelings
 import memory
 import people
+import personality
 import presence
 import settings
 import voice
@@ -28,7 +29,6 @@ from window import Window
 
 DEBUG = True  # show how long the text and the voice took
 SORRY = "Sorry, I rambled too long. Ask me again?"
-HELLO = "Hi, this is how I sound now."  # what she says when you pick another voice
 SLEEP_AFTER = 30 * 60  # seconds without touching the mouse or the keyboard until she switches everything off
 PIECE = 27  # how many letters of what she says are in the bubble at once
 READING = 15  # letters per second, when she has no voice and only shows the words
@@ -37,7 +37,7 @@ POKED = "*keeps poking you in the eyes*"  # what she gets to read when you do th
 
 wishes = queue.Queue()  # what you want: ("say", words) if you typed, ("said", words) if you talked, or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
 chores = queue.Queue()  # what you changed under People, see company.change(). She does it when she is done talking
-new_voice = threading.Event()  # you picked another voice, so she lets you hear it when she is done talking
+new_voice = threading.Event()  # you picked another voice or personality, so she lets you hear it when she is done talking
 speech = None  # what she is saying
 piece = ""  # what is in the bubble when she has no voice
 window = None
@@ -193,7 +193,7 @@ def answer(text, typed=True):
         nonlocal emotion, pace, shown, told
         if not shown:
             emotion, pace = new_emotion, new_pace
-            print(f"chel: ({emotion}, {pace}) ", end="")
+            print(f"{brain.being.lower()}: ({emotion}, {pace}) ", end="")
             speech.speed = voice.SPEEDS[pace]
         print(say[shown:], end="", flush=True)
         shown, told = len(say), say
@@ -264,14 +264,22 @@ def answer(text, typed=True):
             company.forget(people.who)
 
 
+def read_ahead():
+    """You picked another personality, so let the AI read that chat while she says hello. It takes about a second."""
+    try:
+        brain.read()
+    except (OSError, HTTPException):  # she fell asleep meanwhile
+        pass
+
+
 def try_voice():
-    """Let you hear the voice you picked. She doesn't remember saying this."""
+    """Let you hear the voice or the personality you picked. She doesn't remember saying this."""
     global speech
     stop_learning()
     while new_voice.is_set():  # maybe you are still going through the list
         new_voice.clear()
         time.sleep(0.3)
-    speaking = False
+    speaking, hello, before = False, personality.hello(), brain.being
 
     def watch():
         nonlocal speaking
@@ -281,11 +289,14 @@ def try_voice():
         if speech.started and not speaking:
             speaking = True
             window.tell("speaking", "happy")
-            window.tell("words", HELLO)
+            window.tell("words", hello)
 
+    company.settle()
+    if brain.being != before:
+        threading.Thread(target=read_ahead, daemon=True).start()
     speech = voice.Speech()
     try:
-        problem = speech.finish(HELLO, None, watch)
+        problem = speech.finish(hello, None, watch)
         window.tell("done")
         complain([f"no voice: {problem}"] if problem else [])
     except Interrupted:
@@ -404,6 +415,7 @@ def sleep(only_until_back=False, why="", short=""):
 def wake():
     print("Waking up...")
     window.tell("waking")
+    company.settle()  # maybe you picked another personality
     body.wake()  # you can already talk or type meanwhile
 
 

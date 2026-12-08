@@ -17,6 +17,7 @@ import events
 import feelings
 import memory
 import people
+import personality
 import presence
 import settings
 import usage
@@ -264,17 +265,8 @@ class Window(QWidget):
         column.addLayout(grid)
         column.addLayout(rows)
         column.addSpacing(4)
-        row = QHBoxLayout(spacing=0)
-        self.voice = QLabel(alignment=Qt.AlignCenter, textFormat=Qt.PlainText)
-        self.arrows = (button("Previous voice", lambda: self.next_voice(-1), "\ue76b"),
-                       button("Next voice", lambda: self.next_voice(1), "\ue76c"))
-        label = QLabel("Voice")
-        label.setFixedWidth(104)  # so the rest starts where the sliders do
-        row.addWidget(label)
-        row.addWidget(self.arrows[0])
-        row.addWidget(self.voice, 1)
-        row.addWidget(self.arrows[1])
-        column.addLayout(row)
+        self.being, _ = self.make_picker(column, "Personality", self.next_personality)
+        self.voice, self.arrows = self.make_picker(column, "Voice", self.next_voice)
         column.addSpacing(12)
         row = QHBoxLayout(spacing=8)
         row.addWidget(button("People", lambda: self.turn("people")))
@@ -294,6 +286,19 @@ class Window(QWidget):
         self.memories.hide()
         self.people.hide()
         self.show_settings()
+
+    def make_picker(self, column, name, go):
+        """A row with two arrows to go through a list. Returns the text between them, and the arrows."""
+        row, text, label = QHBoxLayout(spacing=0), QLabel(alignment=Qt.AlignCenter, textFormat=Qt.PlainText), QLabel(name)
+        arrows = (button(f"Previous {name.lower()}", lambda: go(-1), "\ue76b"),
+                  button(f"Next {name.lower()}", lambda: go(1), "\ue76c"))
+        label.setFixedWidth(104)  # so the rest starts where the sliders do
+        row.addWidget(label)
+        row.addWidget(arrows[0])
+        row.addWidget(text, 1)
+        row.addWidget(arrows[1])
+        column.addLayout(row)
+        return text, arrows
 
     # ---------- The page with everyone she knows ----------
 
@@ -574,6 +579,7 @@ class Window(QWidget):
             control.blockSignals(False)
 
     def show_voice(self):
+        self.being.setText(personality.chosen())
         there = voice.voices()
         name = there.get(voice.chosen(there), "None in Mimvox")
         self.voice.setText(self.voice.fontMetrics().elidedText(name, Qt.ElideRight, 124))
@@ -581,12 +587,20 @@ class Window(QWidget):
         for one in self.arrows:
             one.setEnabled(len(there) > 1)
 
+    def next_personality(self, step):
+        """Go through the personalities. Each one has its own voice."""
+        names = list(personality.ALL)
+        values["personality"] = names[(names.index(personality.chosen()) + step) % len(names)]
+        settings.save()
+        self.try_voice()
+        self.show_voice()
+
     def next_voice(self, step):
         """Go through the voices in Mimvox. After the last one comes the first."""
         there = voice.voices()
         if there:
             ids = list(there)
-            values["voice"] = ids[(ids.index(voice.chosen(there)) + step) % len(ids)]
+            values["voices"][personality.chosen()] = ids[(ids.index(voice.chosen(there)) + step) % len(ids)]
             settings.save()
             self.try_voice()
         self.show_voice()
@@ -627,7 +641,7 @@ class Window(QWidget):
         if values["usage"]:
             right = "&nbsp;&nbsp;&nbsp;".join(f"{name} {strong(f'{used:.1f}')}/{total:.0f} GB" for name, used, total in usage.get())
         who, owner = people.someone(), settings.values["owner"]
-        self.input.setPlaceholderText("Type to Chel" + ("" if who == owner else " as a stranger" if memory.stranger(who) else f" as {who}"))
+        self.input.setPlaceholderText(f"Type to {personality.chosen()}" + ("" if who == owner else " as a stranger" if memory.stranger(who) else f" as {who}"))
         self.left.setText(mood)
         self.right.setText(right)
 

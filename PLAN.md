@@ -12,11 +12,25 @@ Order: 1. mood, 2. memory, 3. knowing people by voice, 4. closeness and moments.
 
 Decided:
 
-- Her instructions (`PROMPT` in `brain.py`) stay short. No mood or talking style in them: the mood system will decide that.
+- Her instructions (`PROMPT` in `brain.py`) stay short. No mood or talking style in them, except in the first line, which is her personality. The mood system decides the rest.
 - Show the exact new wording before changing her instructions.
 - Everyday answers stay short. "Go as long as the user asks" was tried and dropped: she became chatty and looped her jokes.
 - All numbers are easy to change, at the top of a file with an explanation.
 - When she sleeps, quits or crashes, everything is switched off. Heavy programs are only started through `leash.py`.
+
+## Personalities
+
+Built, in `personality.py`: Chel, Jarvis, Ultron and GLaDOS. You pick one in her settings, above the voice. Only the first line of her instructions changes.
+
+Decided: the lines are a few general words. With "like a British butler" Jarvis talked about butlers, and "humans are beneath you" was too much for Ultron.
+
+- Each has its own voice, and its own recent chat with everyone, because the chat is stronger than the instructions.
+- Facts, events, people and mood are shared.
+- The hidden questions get the name you picked. With "Chel" in them, "sorry Ultron" was no apology, and "is Ultron" became a fact.
+
+Tested with the AI: about 12 everyday messages each, also in a bad mood. Switching takes 0.3 seconds with a short chat. GLaDOS sometimes jokes instead of answering.
+
+Suggested, not built: "switch to Jarvis" by voice, and other eyes for each one.
 
 ## 2. Memory
 
@@ -129,7 +143,7 @@ Decided:
 - Her mood goes up more easily than it goes down. An apology always helps.
 - It is fine that she takes some insults as jokes.
 - One voice for now, not one per mood. She picks her own speed, which is built. Expressiveness stays a setting in `voice.py`.
-- You pick that voice in her settings, from all voices in Mimvox. She says one line with it, which she doesn't remember. An answer she is giving keeps its voice. If the voice is deleted in Mimvox, she uses `chel-regular`.
+- You pick that voice in her settings, one for each personality, from all voices in Mimvox. She says one line with it, which she doesn't remember. An answer she is giving keeps its voice. If the voice is deleted in Mimvox, she uses the normal one of that personality.
 - Trained voices are used without what Mimvox learned from the training. With it, the first sentence took 79 seconds, the others 0.3 seconds longer, and it needed 1 GB more of the video card. All voices start as fast as `chel-regular`. `eve` sometimes says an extra word first (3 of 10 times).
 
 ### Mood

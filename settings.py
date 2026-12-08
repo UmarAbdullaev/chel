@@ -24,7 +24,8 @@ START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it
 
-START["voice"] = "chel-regular"  # the id of her voice in Mimvox, see voice.py
+START["personality"] = "Chel"  # who she is, see personality.py
+START["voices"] = {}  # the voices you picked, as personality: its id in Mimvox
 NOBODY = "?"  # the owner, as long as she doesn't know a name
 START["owner"] = NOBODY  # whose laptop it is: the first one who tells her a name. If she doesn't know who types or talks, it is the owner, see people.py
 
@@ -35,6 +36,8 @@ def load():
     """Read your choices. What is missing or broken keeps its normal value."""
     try:
         saved = json.loads(FILE.read_text(encoding="utf-8"))
+        if "voice" in saved:  # from before she had personalities
+            saved.setdefault("voices", {"Chel": saved["voice"]})
         for key, start in START.items():
             value = saved.get(key)
             if type(value) is not type(start):
@@ -63,5 +66,5 @@ def save():
 
 def reset():
     """Go back to the normal settings. She stays where you dragged her."""
-    values.update({key: START[key] for key in (*SETTINGS, "voice")})
+    values.update({key: START[key] for key in (*SETTINGS, "personality")}, voices={})
     save()

@@ -198,7 +198,7 @@ def passing(name):
 
 
 def load():
-    """Read what she remembers. Returns the chats, as name: chat."""
+    """Read what she remembers. Returns the chats, as name: {personality: chat}."""
     owner, data, chats = settings.values["owner"], read(FACTS), {}
     if "user" in data and owner not in data:  # from before she knew people by voice
         data = {owner: data.pop("user"), **data}
@@ -221,8 +221,8 @@ def load():
             continue
         if type(saved.get("last")) in (int, float):
             of(name)["last"] = float(saved["last"])
-        if type(saved.get("chat")) is list and good(saved["chat"]):
-            chats[name] = saved["chat"]
+        some = saved.get("chats", {"Chel": saved.get("chat")})  # from before she had personalities, there is one chat
+        chats[name] = {who: chat for who, chat in (some if type(some) is dict else {}).items() if type(chat) is list and good(chat)}
     waiting = data.get("unchecked")
     unchecked[:] = [{"who": owner, "voice": "", "run": 0, **one} for one in (waiting if type(waiting) is list else [])
                     if type(one) is dict and all(type(one.get(key)) is str for key in ("time", "before", "text"))]
@@ -240,7 +240,7 @@ def good(chat):
 
 
 def save_chats(chats):
-    people = {name: {"last": of(name)["last"], "chat": chat} for name, chat in chats.items() if not passing(name)}
+    people = {name: {"last": of(name)["last"], "chats": some} for name, some in chats.items() if not passing(name)}
     waiting = [one for one in unchecked if not passing(one["who"])]
     write(CHAT, json.dumps({"unchecked": waiting, "people": people}, indent=1, ensure_ascii=False))
 

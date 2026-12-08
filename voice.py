@@ -17,7 +17,7 @@ import numpy as np
 import sounddevice
 
 import leash
-import settings
+import personality
 
 MIMVOX = Path(r"C:\Workspace\Projects\mimvox")
 PYTHON = MIMVOX / "data" / "runtime" / "engine" / ".venv" / "Scripts" / "python.exe"
@@ -57,8 +57,8 @@ def voices():
 
 
 def chosen(there):
-    """The id of the voice you picked. If it is gone, it is her normal one, or else any other."""
-    for one in (settings.values["voice"], settings.START["voice"], *there):
+    """The id of the voice you picked. If it is gone, it is the normal one of this personality, or else Chel's, or any other."""
+    for one in (personality.voice(), personality.ALL[personality.chosen()][1], personality.ALL[personality.NORMAL][1], *there):
         if one in there:
             return one
     return ""

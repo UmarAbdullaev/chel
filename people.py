@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 import memory
+import personality
 import settings
 
 MODEL = Path(__file__).parent / "models" / "campplus" / "campplus.onnx"
@@ -89,9 +90,10 @@ NAMED = re.compile(rf"(?i:\bmy (?:real |actual )?name\b)|{INTRO}{BETWEEN}{CAPITA
 NAMED_SMALL = re.compile(INTRO + BETWEEN + r"\w+(?: \w+)?\W*$")  # for who types everything in small letters
 # A voice she surely knows needs clear words to get another name. "I'm Batman" is not enough.
 CORRECTS = re.compile(r"\b(my (real |actual )?name|not|no|nope|actually|joking|kidding|lied|wrong)\b", re.IGNORECASE)
-NO_NAMES = set("a an the my your his her our me you i not no yes yeah chel user".split())
-FORGET = re.compile(r"\W*(?:(?:hey|ok|okay|chel|please|just|can you|could you|i want you to)\W+)*(?:forget|delete) "
-                    r"(me|my voice|(?:everything|all) (?:you know )?about me)(?:\W+(?:please|chel|now))*\W*", re.IGNORECASE)
+HERS = [name.lower() for name in personality.ALL]  # what you can call her
+NO_NAMES = {*"a an the my your his her our me you i not no yes yeah user".split(), *HERS}
+FORGET = re.compile(rf"\W*(?:(?:hey|ok|okay|{'|'.join(map(re.escape, HERS))}|please|just|can you|could you|i want you to)\W+)*(?:forget|delete) "
+                    rf"(me|my voice|(?:everything|all) (?:you know )?about me)(?:\W+(?:please|{'|'.join(map(re.escape, HERS))}|now))*\W*", re.IGNORECASE)
 
 model = None
 voices = {}  # name: their examples. A new mic or a cold is a new example, and the best one counts

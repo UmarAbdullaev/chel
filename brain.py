@@ -12,6 +12,7 @@ from pathlib import Path
 import feelings
 import leash
 import memory
+import personality
 import settings
 
 MIMVOX = r"C:\Workspace\Projects\mimvox\data\runtime"
@@ -30,8 +31,8 @@ FRESH_FOR = 600  # how far back that looks, in tokens (pieces of words). Your me
 EMOTIONS = ["neutral", "happy", "playful", "sarcastic", "sad", "angry", "surprised"]
 PACES = ["slow", "normal", "fast"]  # voice.py says how fast each one is
 
-PROMPT = f"""You are Chel, a personal assistant: useful, quick and playful.
-Your words are spoken aloud, so use 1-3 short sentences, with no emojis, lists or *actions*.
+# The first line is above this, see personality.py.
+PROMPT = f"""Your words are spoken aloud, so use 1-3 short sentences, with no emojis, lists or *actions*.
 If you don't know something, say so.
 You can only talk for now. You can't open apps or websites, or do anything on the computer, so don't offer to.
 
@@ -52,9 +53,10 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-chats = {}  # name: the chat with them. They are kept while she sleeps, and saved by memory.py
+chats = {}  # name: their chats, as personality: chat. They are kept while she sleeps, and saved by memory.py
 told = {}  # name: the facts about them that are in her instructions, see learn()
 person, run = "", 0.0  # who she is talking to, and which time that is, see people.py
+being = personality.NORMAL  # who she is in this chat
 history = []  # the chat with them
 since = 0  # the place in it where this time started
 
@@ -66,30 +68,37 @@ def load():
 
 
 def turn_to(name, when=0.0):
-    """Someone is talking to her. Everyone has their own chat.
+    """Someone is talking to her, or you picked another personality. Everyone has their own chat with each of them.
 
     The AI keeps the chats it has read, so this only takes about a second the first time."""
-    global person, run, history, since
-    if (name, when) != (person, run):
-        person, run, history = name, when, chats.setdefault(name, [])
-        since = len(history) // 2 * 2  # an even number, so it starts with the user
+    global person, run, being, history, since
+    if (name, when, personality.chosen()) != (person, run, being):
+        same = (name, when) == (person, run)
+        person, run, being = name, when, personality.chosen()
+        history = chats.setdefault(name, {}).setdefault(being, [])
+        since = start_of_run(history) if same else len(history) // 2 * 2  # an even number, so it starts with the user
         if name not in told:
             learn()
+
+
+def start_of_run(chat):
+    """The place in this chat where this time started."""
+    return next((at for at, one in enumerate(chat) if run and one["role"] == "user" and one.get("at", 0) >= run), len(chat) // 2 * 2)
 
 
 def move(before, name, everything):
     """Give the chat with one person to another one: all of it, or only what was said this time."""
     global since
-    chat = chats.setdefault(before, [])
-    moved = chat[0 if everything else since:]
-    del chat[len(chat) - len(moved):]
-    if not everything:  # the hidden notes can say something about the other person
-        moved = [{**one, "content": "\n".join(line for line in one["content"].split("\n") if not line.startswith(feelings.NOTE))}
-                 for one in moved]
-    there = chats.setdefault(name, [])
-    there[:] = in_order(there + moved)
+    for who, chat in chats.setdefault(before, {}).items():
+        moved = chat[0 if everything else since if chat is history else start_of_run(chat):]
+        del chat[len(chat) - len(moved):]
+        if not everything:  # the hidden notes can say something about the other person
+            moved = [{**one, "content": "\n".join(line for line in one["content"].split("\n") if not line.startswith(feelings.NOTE))}
+                     for one in moved]
+        there = chats.setdefault(name, {}).setdefault(who, [])
+        there[:] = in_order(there + moved)
     if name == person:
-        since = next((at for at, one in enumerate(there) if one["role"] == "user" and one.get("at", 0) >= run), len(there) // 2 * 2)
+        since = start_of_run(history)
     told.pop(name, None)
     if everything:
         forget_person(before)
@@ -150,7 +159,11 @@ def start():
     ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
     told.clear()
     learn()
-    # Makes the AI read its instructions and the chat now, so the first answer is not slow.
+    read()
+
+
+def read():
+    """Make the AI read its instructions and the chat now, so the first answer is not slow."""
     with write([*history, {"role": "user", "content": "Hi"}], max_tokens=1) as response:
         response.read()
 
@@ -163,7 +176,7 @@ def write(messages, max_tokens=400, without=()):
     emotion = {"enum": [one for one in EMOTIONS if one not in without]}
     schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
     body = {
-        "messages": [{"role": "system", "content": PROMPT + told.get(person, "")}, *messages],
+        "messages": [{"role": "system", "content": personality.line(being) + "\n" + PROMPT + told.get(person, "")}, *messages],
         "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
         "temperature": 0.7,
         "top_p": 0.8,
@@ -198,7 +211,10 @@ def judge(before, text):
 
 
 def question(rules, text, schema):
-    """Ask the AI something hidden, that has nothing to do with the chat. Returns its answer, which fits the schema."""
+    """Ask the AI something hidden, that has nothing to do with the chat. Returns its answer, which fits the schema.
+
+    The questions are written for Chel, so they get the name of who she is now."""
+    rules, text = rules.replace("Chel", being), re.sub("^Chel said", f"{being} said", text)
     with send({
         "messages": [{"role": "system", "content": rules}, {"role": "user", "content": text}],
         "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
