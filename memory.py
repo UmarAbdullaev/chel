@@ -1,6 +1,7 @@
 """What she remembers after a restart: the recent chat word for word, facts about you, and what is coming up for you.
 
-The facts and events are in memory.json. You can change them in her settings, or in the file while she is closed. The chat is in chat.json, together with the
+Everyone she knows has their own, so she doesn't tell them to someone else. people.py says who is talking.
+The facts and events are in memory.json. You can change them in her settings, or in the file while she is closed. The chats are in chat.json, together with the
 messages she hasn't looked through for facts yet. Delete a file while she is closed to make her forget what is in it."""
 
 import json
@@ -11,14 +12,14 @@ from datetime import date
 from pathlib import Path
 
 import events
+import settings
 
 FACTS = Path(__file__).parent / "memory.json"
 CHAT = Path(__file__).parent / "chat.json"
 
-LIMIT = 40  # how many facts she knows at once. When it is full, the least important one becomes an old fact
+LIMIT = 40  # how many facts she knows about one person. When it is full, the least important one becomes an old fact
 OLD = 200  # how many old facts are kept in the file. She doesn't read them, but you can move them back
 QUIET = 10  # seconds you have to be quiet before she looks for facts in your messages
-PERSON = "user"  # whose facts these are. There is only one person until she knows people by voice
 
 # This is below her instructions, and then the facts.
 KNOWN = "What you know about the user, for when it is needed. Most answers don't need it:"
@@ -118,12 +119,10 @@ Examples:
 "drinks tea at five" -> low
 "once met an actor" -> low"""
 
-facts, old = [], []
-coming = []  # what is coming up for you, see events.py
-last = 0.0  # when you said something for the last time
-back = False  # you were away for hours, and she didn't answer you since
-unchecked = []  # your messages she hasn't looked through yet: {"time": ..., "before": what she had said, "text": ...}
-others = {}  # other people in the file
+everyone = {}  # what she knows about each person, see of(). The names of strangers start with "?", and they are never saved
+# Messages she hasn't looked through yet: {"time": ..., "before": what she had said, "text": ..., "who": ...,
+# "voice": the example in people.py it was said with, "run": which time it was that they talked}
+unchecked = []
 lock = threading.RLock()  # you can change the facts in the window while she looks for new ones
 edited = False  # did you change something she has to know at once?
 
@@ -170,24 +169,50 @@ def clean(one):
     return one
 
 
+def of(name):
+    """What she knows about this person."""
+    return everyone.setdefault(name, {
+        "facts": [], "old": [],
+        "coming": [],  # what is coming up for them, see events.py
+        "last": 0.0,  # when they said something for the last time
+        "back": False,  # they were away for hours, and she didn't answer them since
+    })
+
+
+def stranger(name):
+    return name.startswith("?")
+
+
 def load():
-    """Read what she remembers. Returns the chat."""
-    global last
-    data = read(FACTS)
-    mine = data.pop(PERSON, {})
-    others.update(data)
-    for name, into in (("facts", facts), ("old", old)):
-        saved = mine.get(name) if type(mine) is dict else None
-        into[:] = filter(None, map(clean, saved if type(saved) is list else []))
-    saved = mine.get("coming") if type(mine) is dict else None
-    coming[:] = [one for one in (saved if type(saved) is list else []) if events.good(one)]
+    """Read what she remembers. Returns the chats, as name: chat."""
+    owner, data, chats = settings.values["owner"], read(FACTS), {}
+    if "user" in data and owner not in data:  # from before she knew people by voice
+        data = {owner: data.pop("user"), **data}
+    everyone.clear()
+    of(owner)
+    for name, saved in data.items():
+        if type(saved) is not dict or stranger(name):
+            continue
+        one = of(name)
+        for kind in ("facts", "old"):
+            some = saved.get(kind)
+            one[kind] = list(filter(None, map(clean, some if type(some) is list else [])))
+        some = saved.get("coming")
+        one["coming"] = [event for event in (some if type(some) is list else []) if events.good(event)]
     data = read(CHAT)
-    last = float(data["last"]) if type(data.get("last")) in (int, float) else 0.0
+    if "chat" in data:  # from before that too
+        data["people"] = {owner: data}
+    for name, saved in (data["people"] if type(data.get("people")) is dict else {}).items():
+        if type(saved) is not dict or stranger(name):
+            continue
+        if type(saved.get("last")) in (int, float):
+            of(name)["last"] = float(saved["last"])
+        if type(saved.get("chat")) is list and good(saved["chat"]):
+            chats[name] = saved["chat"]
     waiting = data.get("unchecked")
-    unchecked[:] = [one for one in (waiting if type(waiting) is list else [])
+    unchecked[:] = [{"who": owner, "voice": "", "run": 0, **one} for one in (waiting if type(waiting) is list else [])
                     if type(one) is dict and all(type(one.get(key)) is str for key in ("time", "before", "text"))]
-    chat = data.get("chat")
-    return chat if good(chat) else []
+    return chats
 
 
 def good(chat):
@@ -200,17 +225,19 @@ def good(chat):
         return False
 
 
-def save_chat(chat):
-    write(CHAT, json.dumps({"last": last, "unchecked": unchecked, "chat": chat}, indent=1, ensure_ascii=False))
+def save_chats(chats):
+    people = {name: {"last": of(name)["last"], "chat": chat} for name, chat in chats.items() if not stranger(name)}
+    waiting = [one for one in unchecked if not stranger(one["who"])]
+    write(CHAT, json.dumps({"unchecked": waiting, "people": people}, indent=1, ensure_ascii=False))
 
 
 def save_facts():
     def lines(some):
         return "[" + ",".join("\n  " + json.dumps(one, ensure_ascii=False) for one in some) + "\n ]"
 
-    people = [f' {json.dumps(name, ensure_ascii=False)}: {json.dumps(data, ensure_ascii=False)}' for name, data in others.items()]
-    mine = f' "{PERSON}": {{"facts": {lines(facts)},\n "old": {lines(old)},\n "coming": {lines(coming)}}}'
-    write(FACTS, "{\n" + ",\n".join([mine, *people]) + "\n}\n")
+    write(FACTS, "{\n" + ",\n".join(
+        f' {json.dumps(name, ensure_ascii=False)}: {{"facts": {lines(one["facts"])},\n "old": {lines(one["old"])},\n "coming": {lines(one["coming"])}}}'
+        for name, one in list(everyone.items()) if not stranger(name)) + "\n}\n")
 
 
 # ---------- The facts ----------
@@ -219,29 +246,40 @@ def now():
     return time.strftime("%Y-%m-%d %H:%M")
 
 
-def known():
-    """The facts, the way she gets to read them."""
+def known(name):
+    """The facts about this person, the way she gets to read them."""
+    facts = of(name)["facts"]
     return f"\n\n{KNOWN}\n" + "\n".join("- " + one["fact"] for one in facts[:LIMIT]) if facts else ""
 
 
-def later(before, text):
+def gone_long(one):
+    return 0 < one["last"] < time.time() - events.AWAY * 3600
+
+
+def later(name, before, text, voice="", run=0.0):
     """Look for facts in this message when you are quiet. before: what she had said."""
-    global last, back
-    back = back or 0 < last < time.time() - events.AWAY * 3600
-    last = time.time()
-    unchecked.append({"time": now(), "before": before, "text": text})
+    one = of(name)
+    one["back"] = one["back"] or gone_long(one)
+    one["last"] = time.time()
+    unchecked.append({"time": now(), "before": before, "text": text, "who": name, "voice": voice, "run": run})
 
 
-def remind(text):
-    """What she should know about your events for this message, or ""."""
-    global back
+def waiting():
+    """The next message to look through, or None. A stranger's messages wait until she knows the name."""
+    return next((one for one in unchecked if not stranger(one["who"])), None)
+
+
+def remind(name, text):
+    """What she should know about this person's events for this message, or ""."""
+    one = of(name)
+    coming = one["coming"]
     with lock:
         before = json.dumps(coming)
-        coming[:] = [one for one in coming if not events.over(one, date.today())]
-        note = events.remind(text, coming, back, date.today())
+        coming[:] = [event for event in coming if not events.over(event, date.today())]
+        note = events.remind(text, coming, one["back"], date.today())
         if json.dumps(coming) != before:
             save_facts()
-    back = False
+    one["back"] = False
     return note
 
 
@@ -264,6 +302,8 @@ def look(message, ask):
         shape(kind={"enum": ["lasting", "forget"]},
               facts={"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "maxLength": 80}}),
     ]})
+    one = of(message["who"])
+    facts, old, coming = one["facts"], one["old"], one["coming"]
     with lock:
         start = facts.copy(), old.copy(), coming.copy()
     new, gone, happened = [dict(one) for one in start[0]], [dict(one) for one in start[1]], []
@@ -293,7 +333,7 @@ def look(message, ask):
             new[answer["number"] - 1]["mentioned"] = message["time"]
             continue
         one = {"fact": fact, "important": ask(RATE, f'"{fact}"', shape(important={"enum": LEVELS}))["important"],
-               "added": message["time"], "mentioned": message["time"]}
+               "added": message["time"], "mentioned": message["time"], "voice": message["voice"]}
         at = answer.get("number", 0) - 1
         if answer["answer"] == "replaces" and at not in touched:  # two facts from one message don't replace each other
             touched.add(at)
@@ -328,16 +368,63 @@ def make_room(new, gone):
     return dropped
 
 
+# ---------- Whose they are ----------
+
+def meet(name):
+    """She just learned this name, so it is the first fact about them."""
+    with lock:
+        facts = of(name)["facts"]
+        if not any(one["fact"].lower().startswith("is called ") for one in facts):
+            facts.insert(0, clean({"fact": f"is called {name}"}))
+            save_facts()
+
+
+def move(before, name, what=None):
+    """Give what is from one person to another one.
+
+    what: ("voice", an example in people.py) or ("run", one time that they talked). Without it, everything moves."""
+    with lock:
+        mine, theirs = of(before), of(name)
+        called = f"is called {before}".lower()  # this is not true for the other one
+        for kind in ("facts", "old", "coming"):
+            for one in mine[kind].copy():
+                if what and (one.get(what[0]) != what[1] or one.get("fact", "").lower() == called):
+                    continue
+                mine[kind].remove(one)
+                if kind == "coming" or one["fact"].lower() != called and find(name, one["fact"])[0] is None:
+                    theirs[kind].append(one)
+        for one in unchecked:
+            if one["who"] == before and (not what or one[what[0]] == what[1]):
+                one["who"] = name
+        if not what:
+            theirs["back"] = mine["back"] or theirs["back"] or gone_long(theirs)
+            theirs["last"] = max(mine["last"], theirs["last"])
+            del everyone[before]
+        make_room(theirs["facts"], theirs["old"])
+        del theirs["old"][:-OLD], theirs["coming"][:-events.LIMIT]
+        save_facts()
+
+
+def forget(name):
+    """Delete everything about this person."""
+    with lock:
+        everyone.pop(name, None)
+        unchecked[:] = [one for one in unchecked if one["who"] != name]
+        if not stranger(name):
+            save_facts()
+
+
 # ---------- What you do in the window ----------
 
-def find(fact):
+def find(name, fact):
     """The list this fact is in, and its place there."""
-    return next(((some, at) for some in (facts, old) for at, one in enumerate(some) if one["fact"] == fact), (None, 0))
+    return next(((some, at) for some in (of(name)["facts"], of(name)["old"]) for at, one in enumerate(some) if one["fact"] == fact), (None, 0))
 
 
-def change_event(one, keep):
+def change_event(name, one, keep):
     """Delete an event, or put it back."""
     with lock:
+        coming = of(name)["coming"]
         if keep and one not in coming:
             coming.append(one)
         elif not keep and one in coming:
@@ -345,14 +432,15 @@ def change_event(one, keep):
         save_facts()
 
 
-def change(what, fact, value=None):
-    """Change the facts yourself. Returns False if that is not possible.
+def change(name, what, fact, value=None):
+    """Change the facts about someone yourself. Returns False if that is not possible.
 
     "add": a new one, or put back the one in value. "edit": value is the new text. "rate": value is one of LEVELS.
     "delete": it is really gone. "back": an old one is used again."""
     global edited
     with lock:
-        some, at = find(fact)
+        facts, old = of(name)["facts"], of(name)["old"]
+        some, at = find(name, fact)
         if what == "add":
             if some or not fact.strip():
                 return False
@@ -360,7 +448,7 @@ def change(what, fact, value=None):
         elif some is None:
             return False
         elif what == "edit":
-            if not value.strip() or find(value)[0] is not None:
+            if not value.strip() or find(name, value)[0] is not None:
                 return False
             some[at] = {**some[at], "fact": value, "before": fact, "changed": now(), "mentioned": now()}
         elif what == "rate":

@@ -36,14 +36,9 @@ Tested:
 - 10, 20 or 40 facts make no difference in how often she brings them up. The sentence above the list does.
 - The recent chat is stronger than the facts. If you change a fact under Memories but the chat says something else, she can still say the old one.
 
-Suggested, for when she knows people by voice:
+Everyone has their own facts, events and recent chat, so she doesn't tell them to someone else. What you tell about someone else ("my sister plays piano") stays with you. Every fact notes which voice example it came from.
 
-- Facts are grouped per person, and everyone has their own 40. `memory.json` already has a group for this.
-- She only reads the facts of who is talking, so she doesn't tell them to someone else, and it doesn't get heavier.
-- One small general group for what is true for everybody at home, like "the wifi is called Nest". Someone she doesn't know only gets that one.
-- What you tell about someone else ("my sister plays piano") stays with you.
-- The recent chat has to be per person too, or it gives away what the facts don't.
-- From then on, every fact and every waiting message notes which voice example it came from.
+Suggested, not built: one small general group for what is true for everybody at home, like "the wifi is called Nest". Someone she doesn't know only gets that one.
 
 ### What is coming up for you
 
@@ -65,21 +60,31 @@ Tested:
 
 ## 3. Knowing people by voice
 
-Nothing is built.
+Built. `people.py` finds out who is talking, with all limits at the top. `company.py` keeps chats, memories and voices with the right person. The voices are in `voices.json`, which is not in git. Only voiceprints are saved, not recordings.
 
 Decided:
 
 - She gets to know new people by herself, naturally, without any setup.
 - No proof that it is really them, and nothing special for a new mic. Keep it simple.
 - Corrections work: "no, I was joking, my name is Ali" puts everything with the right person.
+- What someone types counts as who she was last talking to, also if that is a stranger.
+- One mood for everyone. Others hear who upset her, like "because Ali said ...".
+- A People page in her settings, like Memories: change a name, see and delete memories and voices, or forget someone.
 
-Suggested:
+How it works:
 
-- One limit: she knows a voice or she doesn't. If she doesn't after a few sentences, she asks who it is, once.
+- The first voice she hears is the owner's, until they say something else. The owner is in `settings.json`.
+- She knows a voice from a match of 0.55, or 0.45 for who was just talking. If she doesn't after 3 seconds of speech, she asks for the name, once. The voice is only saved once there is a name.
+- Every stranger gets a random id with their own chat, at most 8 at once. Once there is a name, everything they said before moves to it, also the facts in it. Strangers are never saved in a file, and are forgotten after 10 quiet minutes.
+- If she takes one person for two strangers, they are merged when both have 3 seconds of speech and match from 0.55, or when one of them gets a name. The messages go back in the order they were said. If they don't match, the same name still joins them.
 - A new name makes a new person. A name she knows adds this voice as another example of that person. That covers new mics, colds and mistakes.
-- The voice is only saved once there is a name. "Forget me" deletes it.
-- She learns only from sure matches, and says nothing personal when she is unsure.
-- Voice examples are never blended. A correction moves only the speaking voice's example and its memories.
+- After 10 quiet minutes, what is typed counts as the owner again. Typing "it's Umar" switches right away, but never moves a voice. A sentence of less than a second works like typing.
+- Voice examples are never blended, and don't change after they are saved. A correction moves only the speaking voice's example and its memories. If she only mixed up two people, nothing moves and the voice gets its own example.
+- A voice she surely knows needs clear words like "no" or "my name is" to get another name, so "I'm Batman" does nothing.
+- The owner's name can have one wrong letter, because "Umar" is easily heard as "Omar". For others, give both the same name under People.
+- "Forget me" deletes everything about someone, but of the owner only the voice.
+
+Tested with her AI: finding names was right for 118 of 121 messages, and she never took a wrong name. Without strict checks in Python, "Do you know what Umar is doing on Friday?" made her think it was Umar. In made-up homes with two new people talking in turns, 97% got a name, and 87% of the messages ended up with the right person, 9% with someone else and 4% with a stranger. Switching to someone with a long chat takes 1.2 seconds the first time, and less than 0.1 after that.
 
 Tested with CAM++ (the copy in Mimvox) on 20 recordings of Umar. 1 is the same voice, 0 is completely different:
 
@@ -92,9 +97,11 @@ Tested with CAM++ (the copy in Mimvox) on 20 recordings of Umar. 1 is the same v
 | The same, with 3 seconds of phone speech as a second example | 0.71 to 0.83 |
 
 - So keep several examples per person and compare with the best one.
-- Two unrelated voices reached 0.55 with each other, so "sure" should need about 0.65 and 3 seconds of speech.
-- Not tested: two real people on the same mic, and relatives.
-- `test_ears.py` overwrites the recordings. Save them per person before testing someone else.
+- Umar, known from 2 sentences: all 18 others were right in one conversation. Without a conversation before it, the 14 long enough ones were right.
+- Made-up homes with 3 of 20 voices: 90% of the sentences were right, 8% not known and 2% the wrong person. A stranger was taken for someone in 7% of the sentences. Most of these voices are from other mics, so on one mic it can be worse.
+- A limit of 0.65 is too strict: she would know a 2-second sentence only 2 out of 3 times.
+- Learning more from later sentences made it only 1 to 2% better, so she doesn't.
+- Not tested: two real people on the same mic, and relatives. `test_people.py` is for that.
 
 ## 1. Mood, and 4. closeness and moments
 

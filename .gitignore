@@ -5,3 +5,4 @@ feelings.json
 memory*.json
 chat*.json
 *.json.new
+voices*.json

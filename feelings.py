@@ -29,6 +29,8 @@ EFFECTS = {
 # You don't see this, only she does. It is in front of each message: the time, and then her mood if it isn't normal.
 INFO = "Info about environment: The time is %H:%M. Today is %A, %d %B %Y. Only mention environment info if they ask or if it's relevant."
 
+NOTE = "(Info about environment"  # how the line with all this starts
+
 # Her mood in words: (from this mood up, the word, the emotions she can't have). In a bad mood she is also told the real
 # reason, like: Your mood: annoyed, because the user said "you're useless". Without it she makes one up.
 LEVELS = [
@@ -74,9 +76,11 @@ Examples:
 "i got into a fight at work" -> personal, clearly"""
 
 SORRY = ", but they said sorry"  # added to the reason when you apologize
+SORRY_TOO = ", but {} said sorry"  # the same, when someone else apologizes for it
+STRANGER = "someone you don't know"
 
 lock = threading.Lock()  # the window and her brain both use this
-saved = {"mood": 0.0, "time": 0.0, "last": {}, "why": ""}  # her mood, when that was, when each thing happened last, and why she is upset (always set when she is)
+saved = {"mood": 0.0, "time": 0.0, "last": {}, "why": "", "who": ""}  # her mood, when that was, when each thing happened last, why she is upset (always set when she is), and who did that
 changed = None  # what changed her mood last, and how much
 
 
@@ -85,7 +89,7 @@ def load():
     try:
         data = json.loads(FILE.read_text(encoding="utf-8"))
         saved.update(mood=max(-100.0, min(100.0, float(data["mood"]))), time=float(data["time"]),
-                     why=str(data.get("why", "")), last={what: float(data["last"][what]) for what in EFFECTS if what in data["last"]})
+                     why=str(data.get("why", "")), who=str(data.get("who", "")), last={what: float(data["last"][what]) for what in EFFECTS if what in data["last"]})
     except (OSError, ValueError, TypeError, KeyError):
         pass
     if saved["mood"] < 0 and not saved["why"]:
@@ -102,8 +106,8 @@ def mood():
     return saved["mood"] * left(saved["time"], GOOD_FADE if saved["mood"] > 0 else FADE)
 
 
-def feel(what, how="clearly", laughed=False, words=""):
-    """Something happened to her. how: how strong it was. laughed: she took it with humour. words: what you said."""
+def feel(what, how="clearly", laughed=False, words="", who=""):
+    """Something happened to her. how: how strong it was. laughed: she took it with humour. words: what you said. who: your name."""
     if what not in EFFECTS:
         return
     global changed
@@ -123,12 +127,12 @@ def feel(what, how="clearly", laughed=False, words=""):
         fine = not saved["why"] or not upset(now)
         if what == "rude":
             if fine or how != "a little":  # otherwise she is upset about something worse
-                saved["why"] = f'the user said "{words[:100]}"'
+                saved["why"], saved["who"] = f'the user said "{words[:100]}"', who
             strength *= LAUGHED_OFF if laughed else 1
         elif what == "poke" and fine:
-            saved["why"] = "the user poked you in the eyes earlier"
-        if what == "sorry" and SORRY not in saved["why"]:
-            saved["why"] += SORRY
+            saved["why"], saved["who"] = "the user poked you in the eyes earlier", who
+        if what == "sorry" and "said sorry" not in saved["why"].rpartition('"')[2]:
+            saved["why"] += SORRY if who == saved["who"] else SORRY_TOO.format(called(who))
         saved["mood"] = now + (goal - now) * strength / 100
         changed = what, saved["mood"] - now
         saved["time"] = saved["last"][what] = time.time()
@@ -156,9 +160,25 @@ def last_change():
     return f"{changed[0].capitalize()} {changed[1]:+.0f}, {max(0, time.time() - saved['time']) / 60:.0f} min ago"
 
 
-def note(text, more=""):
-    """Put the time, her mood and more in front of your message."""
+def called(who):
+    return STRANGER if who.startswith("?") else who
+
+
+def reason(who):
+    """Why she is upset, the way she tells it to this person. Her mood is the same for everyone."""
+    did = saved["who"]
+    return saved["why"] if did in ("", who) else saved["why"].replace("the user", called(did), 1)
+
+
+def move(before, name):
+    """It was someone else who did that."""
+    if saved["who"] == before:
+        saved["who"] = name
+
+
+def note(text, more="", who=""):
+    """Put the time, her mood and more in front of your message. who: your name."""
     info, now = time.strftime(INFO), mood()
     if level(now)[0] != "normal":
-        info += f" Your mood: {level(now)[0]}" + (f", because {saved['why']}." if upset(now) else ".")
+        info += f" Your mood: {level(now)[0]}" + (f", because {reason(who)}." if upset(now) else ".")
     return f"({info}{more and ' ' + more})\n{text}"

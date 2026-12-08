@@ -12,6 +12,7 @@ from pathlib import Path
 import feelings
 import leash
 import memory
+import settings
 
 MIMVOX = r"C:\Workspace\Projects\mimvox\data\runtime"
 LLAMA = MIMVOX + r"\llama\llama-server.exe"
@@ -51,13 +52,69 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-history = []  # it is kept while she sleeps, and saved by memory.py
-known = ""  # the facts about you that are in her instructions now, see learn()
+chats = {}  # name: the chat with them. They are kept while she sleeps, and saved by memory.py
+told = {}  # name: the facts about them that are in her instructions, see learn()
+person, run = "", 0.0  # who she is talking to, and which time that is, see people.py
+history = []  # the chat with them
+since = 0  # the place in it where this time started
 
 
 def load():
-    """Remember the chat from before she was closed."""
-    history[:] = memory.load()
+    """Remember the chats from before she was closed."""
+    chats.update(memory.load())
+    turn_to(settings.values["owner"])
+
+
+def turn_to(name, when=0.0):
+    """Someone is talking to her. Everyone has their own chat.
+
+    The AI keeps the chats it has read, so this only takes about a second the first time."""
+    global person, run, history, since
+    if (name, when) != (person, run):
+        person, run, history = name, when, chats.setdefault(name, [])
+        since = len(history) // 2 * 2  # an even number, so it starts with the user
+        if name not in told:
+            learn()
+
+
+def move(before, name, everything):
+    """Give the chat with one person to another one: all of it, or only what was said this time."""
+    global since
+    chat = chats.setdefault(before, [])
+    moved = chat[0 if everything else since:]
+    del chat[len(chat) - len(moved):]
+    if not everything:  # the hidden notes can say something about the other person
+        moved = [{**one, "content": "\n".join(line for line in one["content"].split("\n") if not line.startswith(feelings.NOTE))}
+                 for one in moved]
+    there = chats.setdefault(name, [])
+    there[:] = in_order(there + moved)
+    if name == person:
+        since = next((at for at, one in enumerate(there) if one["role"] == "user" and one.get("at", 0) >= run), len(there) // 2 * 2)
+    told.pop(name, None)
+    if everything:
+        forget_person(before)
+    memory.save_chats(chats)
+
+
+def in_order(messages):
+    """Put two chats together in the order they were said. An answer stays with its message."""
+    turns = []
+    for one in messages:
+        if one["role"] == "user":
+            turns.append([one])
+        else:
+            turns[-1].append(one)
+    chat = []
+    for turn in sorted(turns, key=lambda turn: turn[0].get("at", 0)):
+        if chat and chat[-1]["role"] == "user":  # she never answered that
+            turn[0] = {**turn[0], "content": chat.pop()["content"] + "\n" + turn[0]["content"]}
+        chat += turn
+    return chat
+
+
+def forget_person(name):
+    chats.pop(name, None)
+    told.pop(name, None)
 
 
 def learn():
@@ -65,9 +122,7 @@ def learn():
 
     After that the AI has to reread the whole chat. So this is only done when it has to do that anyway,
     or when you changed the facts yourself."""
-    global known
-    memory.edited = False
-    known = memory.known()
+    told[person] = memory.known(person)
 
 
 def start():
@@ -93,6 +148,7 @@ def start():
     # The voice goes first on the video card (0 is the lowest priority). Otherwise the AI slows it down while writing.
     # Windows only accepts this once the model is loaded.
     ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
+    told.clear()
     learn()
     # Makes the AI read its instructions and the chat now, so the first answer is not slow.
     with write([*history, {"role": "user", "content": "Hi"}], max_tokens=1) as response:
@@ -101,10 +157,13 @@ def start():
 
 def write(messages, max_tokens=400, without=()):
     """Make the AI write the next answer. It comes word by word. without: emotions she can't have now."""
+    if person not in told:
+        learn()
+    messages = [{"role": one["role"], "content": one["content"]} for one in messages]  # without the time
     emotion = {"enum": [one for one in EMOTIONS if one not in without]}
     schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
     body = {
-        "messages": [{"role": "system", "content": PROMPT + known}, *messages],
+        "messages": [{"role": "system", "content": PROMPT + told.get(person, "")}, *messages],
         "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
         "temperature": 0.7,
         "top_p": 0.8,
@@ -160,8 +219,11 @@ def forget():
 
     The AI only reads what changed since last time. Forgetting a little every time would make it
     reread the whole chat for every answer, so a lot is forgotten at once, but rarely."""
+    global since
     if len(history) >= REMEMBER or sum(len(message["content"]) for message in history) > ROOM:
-        del history[:len(history) // 4 * 2]  # an even number, so it still starts with the user
+        half = len(history) // 4 * 2  # an even number, so it still starts with the user
+        del history[:half]
+        since = max(0, since - half)
         learn()
 
 
@@ -180,8 +242,8 @@ def hear(text):
     if history and history[-1]["role"] == "user":  # you went on before she said anything
         text = history.pop()["content"] + "\n" + text
     forget()
-    history.append({"role": "user", "content": text})
-    memory.save_chat(history)
+    history.append({"role": "user", "content": text, "at": time.time()})
+    memory.save_chats(chats)
 
 
 def ask(text, show, more=""):
@@ -190,8 +252,10 @@ def ask(text, show, more=""):
     more: what else she should know for this message.
     The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far."""
     if memory.edited:
+        memory.edited = False
+        told.clear()
         learn()
-    hear(feelings.note(text, more))
+    hear(feelings.note(text, more, person))
     answer = ""
     with write(history, without=feelings.level()[1]) as response:
         for line in response:
@@ -206,10 +270,10 @@ def ask(text, show, more=""):
         result = json.loads(answer)
     except json.JSONDecodeError:  # the answer was too long and got cut off
         history.pop()
-        memory.save_chat(history)
+        memory.save_chats(chats)
         return None
     history.append({"role": "assistant", "content": answer})
-    memory.save_chat(history)
+    memory.save_chats(chats)
     return result
 
 
@@ -220,4 +284,4 @@ def cut_off(emotion, pace, said):
     if said:
         answer = {"emotion": emotion, "pace": pace, "say": said + "..."}
         history.append({"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)})
-    memory.save_chat(history)
+    memory.save_chats(chats)

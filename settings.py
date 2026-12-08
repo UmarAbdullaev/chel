@@ -24,6 +24,8 @@ START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it
 
+START["owner"] = "Umar"  # whose laptop it is. If she doesn't know who types or talks, it is you, see people.py
+
 values = dict(START)
 
 
@@ -35,7 +37,9 @@ def load():
             value = saved.get(key)
             if type(value) is not type(start):
                 continue
-            if key == "place":
+            if key == "owner":
+                value = value.strip() or start
+            elif key == "place":
                 value = min(1.0, max(0.0, value))
             elif key == "work":
                 if len(value) != 3 or not all(type(one) is int and one > 0 for one in value):

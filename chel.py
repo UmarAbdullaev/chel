@@ -17,8 +17,10 @@ from PySide6.QtWidgets import QApplication
 import body
 import brain
 import chime
+import company
 import feelings
 import memory
+import people
 import presence
 import settings
 import voice
@@ -32,7 +34,8 @@ READING = 15  # letters per second, when she has no voice and only shows the wor
 
 POKED = "*keeps poking you in the eyes*"  # what she gets to read when you do that, as if you had typed it
 
-wishes = queue.Queue()  # what you did in her window: ("say", words), or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
+wishes = queue.Queue()  # what you want: ("say", words) if you typed, ("said", words) if you talked, or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
+chores = queue.Queue()  # what you changed under People, see company.change(). She does it when she is done talking
 speech = None  # what she is saying
 piece = ""  # what is in the bubble when she has no voice
 window = None
@@ -86,17 +89,19 @@ def complain(problems):
     for problem in problems:
         print(f"({problem})")
     if problems:
-        window.tell("trouble", "I can't hear you." if "listen" in problems[0] else "I have no voice right now.",
+        short = ("I can't hear you." if "listen" in problems[0] else
+                 "I can't tell voices apart." if "apart" in problems[0] else "I have no voice right now.")
+        window.tell("trouble", short,
                     "\n".join(problem[0].upper() + problem[1:] for problem in problems))
 
 
-def judge(before, text, emotion):
+def judge(before, text, emotion, who):
     """Find out how you treated her, and change her mood."""
     try:
         label, how = brain.judge(before, text)
     except (OSError, HTTPException, ValueError, KeyError):  # she fell asleep meanwhile
         return
-    feelings.feel(label, how, laughed=emotion in ("happy", "playful"), words=text)
+    feelings.feel(label, how, laughed=emotion in ("happy", "playful"), words=text, who=who)
     debug(f"you were: {label}{f' ({how})' if label in ('rude', 'kind') else ''} | mood {feelings.mood():.0f}")
 
 
@@ -115,17 +120,17 @@ def learn():
             raise Interrupted
         return brain.question(*about)
 
-    while memory.unchecked:
+    while message := memory.waiting():
         try:
-            for what in memory.look(memory.unchecked[0], ask):
+            for what in memory.look(message, ask):
                 debug(what)
         except (Interrupted, HTTPException, OSError) as error:
             if not isinstance(error, HTTPError):
                 return  # this message stays for later. Maybe she fell asleep
         except (ValueError, KeyError):  # she can't make sense of this one, and trying again would not help
             pass
-        memory.unchecked.pop(0)
-        memory.save_chat(brain.history)
+        memory.unchecked.remove(message)
+        memory.save_chats(brain.chats)
 
 
 def stop_learning():
@@ -135,12 +140,33 @@ def stop_learning():
         learning.join()
 
 
-def answer(text):
+def do_chores():
+    """Change what you changed under People."""
+    while not chores.empty():
+        stop_learning()
+        company.change(*chores.get())
+
+
+def note_for(text):
+    """What else she should know for this message. Returns that, and if she has to ask for the name or forget them."""
+    if text == POKED:
+        return "", ""
+    if found := people.FORGET.fullmatch(text):
+        only_voice = people.who == settings.values["owner"] or found[1].lower() == "my voice"
+        return people.FORGOT_VOICE if only_voice else people.FORGOT, "forget voice" if only_voice else "forget"
+    memory.later(people.who, brain.last_words(), text, people.voice(), people.run)  # it is saved together with the chat
+    if people.should_ask():
+        return people.ASK, "ask"
+    return memory.remind(people.who, text), ""
+
+
+def answer(text, typed=True):
     """Show and speak the answer while the AI writes it."""
     global speech, piece
     stop_learning()
-    if text != POKED:
-        memory.later(brain.last_words(), text)  # it is saved together with the chat
+    if typed:
+        people.notice()  # otherwise people.hear() already did
+    company.settle()
     if text == POKED:
         window.tell("annoyed")
     else:
@@ -150,6 +176,7 @@ def answer(text):
     shown = 0
     speaking = False
     speech = None
+    todo = ""
 
     def watch():
         """Show her mood when she starts to speak."""
@@ -180,9 +207,11 @@ def answer(text):
         asked = time.perf_counter()
         if judging:
             judging.join()  # your last message counts first. The AI can only do one thing at a time anyway
+        if text != POKED and (name := find_name(text, typed)):
+            debug(f"this is {name}")
         before = brain.last_words()
+        more, todo = note_for(text)
         speech = voice.Speech()
-        more = "" if text == POKED else memory.remind(text)
         if more:
             debug(more)
         result = brain.ask(text, show, more)
@@ -194,7 +223,10 @@ def answer(text):
             print(f"... {SORRY}", end="")
         print()
         written = time.perf_counter()
-        start_judging(before, text, emotion)
+        if todo == "ask":
+            people.did_ask()
+        if not todo.startswith("forget"):
+            start_judging(before, text, emotion, people.who)
         judged = True
         problem = speech.finish(
             rest,
@@ -214,14 +246,28 @@ def answer(text):
         elif speech:
             brain.cut_off(emotion, pace, said)
             if not judged:
-                start_judging(before, text, emotion)
+                start_judging(before, text, emotion, people.who)
         else:  # she was still waking up
+            if text != POKED:
+                memory.later(people.who, brain.last_words(), text, people.voice(), people.run)
             brain.hear(text)
         print()
         debug(f"you interrupted her after: {said or '(nothing)'}")
         window.tell("rest")
     finally:
         piece = ""
+        if todo == "forget voice":
+            people.forget(people.who)
+        elif todo == "forget":
+            company.forget(people.who)
+
+
+def find_name(text, typed):
+    """Find out if you say who you are."""
+    try:
+        return company.introduce(text, typed)
+    except (OSError, HTTPException, ValueError, KeyError):  # then she doesn't know it yet
+        return ""
 
 
 def read_silently(text, emotion):
@@ -249,6 +295,8 @@ def listen():
     text = body.listener.understand(sound)
     if text:
         chime.play("understood")
+        who = people.hear(sound)
+        debug(f"voice: {'a stranger' if memory.stranger(who) else who}")
     else:
         silent = body.listener.silent(sound)
         problem = "I heard nothing. Is the mic on?" if silent else "I couldn't hear what you said."
@@ -265,6 +313,7 @@ def wait():
     if body.listener:
         body.listener.forget()
     while wishes.empty():
+        do_chores()
         if waking and not body.waking():
             waking = False
             problems = body.ready(check)
@@ -273,12 +322,12 @@ def wait():
         if body.key_held():
             busy.set()
             if text := listen():
-                return "say", text
+                return "said", text
             quiet = time.monotonic()
         if window.open:  # maybe you are going to type
             busy.set()
             quiet = time.monotonic()
-        if memory.unchecked and not waking and time.monotonic() - quiet > memory.QUIET:
+        if memory.waiting() and not waking and time.monotonic() - quiet > memory.QUIET:
             quiet = time.monotonic()  # if it fails, she tries again after the same time
             if not (learning and learning.is_alive()):
                 busy.clear()
@@ -305,6 +354,7 @@ def sleep(only_until_back=False, why="", short=""):
     held = False
     while True:
         while wishes.empty():
+            do_chores()
             if only_until_back and presence.away() < 1 and not presence.fullscreen():
                 return "wake", ""
             if presence.held() and not held:
@@ -336,7 +386,7 @@ def react():
     answer(POKED)
     if brain.history and poked(brain.history[-1]):  # you interrupted her before she said anything
         brain.history.pop()
-        memory.save_chat(brain.history)
+        memory.save_chats(brain.chats)
 
 
 def annoyed_awake():
@@ -365,8 +415,8 @@ def live():
                 asleep = True
                 wish = sleep(only_until_back=kind == "doze")
                 continue
-            if kind == "say":
-                answer(text)
+            if kind in ("say", "said"):
+                answer(text, typed=kind == "say")
             elif kind == "poked":
                 annoyed_awake() if was_asleep else react()
             wish = wait()
@@ -386,11 +436,13 @@ def main():
         sys.exit("Chel is already running.")
     settings.load()
     feelings.load()
+    people.load()
     brain.load()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()
     window.loudness, window.words, window.progress = loudness, words, body.progress
+    window.change_people = lambda *what: chores.put(what)
     window.typed.connect(lambda text: wishes.put(("say", text)))
     window.pressed.connect(lambda name: app.quit() if name == "bye" else wishes.put((name, "")))
     signal.signal(signal.SIGINT, lambda *_: wishes.put(("quit", "")))  # Ctrl+C in the console
