@@ -15,6 +15,7 @@ FLOATING = {"rest": (66, 26, 13, 12), "active": (104, 31, 15.5, 17), "nap": (42,
 PEEK = {"rest": 11, "nap": 6}  # how much of her you still see when she hides
 STAY_MOUSE = 2  # seconds she stays out after the mouse left
 STAY_NAP = 2  # seconds she stays out after falling asleep
+RING = .5  # seconds the ring is visible where you poked her
 CELLS = 8  # in the bubble while she wakes up
 TEXT = QColor("#cfe6ff")
 
@@ -103,6 +104,7 @@ class Island:
         self.note = ""
         self.out_until, self.last_near, self.slept_at = 0, -99, None
         self.shadow = None, None
+        self.rings = []  # where and when you poked her
 
     def update(self, dt, place, width, open_size=None, near=False, trying="", note="", words="", held=None, loading=None):
         """Move everything a little.
@@ -225,6 +227,14 @@ class Island:
         n.go("solid", 1 if body or open_size or beside else 0, dt, 16)
         n.go("beam", 1 if values["light"] and doing in ("listening", "speaking") else 0, dt, 9)
 
+    def poke(self, x, y):
+        """She wobbles like jelly, and a ring spreads from where you poked her."""
+        n = self.now
+        soft = min(.14, 12 / n["h"])  # the small one wobbles more than the big one
+        n.moving["w"] += n["w"] * soft * 30
+        n.moving["h"] -= n["h"] * soft * 30
+        self.rings.append((x - n["x"], y - n["y"], self.face.time))
+
     def boxes(self):
         """Her body and the bubble next to it (or None), as they are right now."""
         n = self.now
@@ -248,7 +258,7 @@ class Island:
 
     def looks_like(self):
         """Numbers that change when she has to be drawn again."""
-        face, moving = self.face, self.kind in ("listening", "thinking", "waking")
+        face, moving = self.face, self.rings or self.kind in ("listening", "thinking", "waking")
         loud = face.state in ("speaking", "listening") or self.now["beam"] > .01
         return (*(round(one, 2) for one in self.now.values()), *(round(one, 2) for one in face.now.values()),
                 round(face.blink, 2), round(face.bob, 3), round(self.level, 2) if loud else 0,
@@ -260,6 +270,7 @@ class Island:
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
         self.draw_light(p, body, bubble)
+        self.rings = [ring for ring in self.rings if self.face.time - ring[2] < RING]
         solid = clamp(n["solid"], 0, 1)
         loose = values["floating"] or body.y > 1.5  # when Floating goes off she joins the edge once she touches it
         if loose and solid > .99:
@@ -278,6 +289,8 @@ class Island:
             self.draw_inside(p, bubble)
         if n["eye"] > 1.5:
             self.face.draw(p, body.x + n["eyeX"], body.y + n["eyeY"], n["eye"], px, ink and solid < .5)
+        if self.rings:
+            self.draw_rings(p, body)
         if n["note"] > .4:
             p.setOpacity(clamp(n["note"] * 1.6 - .6, 0, 1))
             self.write(p, self.note, body.left + 74 * values["size"] / 100, body.y + n["eyeY"])
@@ -337,6 +350,20 @@ class Island:
                 p.drawRoundedRect(QRectF(bubble.x - 26.5 + i * 7, bubble.middle - 4.5, 4, 9), 1.6, 1.6)
         else:
             self.write(p, self.text, bubble.left + 14, bubble.middle)
+        p.restore()
+
+    def draw_rings(self, p, body):
+        shape = QPainterPath()
+        shape.addRoundedRect(body.rect(), body.r, body.r)
+        p.save()
+        p.setClipPath(shape)
+        p.setBrush(Qt.NoBrush)
+        for x, y, start in self.rings:
+            part = clamp((self.face.time - start) / RING, 0, 1)
+            size = 3 + 34 * (1 - (1 - part) ** 2)  # fast at first
+            p.setOpacity(.8 * (1 - part))
+            p.setPen(QPen(TEXT, 2.4 * (1 - part) + .4))
+            p.drawEllipse(QPointF(body.x + x, body.y + y), size, size)
         p.restore()
 
     def write(self, p, text, x, y):

@@ -24,6 +24,7 @@ OPEN_AFTER = .22  # seconds the mouse has to be on her until she opens
 CLOSE_AFTER = .06  # the same for closing
 PATIENCE = .5  # for closing the settings
 CLOSE_EYES = 10 * 60  # seconds without you until she closes her eyes. Only for show: chel.py switches everything off later
+POKES, POKE_TIME = 4, 4  # this many clicks on her in this many seconds annoy her
 MIDDLE = 100  # let go of her this close to the middle of the screen (in pixels), and she goes exactly there
 LONGEST = 400  # letters of her answer that fit in the window. Of a longer one you see the end
 
@@ -128,7 +129,7 @@ def button(text, do, icon=""):
 
 class Window(QWidget):
     typed = Signal(str)  # you typed something to her
-    pressed = Signal(str)  # you pressed "nap", "wake" or "quit"
+    pressed = Signal(str)  # you pressed "nap", "wake" or "quit", or "poked" her until she was annoyed
     told = Signal(str, str, str)
 
     def __init__(self):
@@ -161,7 +162,7 @@ class Window(QWidget):
         self.before = None  # the window you were in before you typed to her
         self.ink = False
         self.seen, self.area, self.styles = None, QRectF(), None
-        self.last = self.checked = 0
+        self.last = self.checked = self.sound_ready = 0
         self.busy_until = 0
         self.make_panel()
         self.told.connect(self.moment)
@@ -303,6 +304,7 @@ class Window(QWidget):
             return
         if name == "peek":  # you want to talk, but she naps: she only opens one eye
             face.look, self.plan = "peeking", []
+            face.napping = True  # also if she was only just falling asleep
             self.then(1.5, lambda: setattr(face, "look", "asleep"))
             return
         if name == "off":  # everything is really switched off now
@@ -311,7 +313,6 @@ class Window(QWidget):
             self.say(text or "Napping. The graphics card is all yours.")
             if not more:  # she is already falling asleep, because "nap" always comes first
                 return
-        was_asleep = face.napping
         self.plan, self.note, face.pace = [], "", 1
         self.just_loaded = False
         if name != "nap" and name != "off":
@@ -327,6 +328,11 @@ class Window(QWidget):
             elif name == "thinking":
                 self.say(f"You: {text}")
                 self.look_around(.6, -.75, 1.25, 0)
+        elif name == "annoyed":  # she thinks about what to say to that
+            face.state = "thinking"
+            self.look("poked both")
+            self.then(.5, lambda: self.look("startled"))
+            self.say("You keep poking her")
         elif name == "done":  # she said everything. Her mood stays on her face for a moment
             face.state = "rest"
             self.then(1.5, lambda: face.show("neutral"))
@@ -346,6 +352,7 @@ class Window(QWidget):
             self.say("Waking up. You can already talk or type.")
             if not self.loading:
                 self.loading, self.did, face.awake = True, [], 0
+                chime.play("waking")
             self.struggle()
         elif name == "awake":
             self.say(HINT)
@@ -355,7 +362,7 @@ class Window(QWidget):
             self.say("Going to sleep")
             self.loading = False
             face.state = "rest"
-            if not was_asleep:
+            if not face.napping or face.look != "asleep":  # she can also be in the middle of waking up
                 self.fall_asleep()
         elif name == "off":  # something went wrong, so she says it before she sleeps
             self.note, self.loading = more, False
@@ -423,20 +430,29 @@ class Window(QWidget):
     def be_ready(self):
         self.face.state, self.just_loaded = "rest", False
 
-    def poke(self):
-        """You clicked on her. Only for show for now."""
+    def poke(self, x, y):
+        """You clicked on her, at this place. The nearest eye flinches.
+
+        Do it often enough, and she says something about it, or wakes up from her nap."""
         face = self.face
-        if face.state != "rest" or self.note:
+        self.live.poke(x, y)
+        free = face.state == "rest" and not self.note  # otherwise you only hear and see it
+        self.pokes = [poke for poke in self.pokes if face.time - poke[0] < POKE_TIME] + [(face.time, free)]
+        enough = free and sum(counts for _, counts in self.pokes) >= POKES
+        if face.state != "listening":  # or it would be in your recording
+            chime.play("poked 4" if enough else f"poked {min(3, len(self.pokes))}")  # each one is higher
+        if not free:
             return
-        self.plan = []
-        if self.off:
+        if enough:
+            self.pokes = []
+            self.pressed.emit("poked")
+        elif self.off:
             self.moment("peek", "", "")
-            return
-        self.pokes = [when for when in self.pokes if face.time - when < 4] + [face.time]
-        annoyed = len(self.pokes) >= 4
-        face.do_blink()
-        face.show("angry" if annoyed else "surprised")
-        self.then(1.8 if annoyed else .5, lambda: face.show("neutral"))
+        else:
+            self.look("poked left" if x < self.live.now["x"] else "poked right")
+            self.plan, face.blink_start, face.blink, face.blink_at = [], None, 0, face.time + 1.5
+            self.then(.35, lambda: self.look("surprised"))
+            self.then(.8, lambda: face.show("neutral"))
 
     # ---------- The mouse ----------
 
@@ -480,7 +496,7 @@ class Window(QWidget):
             if self.carried:
                 self.let_go()
             else:
-                self.poke()
+                self.poke(event.position().x(), event.position().y())
             self.grabbed = None
 
     def pick_up(self):
@@ -532,6 +548,9 @@ class Window(QWidget):
         if not self.open and n["panel"] < .05 and self.height() != CLOSED and n["y"] + n["h"] < 70 and not self.carried:
             self.turn("talk")
             self.resize(self.width(), CLOSED)
+        if (over or self.open) and now - self.sound_ready > 1:
+            self.sound_ready = now
+            chime.get_ready()
         self.set_styles(clicks=bool(over or self.open or self.carried), focus=self.in_front())
 
     def set_styles(self, clicks, focus):

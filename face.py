@@ -29,6 +29,10 @@ LOOKS = {
     "asleep": {"both": {"h": .1, "w": 1.22, "tilt": -2}, "y": .18, "light": .34},
     "puzzled": {"left": {"h": 1.16, "w": 1.2}, "right": {"h": .8, "top": .16, "slope": -.06}, "roll": -6},
     "peeking": {"left": {"h": .1, "w": 1.22, "tilt": -2}, "right": {"top": .5, "h": .9}, "y": .1, "light": .6, "roll": -3},
+    # You poked her: in one eye, and in both when it gets too much
+    "poked left": {"left": {"h": .3, "w": 1.1, "tilt": 16}, "right": {"h": 1.28, "w": 1.3, "tilt": -2}, "x": .5, "roll": 7, "light": 1.1},
+    "poked right": {"right": {"h": .3, "w": 1.1, "tilt": 16}, "left": {"h": 1.28, "w": 1.3, "tilt": -2}, "x": -.5, "roll": -7, "light": 1.1},
+    "poked both": {"both": {"h": .26, "w": 1.12, "tilt": 18}, "gap": 2.0, "y": .05, "light": 1.1},
     # Only while she wakes up. "drowsy" is made from how far she is, see drowsy()
     "nodding": {"both": {"h": .1, "w": 1.22, "tilt": -8}, "y": .5, "light": .4, "roll": 5},
     "startled": {"both": {"h": 1.12, "w": 1.3, "tilt": 0}, "y": -.14, "light": .95},

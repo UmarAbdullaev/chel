@@ -26,7 +26,9 @@ SLEEP_AFTER = 30 * 60  # seconds without touching the mouse or the keyboard unti
 PIECE = 27  # how many letters of what she says are in the bubble at once
 READING = 15  # letters per second, when she has no voice and only shows the words
 
-wishes = queue.Queue()  # what you did in her window: ("say", words), ("nap", ""), ("wake", "") or ("quit", "")
+POKED = "*keeps poking you in the eyes*"  # what she gets to read when you do that, as if you had typed it
+
+wishes = queue.Queue()  # what you did in her window: ("say", words), or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
 speech = None  # what she is saying
 piece = ""  # what is in the bubble when she has no voice
 window = None
@@ -84,7 +86,10 @@ def complain(problems):
 def answer(text):
     """Show and speak the answer while the AI writes it."""
     global speech, piece
-    window.tell("thinking", text)
+    if text == POKED:
+        window.tell("annoyed")
+    else:
+        window.tell("thinking", text)
     print(f"you:  {text}")
     emotion = pace = None
     shown = 0
@@ -235,6 +240,30 @@ def wake():
     body.wake()  # you can already talk or type meanwhile
 
 
+def react():
+    """You poked her, so she says something about it.
+
+    She only remembers the last time, so you can talk about it. With more of them she says the same line again and again."""
+    poked = {"role": "user", "content": POKED}
+    if poked in brain.history:
+        at = brain.history.index(poked)
+        del brain.history[at:at + 2]  # the poke and what she said
+    answer(POKED)
+    if brain.history and brain.history[-1] == poked:  # you interrupted her before she said anything
+        brain.history.pop()
+
+
+def annoyed_awake():
+    """You poked her until she woke up. Once she is awake, she tells you what she thinks of that."""
+    try:
+        problems = body.ready(check)
+    except Interrupted:  # you already want something else
+        return
+    body.problems.extend(problems)  # answer() shows them
+    window.tell("awake")
+    react()
+
+
 def live():
     """Everything she does, until you quit."""
     wish = "wake", ""
@@ -242,7 +271,8 @@ def live():
     while wish[0] != "quit":
         kind, text = wish
         try:
-            if asleep and kind in ("wake", "say"):
+            was_asleep = asleep
+            if asleep and kind in ("wake", "say", "poked"):
                 asleep = False
                 wake()
             if kind in ("nap", "doze"):
@@ -251,6 +281,8 @@ def live():
                 continue
             if kind == "say":
                 answer(text)
+            elif kind == "poked":
+                annoyed_awake() if was_asleep else react()
             wish = wait()
         except Exception as error:  # for example the AI crashed. Switch everything off, so that waking her starts clean
             if speech:
