@@ -3,20 +3,20 @@
 Needs: pip install sherpa-onnx numpy sounddevice"""
 
 import collections
+import os
 import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
 import sherpa_onnx
 import sounddevice
 
+import parts
 from presence import held
 
-MODEL = Path(__file__).parent / "models" / "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8"
-MIC = "Microphone Array MME"  # the laptop's own mic. None = the one chosen in Windows
+MIC = "Microphone Array MME"  # the laptop's own mic. If there is none, or with None, it is the one chosen in Windows
 RATE = 16000  # sound samples per second, what the model expects
 BLOCK = 800  # the mic gives this many samples at a time (0.05 seconds)
 BEFORE = 0.5  # seconds kept from before the key was pressed, so the first word is not cut off
@@ -36,15 +36,26 @@ def trim(sound):
     return sound[max(0, loud[0] - extra):loud[-1] + extra]
 
 
-def load():
+def chosen():
+    """The folder of the hearing you picked in her components window."""
+    there = parts.ears()
+    if not there:  # the model's own error would close Chel
+        raise FileNotFoundError("my hearing is missing. Get it in the components window.")
+    return there[parts.pick("ears", there)][1]
+
+
+def load(folder):
     """Load the model."""
+    def file(name):
+        return str(min(folder.glob(f"{name}*.onnx"), key=lambda one: "int8" not in one.name))  # the small version, if there are two
+
     model = sherpa_onnx.OfflineRecognizer.from_transducer(
-        encoder=str(MODEL / "encoder.int8.onnx"),
-        decoder=str(MODEL / "decoder.int8.onnx"),
-        joiner=str(MODEL / "joiner.int8.onnx"),
-        tokens=str(MODEL / "tokens.txt"),
+        encoder=file("encoder"),
+        decoder=file("decoder"),
+        joiner=file("joiner"),
+        tokens=str(folder / "tokens.txt"),
         model_type="nemo_transducer",
-        num_threads=8,
+        num_threads=min(8, os.cpu_count() or 4),
     )
     decode(model, np.zeros(RATE, np.float32))  # the first time is slow, so do it now
     return model
@@ -62,8 +73,7 @@ class Ears:
     """Opens the mic at once and loads the model meanwhile, so you can already talk while she wakes up."""
 
     def __init__(self):
-        if not MODEL.exists():  # the model's own error would close Chel
-            raise FileNotFoundError(f"the model is missing: {MODEL}")
+        folder = chosen()
         self.lock = threading.Lock()
         self.recent = collections.deque(maxlen=round(BEFORE * RATE / BLOCK))
         self.recording = None  # the sound so far, while the key is held
@@ -72,13 +82,18 @@ class Ears:
         sounddevice._terminate()  # it keeps a list of all mics from when it started, and that is wrong after you
         sounddevice._initialize()  # plug a headset in or out. This makes a new one. Nothing plays while she wakes up
         try:
+            mic = MIC
+            try:
+                sounddevice.query_devices(mic, "input")
+            except ValueError:
+                mic = None
             self.mic = sounddevice.InputStream(
-                device=MIC, samplerate=RATE, channels=1, dtype="float32", blocksize=BLOCK, callback=self.hear)
+                device=mic, samplerate=RATE, channels=1, dtype="float32", blocksize=BLOCK, callback=self.hear)
             self.mic.start()
         except (sounddevice.PortAudioError, ValueError) as error:
             print(f"(the mic: {error})")
             raise RuntimeError("the microphone doesn't open. Is it switched on in Windows? Then let me nap and wake me again.") from error
-        self.loading = ThreadPoolExecutor(1).submit(load)
+        self.loading = ThreadPoolExecutor(1).submit(load, folder)
 
     def close(self):
         """Switch the mic off and forget the model."""

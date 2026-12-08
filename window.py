@@ -22,6 +22,7 @@ import presence
 import settings
 import usage
 import voice
+from workshop import Workshop
 from face import Face, clamp
 from island import Island, font
 from settings import SETTINGS, values
@@ -183,6 +184,9 @@ class Window(QWidget):
         self.seen, self.area, self.styles = None, QRectF(), None
         self.last = self.checked = self.sound_ready = 0
         self.busy_until = 0
+        self.workshop = Workshop()
+        self.workshop.awake = lambda: not self.off
+        self.workshop.again.connect(self.wake_again)
         self.make_panel()
         self.told.connect(self.moment)
         self.fit()
@@ -271,6 +275,10 @@ class Window(QWidget):
         row = QHBoxLayout(spacing=8)
         row.addWidget(button("People", lambda: self.turn("people")))
         row.addWidget(button("Memories", lambda: self.open_memories(settings.values["owner"])))
+        column.addLayout(row)
+        column.addSpacing(8)
+        row = QHBoxLayout(spacing=8)
+        row.addWidget(button("Components", self.open_workshop))
         row.addWidget(button("Quit Chel", lambda: self.pressed.emit("quit")))
         column.addLayout(row)
         self.make_memories()
@@ -555,7 +563,7 @@ class Window(QWidget):
         if view in ("talk", "settings") and self.view in ("people", "memories"):
             self.change_people("keep", "")  # an old Undo would also undo what happened after it
         if view == "settings":
-            self.show_voice()  # maybe there are new ones in Mimvox
+            self.show_voice()  # maybe there are new ones
         self.shown_people = None
         self.view = view
         self.talk.setVisible(view == "talk")
@@ -581,7 +589,7 @@ class Window(QWidget):
     def show_voice(self):
         self.being.setText(personality.chosen())
         there = voice.voices()
-        name = there.get(voice.chosen(there), "None in Mimvox")
+        name = there.get(voice.chosen(there), "No voice" if voice.kind() == "none" else "None in Mimvox" if voice.kind() == "mimvox" else "None")
         self.voice.setText(self.voice.fontMetrics().elidedText(name, Qt.ElideRight, 124))
         self.voice.setToolTip(name)
         for one in self.arrows:
@@ -596,11 +604,11 @@ class Window(QWidget):
         self.show_voice()
 
     def next_voice(self, step):
-        """Go through the voices in Mimvox. After the last one comes the first."""
+        """Go through the voices. After the last one comes the first."""
         there = voice.voices()
         if there:
             ids = list(there)
-            values["voices"][personality.chosen()] = ids[(ids.index(voice.chosen(there)) + step) % len(ids)]
+            values["light voices" if voice.kind() == "light" else "voices"][personality.chosen()] = ids[(ids.index(voice.chosen(there)) + step) % len(ids)]
             settings.save()
             self.try_voice()
         self.show_voice()
@@ -617,6 +625,16 @@ class Window(QWidget):
         self.show_settings()
         self.show_voice()
 
+    def open_workshop(self):
+        self.turn("talk")
+        self.workshop.open()
+
+    def wake_again(self):
+        """You changed her parts, so she sleeps for a moment."""
+        if not self.off:
+            self.pressed.emit("nap")
+        self.pressed.emit("wake")
+
     def press_nap(self):
         self.pressed.emit("wake" if self.off else "nap")
 
@@ -631,7 +649,7 @@ class Window(QWidget):
         self.label.setText(text if len(text) <= LONGEST else "..." + text[-LONGEST:].partition(" ")[2])
 
     def show_status(self):
-        """Her mood on the left. On the right how full the memory is, or else what changed her mood last."""
+        """Her mood on the left. On the right how much memory she uses, or else what changed her mood last."""
         self.status.setVisible(values["mood"] or values["usage"])
         strong = "<span style='color: #dcdcdc'>{}</span>".format
         mood = right = ""
@@ -639,7 +657,7 @@ class Window(QWidget):
             mood = f"{strong(feelings.level()[0].capitalize())} {round(feelings.mood())}"
             right = feelings.last_change()
         if values["usage"]:
-            right = "&nbsp;&nbsp;&nbsp;".join(f"{name} {strong(f'{used:.1f}')}/{total:.0f} GB" for name, used, total in usage.get())
+            right = "&nbsp;&nbsp;&nbsp;".join(f"{name} {strong(f'{used:.1f}')} GB" for name, used in usage.get())
         who, owner = people.someone(), settings.values["owner"]
         self.input.setPlaceholderText(f"Type to {personality.chosen()}" + ("" if who == owner else " as a stranger" if memory.stranger(who) else f" as {who}"))
         self.left.setText(mood)
@@ -660,6 +678,9 @@ class Window(QWidget):
         if name == "words":
             self.say(text)
             return
+        if name == "parts":  # she can't wake up without them
+            self.workshop.open()
+            return
         if name == "peek":  # you want to talk, but she naps: she only opens one eye
             face.look, self.plan = "peeking", []
             face.napping = True  # also if she was only just falling asleep
@@ -668,7 +689,7 @@ class Window(QWidget):
         if name == "off":  # everything is really switched off now
             self.off = True
             self.nap.setText("Wake up")
-            self.say(text or "Napping. The graphics card is all yours.")
+            self.say(text or "Napping. Everything is switched off.")
             if not more:  # she is already falling asleep, because "nap" always comes first
                 return
         self.plan, self.note, face.pace = [], "", 1
@@ -706,6 +727,7 @@ class Window(QWidget):
             self.say(more or text)
             self.then(3.2, self.calm_down)
         elif name == "waking":
+            self.workshop.woke()
             face.state = "waking"
             self.say("Waking up. You can already talk or type.")
             if not self.loading:

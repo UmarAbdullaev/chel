@@ -220,7 +220,13 @@ Tested:
 
 Decided and built: one to three quick pokes are only an effect. The fourth makes her say something, or wakes her from a nap. Pokes do not interrupt her while she talks.
 
+Pressing right Ctrl four times quickly also wakes her from a nap, but she isn't annoyed and her mood stays the same. One to three times she only opens one eye. In a fullscreen game or video the key does nothing while she naps.
+
 Only the fourth poke changes her mood, not each one, and none count while she wakes up. She is told why she is upset, or she makes up a reason.
+
+### Hello
+
+She says hello when you start the program, not after a nap, and not while you are in a fullscreen game or video. The AI makes it up, so it fits her mood (`HELLO` in `chel.py`). She only remembers the last one. You can switch it off in her settings.
 
 ## Actions
 
@@ -251,22 +257,46 @@ Tested with her AI, without the voice:
 
 Suggested, for later: actions that give her information, like the weather or your screen. After that free commands, which always need your yes.
 
-## Light mode
+## Her parts, and the light version
 
-Decided: for later, not built. It is for a PC without a good video card, like Umar's other one: a Core i5 with probably a GTX 750 Ti. Her voice does not run on that card, and her AI does not fit on it.
+Built. Every part is a choice in her components window (Settings > Components): the AI, what runs it, if it runs on the video card or the processor, her voice and her hearing. `parts.py` has the list, the choices and the downloads, `workshop.py` is the window and `lightvoice.py` the light voices. On a new PC, `Chel.cmd` gets the Python packages, and then the window opens by itself.
 
-Suggested:
+Decided:
 
-- A switch in her settings, not a separate "chel-light", so nothing has to be built twice. It counts from the next time she wakes up.
-- A smaller AI, Qwen3.5 2B, on the processor. The 0.8B saves less than 1 GB and is probably too weak.
-- A Piper voice instead of Mimvox. `sherpa-onnx`, which she already uses for hearing, can run it. It can't copy the Mimvox voices, so the voice list is a different one.
-- The rest stays the same. If the 2B needs simpler instructions or hidden questions, only those texts get a light version.
-- Nothing in light mode may need Mimvox's folder. The AI server comes from there now, so Chel needs her own.
-- Each PC has its own memory and feelings.
+- Only for Windows.
+- Mimvox is optional. The window doesn't install it, you pick its folder.
 
-Guessed, not tested: about 2.5 GB on disk and 3 to 4 GB of RAM. On an old i5 an answer may take several seconds.
+Suggested, and built like this:
 
-First steps: find out which i5 and how much RAM the other PC has, then try the 2B on the laptop's processor, with the test messages for the actions too. If she is not good enough, the rest is not worth building.
+- One Chel with choices, not a separate "chel-light".
+- If nothing is picked, she takes the best that is there. For her voice that is the light one, so EVE, also if Mimvox is there (decided).
+
+How it works:
+
+- "Start with Windows" is in her components window (`startup.py`). She is in Windows' own list, so you can also switch her off in Task Manager. There is no installer, because `Chel.cmd` already does that.
+- The light setup is Qwen3.5 2B and a Piper voice. The AI runs on an NVIDIA card with 4 GB or more, otherwise on the processor. At first it was always the processor, and on the laptop that made Light slower than the 4B on the video card. A change counts from the next time she wakes up.
+- Every download is checked with its SHA-256, and goes on where it stopped. The addresses are fixed versions.
+- On the processor the AI only gets the newest part of the chat (`LIGHT_ROOM` in `brain.py`). Nothing is forgotten.
+- The AI server has a limit for what it keeps in RAM (`KEEP` in `brain.py`). Without it, it grew from 0.6 to 7.2 GB in 160 messages. The limit is 1 GB. With 512 MB, a long chat with the 4B didn't fit next to the hidden questions, so she read all of it again for each answer: 1.3 seconds to the first word instead of 0.17. Now the server stays around 2 GB, also after 64 messages.
+- `sherpa-onnx` can't turn words into sounds anymore, so eSpeak does that (`espeakng-loader`). eSpeak has the GPL licence, which matters if Chel is ever sold.
+- The laptop keeps its own file for knowing people by voice. The one for new PCs is almost the same, but the likeness of two voices can differ by 0.075.
+
+Tested on the laptop, not yet on the other PC:
+
+- A fresh copy from git, with nothing in it: started, downloaded the light setup (1.9 GB) and woke up by itself.
+- Light: awake in 3 to 6 seconds with an empty chat, and she speaks about 2 seconds after your message. An old processor will be much slower.
+- 40 messages for the actions. 4B: 37 right. 2B with 4 threads: 31 right, it misses commands. 0.8B: 23 right, and it makes things up.
+- A simpler first question for the 2B found 39 of 40 commands instead of 26, but did something unasked in 12 of 40 normal messages instead of 2. So it has the same questions as the 4B.
+- The 2B also says wrong things: that it closes Steam, or "four times five equals twenty" for two plus two.
+- Piper needs 0.05 seconds per second of speech, Kokoro 0.9. So Kokoro is only for fast processors.
+
+EVE is a light voice made from Amy (`eve.py`, the numbers are at the top), and Chel's light voice until you pick another one. The numbers come from the recording the Mimvox voice `eve` was made from:
+
+- She stays on one flat note for each syllable and slides between them. Questions go up one octave. Sentences with "!" go up and come back, the others fall or stay flat.
+- It takes about 0.1 seconds for 5 seconds of speech. The speech is about 1.5 times as long as Amy's. With the 4B she starts to speak after 0.8 seconds, and the Mimvox voice after 1.2 (the middle of 6 messages). She needs 2.9 GB of the video card instead of 5.0.
+- She picks her speed (slow, normal, fast) with every voice. Piper only follows a part of it, so it is told a bigger change (`PACE` in `lightvoice.py`).
+
+Next: try it on the other PC. The voices Ryan and Alan are in the list, but nobody has downloaded them yet.
 
 ## Maybe later
 

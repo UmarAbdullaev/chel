@@ -1,0 +1,46 @@
+@echo off
+rem Deletes what Chel knows: her memories, the chats, the voices of people and her mood. Her downloaded parts stay.
+setlocal
+cd /d "%~dp0"
+title Make Chel forget
+if not exist chel.py goto wrong
+powershell -NoProfile -Command "$m = $null; exit [int][Threading.Mutex]::TryOpenExisting('Chel is running', [ref]$m)"
+if errorlevel 1 goto running
+
+echo This deletes everything Chel knows about you and everyone else:
+echo her memories, the chats, the voices she knows and her mood.
+echo You can't get it back. Her downloaded parts stay.
+echo.
+choice /c YN /n /m "Delete it? [Y/N] "
+if errorlevel 2 goto nothing
+del /q memory*.json chat*.json voices*.json feelings.json *.json.new 2>nul
+
+echo.
+choice /c YN /n /m "Also put her settings back to normal (size, place, voice, components)? [Y/N] "
+if not errorlevel 2 del /q settings.json 2>nul
+
+echo.
+for %%f in (memory*.json chat*.json voices*.json feelings.json) do if exist "%%f" goto left
+echo Done. The next time you start her, she doesn't know you.
+pause
+exit /b 0
+
+:left
+echo Some files could not be deleted. Is something using them?
+pause
+exit /b 1
+
+:running
+echo Chel is running, so she would save everything again. Quit her first (Settings, Quit Chel), then start this again.
+pause
+exit /b 1
+
+:nothing
+echo Nothing was deleted.
+pause
+exit /b 0
+
+:wrong
+echo This file has to be in Chel's folder.
+pause
+exit /b 1

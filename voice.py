@@ -1,4 +1,5 @@
-"""Speaks with the voice you picked in her settings. It runs the part of Mimvox that makes speech, without Mimvox's window.
+"""Speaks with the voice you picked in her settings. You pick what makes it in her components window: either Mimvox, or the
+light voices in lightvoice.py. It runs the part of Mimvox that makes speech, without Mimvox's window.
 
 Needs: pip install numpy sounddevice"""
 
@@ -17,13 +18,12 @@ import numpy as np
 import sounddevice
 
 import leash
+import lightvoice
+import parts
 import personality
 
-MIMVOX = Path(r"C:\Workspace\Projects\mimvox")
-PYTHON = MIMVOX / "data" / "runtime" / "engine" / ".venv" / "Scripts" / "python.exe"
 FOLDER = Path(__file__).parent / "models" / "voice"  # her own folder, so Mimvox's window can be open at the same time
-VOICES = MIMVOX / "data" / "voices"  # she copies the voice she uses from here, again each time she wakes up
-# What she doesn't copy. "rvc" is what Mimvox learned from training a voice. With it, the first sentence takes over a
+# She copies the voice she uses from Mimvox, again each time she wakes up. This is what she doesn't copy. "rvc" is what Mimvox learned from training a voice. With it, the first sentence takes over a
 # minute, the others 0.3 seconds longer, and it needs 1 GB more of the video card. The voice works without it too
 SKIP = "dataset", "rvc"
 STEPS = 16  # how carefully the first sentence is made: 16 is the best, 8 is faster, 4 sounds horrible
@@ -31,9 +31,9 @@ EXPRESSIVENESS = 1.2  # how much her delivery varies: 0.1 is flat and steady, 1.
 SPEEDS = {"slow": 0.8, "normal": 1.0, "fast": 1.2}  # how fast she speaks at each pace she picks, 0.8 to 1.3
 PAUSE = 0.2  # seconds of silence between two pieces of speech, the same as Mimvox uses
 SPEAKER = "Microsoft Sound Mapper - Output"  # the one chosen in Windows
-RATE = 44100  # sound samples per second, what Mimvox makes
+RATE = 44100  # sound samples per second, what Mimvox makes. The light voices say it themselves
 LOUD = 0.15  # when she is this loud, the island shows it at full size
-BLOCK = RATE // 50  # the sound is played in bits of 0.02 seconds, so she can stop at any moment
+BLOCKS = 50  # the sound is played in bits of 0.02 seconds, so she can stop at any moment
 
 # A finished sentence. A very short one ("Sure!") is joined with the next, and "Dr." does not end one.
 SENTENCE = re.compile(r"""\s*\S.{14,}?(?<!\bMr)(?<!\bMs)(?<!\bDr)(?<!\bSt)(?<!\bMrs)[.!?…]+["'”’»)]*(?=\s)""", re.DOTALL)
@@ -43,10 +43,22 @@ class SpeechError(RuntimeError):
     """Mimvox could not make the speech. The text says why."""
 
 
-def voices():
+def kind():
+    """What makes her voice: "mimvox", "light" or "none". While she is awake, it is the one that runs."""
+    return engine.kind if engine else parts.pick("speech", parts.speeches())
+
+
+def voices(of=""):
+    """All voices of what makes her voice now, as {id: name}."""
+    of = of or kind()
+    return lightvoice.voices() if of == "light" else mimvox_voices() if of == "mimvox" else {}
+
+
+def mimvox_voices():
     """All voices in Mimvox, as {id: name}."""
     found = {}
-    for file in VOICES.glob("*/voice.json"):
+    there = parts.mimvox()
+    for file in (there["data"] / "voices").glob("*/voice.json") if there else ():
         try:
             name = json.loads(file.read_text(encoding="utf-8"))["name"].replace("_", " ").strip()
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -56,9 +68,11 @@ def voices():
     return dict(sorted(found.items(), key=lambda one: one[1].casefold()))
 
 
-def chosen(there):
+def chosen(there, of=""):
     """The id of the voice you picked. If it is gone, it is the normal one of this personality, or else Chel's, or any other."""
-    for one in (personality.voice(), personality.ALL[personality.chosen()][1], personality.ALL[personality.NORMAL][1], *there):
+    light = (of or kind()) == "light"
+    for one in (personality.voice(light), personality.normal_voice(personality.chosen(), light),
+                personality.normal_voice(personality.NORMAL, light), *there):
         if one in there:
             return one
     return ""
@@ -66,8 +80,14 @@ def chosen(there):
 
 class Engine:
     """The part of Mimvox that makes speech. They send each other lines of JSON."""
+    kind = "mimvox"
+    rate = RATE
 
     def __init__(self):
+        there = parts.mimvox()
+        if not there:
+            raise SpeechError("Mimvox is not there. Pick its folder or another voice in the components window.")
+        self.voices = there["data"] / "voices"
         shutil.rmtree(FOLDER / "voices", ignore_errors=True)
         self.voice()
         self.lock = threading.Lock()
@@ -76,14 +96,14 @@ class Engine:
         self.events = queue.Queue()  # what Mimvox says by itself, like "this sound is ready"
         with open(FOLDER / "log.txt", "wb") as log:
             self.process = leash.start(
-                [PYTHON, "-m", "mimvox_engine", "serve",
-                 "--runtime", MIMVOX / "data" / "runtime.toml", "--data-dir", FOLDER],
+                [there["python"], "-m", "mimvox_engine", "serve",
+                 "--runtime", there["data"] / "runtime.toml", "--data-dir", FOLDER],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=log,
                 env={**os.environ,
-                     "PYTHONPATH": str(MIMVOX / "engine" / "src"),
-                     "PYTHONPYCACHEPREFIX": str(MIMVOX / "data" / "cache" / "pycache"),
+                     "PYTHONPATH": str(there["code"] / "engine" / "src"),
+                     "PYTHONPYCACHEPREFIX": str(there["data"] / "cache" / "pycache"),
                      "PYTHONUTF8": "1",
                      "PYTHONUNBUFFERED": "1",
                      "MIMVOX_OMNIVOICE_FIRST_STEPS": str(STEPS),
@@ -94,12 +114,12 @@ class Engine:
 
     def voice(self):
         """Get the voice you picked from Mimvox, if it isn't here yet. Returns its id."""
-        if not (voice := chosen(voices())):
-            raise SpeechError(f"there are no voices in {VOICES}.")
+        if not (voice := chosen(voices("mimvox"), "mimvox")):
+            raise SpeechError(f"there are no voices in {self.voices}.")
         mine = FOLDER / "voices" / voice
         if not mine.exists():
             try:
-                shutil.copytree(VOICES / voice, mine, ignore=shutil.ignore_patterns(*SKIP))
+                shutil.copytree(self.voices / voice, mine, ignore=shutil.ignore_patterns(*SKIP))
             except OSError:
                 shutil.rmtree(mine, ignore_errors=True)  # half a voice would not work next time either
                 raise
@@ -139,7 +159,7 @@ class Engine:
         return event
 
 
-engine = None  # Mimvox, when it was started
+engine = None  # Mimvox or the light voice, when it was started
 
 
 def explain(error):
@@ -148,6 +168,8 @@ def explain(error):
         return str(error)
     if isinstance(error, queue.Empty):
         return "Mimvox did not answer."
+    if kind() == "light":
+        return str(error)
     return f"Mimvox does not work: {error}"
 
 
@@ -155,6 +177,12 @@ def start():
     """Start the voice and wait until it is ready. Returns what went wrong, or None."""
     global engine
     try:
+        use = parts.pick("speech", parts.speeches())
+        if use == "none":
+            return None
+        if use == "light":
+            engine = lightvoice.Light(lambda there: chosen(there, "light"))
+            return None
         engine = new = Engine()
         while True:
             event = new.next_event()
@@ -163,6 +191,12 @@ def start():
                 return None if ready else f"the voice did not load. {FOLDER / 'log.txt'} says why."
     except (OSError, RuntimeError, queue.Empty) as error:
         return explain(error)
+
+
+def stop():
+    """Forget the voice, so it needs no memory while she sleeps."""
+    global engine
+    engine = None
 
 
 class Speech:
@@ -256,6 +290,9 @@ class Speech:
         if not self.engine:
             raise SpeechError("the voice is off.")
         self.voice = self.voice or self.engine.voice()
+        if self.engine.kind == "light":
+            self.generate_light(text, turn)
+            return
         made = self.engine.call("tts.generate", voice_id=self.voice, text=text, quality="fast",
                                 expressiveness=EXPRESSIVENESS, speed=self.speed)
         self.job = made["job"]
@@ -278,33 +315,49 @@ class Speech:
                 self.engine.call("outputs.delete", path=data["path"])  # don't fill up the folder
                 return
 
+    def generate_light(self, text, turn):
+        """The same with a light voice: one sentence at a time, so she can start with the first one."""
+        at = 0
+        while at < len(text) and not self.stopped and turn == self.turn:
+            sentence = SENTENCE.match(text, at)
+            end = sentence.end() if sentence else len(text)
+            words = text[at:end]
+            sound = self.engine.make(words, self.voice, self.speed, lambda: self.stopped)
+            if end < len(text):
+                sound = np.append(sound, np.zeros(round(PAUSE * self.engine.rate), np.float32))
+            if len(sound) and not self.stopped:
+                self.sounds.put((turn, sound, at == 0, words))
+            at = end
+
     def play(self):
         """Play each sound as soon as it is ready."""
+        rate = self.engine.rate if self.engine else RATE
         try:
-            with sounddevice.OutputStream(device=SPEAKER, samplerate=RATE, channels=1, dtype="float32",
+            with sounddevice.OutputStream(device=SPEAKER, samplerate=rate, channels=1, dtype="float32",
                                           latency="low") as speaker:
                 ended = 0
                 while (sound := self.sounds.get()) and not self.stopped:
-                    turn, path, new_piece, words = sound
+                    turn, what, new_piece, words = sound
                     if turn != self.turn:
                         continue
                     if new_piece:  # Mimvox adds the silence itself inside a piece, but not between two
                         missing = max(0, ended + PAUSE - time.perf_counter())
-                        speaker.write(np.zeros(round(missing * RATE), np.float32))
+                        speaker.write(np.zeros(round(missing * rate), np.float32))
                     self.started = self.started or time.perf_counter()
-                    self.said += (" " if new_piece else "") + self.play_one(speaker, path, words)
+                    self.said += (" " if new_piece else "") + self.play_one(speaker, what, words, rate // BLOCKS)
                     ended = time.perf_counter()
         except (sounddevice.PortAudioError, OSError, wave.Error) as error:
             self.problem = f"the sound could not be played: {error}"
         finally:
             self.level = 0
 
-    def play_one(self, speaker, path, words):
-        """Play one sound. Returns the words you have heard, which is not all of them if she has to stop."""
-        with wave.open(path) as file:
-            sound = np.frombuffer(file.readframes(file.getnframes()), np.int16).astype(np.float32) / 32768
-        for start in range(0, len(sound), BLOCK):
-            block = sound[start:start + BLOCK]
+    def play_one(self, speaker, sound, words, size):
+        """Play one sound, or a file with it. Returns the words you have heard, which is not all of them if she has to stop."""
+        if not isinstance(sound, np.ndarray):
+            with wave.open(sound) as file:
+                sound = np.frombuffer(file.readframes(file.getnframes()), np.int16).astype(np.float32) / 32768
+        for start in range(0, len(sound), size):
+            block = sound[start:start + size]
             if self.stopped:
                 speaker.write(block * np.linspace(1, 0, len(block), dtype=np.float32))  # no click at the end
                 heard = words[:round(len(words) * start / len(sound))]

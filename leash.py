@@ -44,6 +44,13 @@ def running():
     return counts[10]
 
 
+def programs():
+    """The numbers Windows gave to the programs on the leash."""
+    found = (ctypes.c_size_t * 101)()  # the first one has two numbers in it: how many there are, and how many fit here
+    kernel.QueryInformationJobObject(job, 3, found, ctypes.sizeof(found), None)
+    return list(found[1:1 + (found[0] >> 32)])
+
+
 def work():
     """How much work all programs on the leash did so far: memory filled, reads, and bytes read.
 

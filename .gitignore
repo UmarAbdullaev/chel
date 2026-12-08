@@ -6,3 +6,4 @@ memory*.json
 chat*.json
 *.json.new
 voices*.json
+.venv/

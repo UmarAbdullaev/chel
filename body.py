@@ -1,6 +1,7 @@
 """Switches her brain, voice and ears on and off together.
 
-They need 5 of the video card's 8 GB, so games only run well while she sleeps."""
+With Mimvox they need 5 of the video card's 8 GB, so games only run well while she sleeps.
+parts.py says which ones are used."""
 
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -88,6 +89,7 @@ def sleep():
         leash.close_all()  # what was loading fails now, and can't start anything new after this loop
         time.sleep(0.02)
     leash.close_all()
+    voice.stop()
     loading.clear()
     problems.clear()
     close_ears()

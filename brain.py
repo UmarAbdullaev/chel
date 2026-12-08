@@ -7,22 +7,24 @@ import re
 import subprocess
 import time
 import urllib.request
-from pathlib import Path
 
+import actions
 import feelings
 import leash
 import memory
+import parts
 import personality
 import settings
 
-MIMVOX = r"C:\Workspace\Projects\mimvox\data\runtime"
-LLAMA = MIMVOX + r"\llama\llama-server.exe"
-CUDA = MIMVOX + r"\engine\.venv\Lib\site-packages\torch\lib"  # NVIDIA files, needed to use the video card
-MODEL = Path(__file__).parent / "models" / "Qwen3.5-4B-heretic.i1-Q4_K_M.gguf"  # the original: Qwen3.5-4B-Q4_K_M.gguf
 PORT = 8777
 URL = f"http://127.0.0.1:{PORT}"
 REMEMBER = 60  # when the chat has this many messages, the older half is forgotten
 ROOM = 15000  # the same when it has this many letters, so it always fits in the AI's 8192 tokens
+LIGHT_ROOM = 4000  # the processor reads slowly, so there the AI only gets this many letters of the chat. Nothing is forgotten
+# The AI server keeps what it has read in RAM, so it doesn't have to read it again. Without a limit that can grow to 8 GB.
+# With only 512 MB, a long chat didn't fit next to the hidden questions, and she read all of it again for each answer.
+KEEP = ["--cache-ram", "1024", "-ctxcp", "2"]  # MB for other chats and questions, and how many places in each it can go back to
+PATIENCE, LIGHT_PATIENCE = 10, 90  # seconds she waits for the answer to a hidden question, on the video card and on the processor
 
 # Against getting stuck on a word, like "the wall" in every answer.
 FRESH = 1.2  # how much she avoids words that were just used. 0 = not at all. Lower it if she gets too random
@@ -59,6 +61,7 @@ person, run = "", 0.0  # who she is talking to, and which time that is, see peop
 being = personality.NORMAL  # who she is in this chat
 history = []  # the chat with them
 since = 0  # the place in it where this time started
+on_card = True  # does the AI run on the video card?
 
 
 def load():
@@ -135,16 +138,25 @@ def learn():
 
 
 def start():
-    """Start the AI server and wait until the model is loaded."""
+    """Start the AI server you picked and wait until the model is loaded."""
+    global on_card
+    ais, runners = parts.ais(), parts.runners()
+    if not ais or not runners:
+        raise RuntimeError("my AI is missing. Get it in the components window")
+    runner, path = parts.pick("runner", runners), os.environ["PATH"]
+    if runner == "mimvox":  # the NVIDIA files it needs are also in there
+        path = str(parts.mimvox()["python"].parents[1] / "Lib" / "site-packages" / "torch" / "lib") + os.pathsep + path
+    on_card = parts.on_card()
+    # On the video card, don't keep a copy of the model in RAM.
+    where = ["-lm", "none"] if on_card else ["--device", "none"]
     server = leash.start(
-        [LLAMA, "-m", str(MODEL), "--port", str(PORT), "-c", "8192", "-np", "1",
-         "-lm", "none",  # do not keep a copy of the model in RAM, the video card has it
-         "--reasoning", "off", "--no-ui", "--offline"],
+        [str(runners[runner][1]), "-m", str(ais[parts.pick("ai", ais)][1]), "--port", str(PORT), "-c", "8192", "-np", "1",
+         *where, *KEEP, "--reasoning", "off", "--no-ui", "--offline"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         flags=subprocess.CREATE_NO_WINDOW,
-        env={**os.environ, "PATH": CUDA + os.pathsep + os.environ["PATH"]},
+        env={**os.environ, "PATH": path},
     )
     while server.poll() is None:
         try:
@@ -156,10 +168,13 @@ def start():
         raise RuntimeError("the AI server could not start")
     # The voice goes first on the video card (0 is the lowest priority). Otherwise the AI slows it down while writing.
     # Windows only accepts this once the model is loaded.
-    ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
+    if on_card:
+        ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
     told.clear()
     learn()
     read()
+    if not on_card:  # the processor reads slowly, so it reads the question for your first message now too
+        question(actions.SORT, 'The user said: "Hi"', memory.shape(kind={"enum": actions.KINDS}))
 
 
 def read():
@@ -168,11 +183,23 @@ def read():
         response.read()
 
 
+def recent(messages):
+    """The newest part of the chat, for a slow AI. A lot is left out at once, so it doesn't have to reread it every time, see forget()."""
+    start = letters = 0
+    for at, one in enumerate(messages):
+        letters += len(one["content"])
+        if letters > LIGHT_ROOM and one["role"] == "user":
+            while start < at and (letters > LIGHT_ROOM / 2 or messages[start]["role"] != "user"):
+                letters -= len(messages[start]["content"])
+                start += 1
+    return messages[start:]
+
+
 def write(messages, max_tokens=400, without=(), exactly=""):
     """Make the AI write the next answer. It comes word by word. without: emotions she can't have now. exactly: see ask()."""
     if person not in told:
         learn()
-    messages = [{"role": one["role"], "content": one["content"]} for one in messages]  # without the time
+    messages = [{"role": one["role"], "content": one["content"]} for one in (messages if on_card else recent(messages))]  # without the time
     emotion = {"enum": [one for one in EMOTIONS if one not in without]}
     schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
     if exactly:
@@ -222,7 +249,7 @@ def question(rules, text, schema):
         "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
         "temperature": 0,
         "max_tokens": 200,
-    }, timeout=10) as response:
+    }, timeout=PATIENCE if on_card else LIGHT_PATIENCE) as response:
         return json.loads(json.load(response)["choices"][0]["message"]["content"])
 
 

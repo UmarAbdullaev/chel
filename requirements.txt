@@ -1,0 +1,5 @@
+espeakng-loader==0.2.4
+numpy==2.5.5
+PySide6-Essentials==6.12.1
+sherpa-onnx==2.0.3
+sounddevice==0.5.6

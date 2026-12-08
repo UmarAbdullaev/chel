@@ -6,7 +6,7 @@ own chat and memories. Her settings show everyone she knows, under People.
 The model turns speech into a voiceprint: 192 numbers that are alike for the same voice. The voiceprints are in voices.json,
 not the recordings. They can't be turned back into words. Delete the file while she is closed to make her forget all voices.
 
-The model is CAM++ from Mimvox (seed-vc/campplus_cn_common.bin), saved as ONNX.
+The model is CAM++, see parts.py.
 Needs: pip install sherpa-onnx numpy"""
 
 import json
@@ -166,7 +166,7 @@ def start():
     global model
     import sherpa_onnx
     if not MODEL.exists():  # the model's own error would close Chel
-        raise FileNotFoundError(f"the model is missing: {MODEL}")
+        raise FileNotFoundError("the part for that is missing. Get it in the components window.")
     model = sherpa_onnx.SpeakerEmbeddingExtractor(sherpa_onnx.SpeakerEmbeddingExtractorConfig(str(MODEL), num_threads=2))
 
 

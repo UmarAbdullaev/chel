@@ -22,6 +22,7 @@ import company
 import feelings
 import hands
 import memory
+import parts
 import people
 import personality
 import presence
@@ -32,10 +33,13 @@ from window import Window
 DEBUG = True  # show how long the text and the voice took
 SORRY = "Sorry, I rambled too long. Ask me again?"
 SLEEP_AFTER = 30 * 60  # seconds without touching the mouse or the keyboard until she switches everything off
+PRESSES, PRESS_TIME = 4, 4  # press the key to talk this often in this many seconds, and she wakes up from her nap
 PIECE = 27  # how many letters of what she says are in the bubble at once
 READING = 15  # letters per second, when she has no voice and only shows the words
 
 POKED = "*keeps poking you in the eyes*"  # what she gets to read when you do that, as if you had typed it
+HELLO = "*just started you. Say hello in a few words*"  # the same for when you start the program
+HIDDEN = POKED, HELLO  # you didn't really say these
 
 wishes = queue.Queue()  # what you want: ("say", words) if you typed, ("said", words) if you talked, or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
 chores = queue.Queue()  # what you changed under People, see company.change(). She does it when she is done talking
@@ -112,7 +116,7 @@ def judge(before, text, emotion, who):
 def start_judging(*about):
     """Do it at the same time, so nothing waits for it."""
     global judging
-    if about[1] != POKED:  # the window already counted the pokes
+    if about[1] not in HIDDEN:  # the window already counted the pokes
         judging = threading.Thread(target=judge, args=about, daemon=True)
         judging.start()
 
@@ -155,7 +159,7 @@ def note_for(text, typed):
     """Do what they want, and find out what else she should know for this message.
 
     Returns that, and if she has to ask for the name, forget them or sleep."""
-    if text == POKED:
+    if text in HIDDEN:
         return "", ""
     if found := people.FORGET.fullmatch(text):
         only_voice = people.who == settings.values["owner"] and not memory.stranger(people.who) or found[1].lower() == "my voice"
@@ -191,7 +195,7 @@ def answer(text, typed=True):
     company.settle()
     if text == POKED:
         window.tell("annoyed")
-    else:
+    elif text != HELLO:  # then she still looks around, because she just woke up
         window.tell("thinking", text)
     print(f"you:  {text}")
     emotion = pace = None
@@ -229,7 +233,7 @@ def answer(text, typed=True):
         asked = time.perf_counter()
         if judging:
             judging.join()  # your last message counts first. The AI can only do one thing at a time anyway
-        if text != POKED and (name := find_name(text, typed)):
+        if text not in HIDDEN and (name := find_name(text, typed)):
             debug(f"this is {name}")
         before = brain.last_words()
         more, todo = note_for(text, typed)
@@ -256,7 +260,8 @@ def answer(text, typed=True):
             check=watch,
         )
         if problem:
-            problems = problems or [f"no voice: {problem}"]
+            if voice.kind() != "none":  # you picked that yourself
+                problems = problems or [f"no voice: {problem}"]
             if not speaking:
                 read_silently(told, emotion)
         window.tell("done")
@@ -272,7 +277,7 @@ def answer(text, typed=True):
             if not judged:
                 start_judging(before, text, emotion, people.who)
         else:  # she was still waking up
-            if text != POKED:
+            if text not in HIDDEN:
                 memory.later(people.who, brain.last_words(), text, people.voice(), people.run)
             brain.hear(text)
         print()
@@ -320,7 +325,7 @@ def try_voice():
     try:
         problem = speech.finish(hello, None, watch)
         window.tell("done")
-        complain([f"no voice: {problem}"] if problem else [])
+        complain([f"no voice: {problem}"] if problem and voice.kind() != "none" else [])
     except Interrupted:
         speech.stop()
         window.tell("rest")
@@ -410,25 +415,33 @@ def sleep(only_until_back=False, why="", short=""):
     """Switch everything off until you want something. Returns your wish.
 
     only_until_back: also wake up when you are back, unless you are in a fullscreen game or video.
+    Pressing the key to talk a few times wakes her like poking does, but she doesn't mind.
     A nap you chose yourself is never ended by anything else, so a game is not disturbed."""
     if not short:  # otherwise she first says what went wrong
         window.tell("nap")
     busy.set()
     body.sleep()
+    if speech:
+        speech.engine = None  # otherwise the light voice stays in RAM
     stop_learning()
     window.tell("off", why, short)
     print("(asleep)")
-    held = False
+    held = presence.held()  # maybe you still hold it from before
+    presses = []  # when you pressed it
     while True:
         while wishes.empty():
             do_chores()
             new_voice.clear()  # she has it when she wakes up
             if only_until_back and presence.away() < 1 and not presence.fullscreen():
                 return "wake", ""
-            if presence.held() and not held:
+            before, held = held, presence.held()
+            if held and not before and not presence.fullscreen():
+                now = time.monotonic()
+                presses = [press for press in presses if now - press < PRESS_TIME] + [now]
+                if len(presses) >= PRESSES:
+                    return "wake", ""
                 window.tell("peek")
-            held = presence.held()
-            time.sleep(0.05)
+            time.sleep(0.02)  # short, so it sees a quick press
         wish = wishes.get()
         if wish[0] != "nap":
             return wish
@@ -442,45 +455,61 @@ def wake():
     body.wake()  # you can already talk or type meanwhile
 
 
-def react():
-    """You poked her, so she says something about it.
+def is_hidden(message, what):
+    return message["content"].split("\n")[1:] == [what]  # the first line is the note about her mood
+
+
+def drop_last(what):
+    """Forget the last time you poked or started her, and what she said."""
+    for at, message in enumerate(brain.history):
+        if is_hidden(message, what):
+            del brain.history[at:at + 2]
+            break
+
+
+def react(what=POKED):
+    """You poked or started her, so she says something about it.
 
     She only remembers the last time, so you can talk about it. With more of them she says the same line again and again."""
-    def poked(message):
-        return message["content"].split("\n")[1:] == [POKED]  # the first line is the note about her mood
-
-    for at, message in enumerate(brain.history):
-        if poked(message):
-            del brain.history[at:at + 2]  # the poke and what she said
-            break
-    answer(POKED)
-    if brain.history and poked(brain.history[-1]):  # you interrupted her before she said anything
+    drop_last(what)
+    answer(what)
+    if brain.history and is_hidden(brain.history[-1], what):  # you interrupted her before she said anything
         brain.history.pop()
         memory.save_chats(brain.chats)
 
 
-def annoyed_awake():
-    """You poked her until she woke up. Once she is awake, she tells you what she thinks of that."""
+def react_awake(what=POKED):
+    """You poked her until she woke up, or started her. Once she is awake, she says something about it."""
     try:
         problems = body.ready(check)
     except Interrupted:  # you already want something else
         return
     body.problems.extend(problems)  # answer() shows them
     window.tell("awake")
-    react()
+    react(what)
 
 
 def live():
     """Everything she does, until you quit."""
     wish = "wake", ""
-    asleep = True
+    asleep = new = True  # new: you just started the program
     while wish[0] != "quit":
         kind, text = wish
         try:
             was_asleep = asleep
+            if asleep and kind in ("wake", "say", "poked") and not parts.ready():
+                window.tell("parts")
+                wish = sleep(why="I need some parts first. Pick a setup in the components window.", short="I need some parts first.")
+                continue
             if asleep and kind in ("wake", "say", "poked"):
                 asleep = False
+                hello = new and kind == "wake" and settings.values["hello"] and not presence.fullscreen()
+                new = False
+                if hello:
+                    drop_last(HELLO)  # before the AI reads the chat, or it would have to read it again
                 wake()
+                if hello:
+                    react_awake(HELLO)
             if kind in ("nap", "doze"):
                 asleep = True
                 wish = sleep(only_until_back=kind == "doze")
@@ -488,7 +517,7 @@ def live():
             if kind in ("say", "said"):
                 answer(text, typed=kind == "say")
             elif kind == "poked":
-                annoyed_awake() if was_asleep else react()
+                react_awake() if was_asleep else react()
             wish = wait()
         except Exception as error:  # for example the AI crashed. Switch everything off, so that waking her starts clean
             if speech:

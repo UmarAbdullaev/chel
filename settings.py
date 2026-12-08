@@ -15,6 +15,7 @@ SETTINGS = {
     "shy": ("Shy", False, "hide", None),
     "mood": ("Show mood", True, "", None),
     "usage": ("Show GPU, RAM", False, "", None),
+    "hello": ("Says hello", True, "", None),  # when you start her
     "size": ("Size", 105, "rest", (80, 140, 5, "%")),
     "grow": ("Grows to talk", 140, "grown", (0, 150, 10, "%")),
     "eyes": ("Eyes", 95, "rest", (70, 130, 5, "%")),
@@ -26,6 +27,15 @@ START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag he
 
 START["personality"] = "Chel"  # who she is, see personality.py
 START["voices"] = {}  # the voices you picked, as personality: its id in Mimvox
+START["light voices"] = {}  # the same for the light voices
+
+# The parts you picked in her components window, see parts.py. "" = she picks the best one that is there.
+START["ai"] = ""  # its id in parts.py, or the name of a .gguf file in the models folder
+START["runner"] = ""  # what runs the AI: "llama" or "mimvox"
+START["runs on"] = ""  # where the AI runs: "card" or "processor"
+START["speech"] = ""  # what makes her voice: "mimvox", "light" or "none"
+START["ears"] = ""  # the folder of her hearing
+START["mimvox"] = ""  # the folder of Mimvox, if she can't find it herself
 NOBODY = "?"  # the owner, as long as she doesn't know a name
 START["owner"] = NOBODY  # whose laptop it is: the first one who tells her a name. If she doesn't know who types or talks, it is the owner, see people.py
 
@@ -65,6 +75,6 @@ def save():
 
 
 def reset():
-    """Go back to the normal settings. She stays where you dragged her."""
-    values.update({key: START[key] for key in (*SETTINGS, "personality")}, voices={})
+    """Go back to the normal settings. She stays where you dragged her, and keeps her parts."""
+    values.update({key: START[key] for key in (*SETTINGS, "personality")}, voices={}, **{"light voices": {}})
     save()
