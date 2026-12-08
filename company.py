@@ -20,6 +20,17 @@ def everyone():
     return [owner, *sorted(names, key=str.casefold)]
 
 
+def load():
+    """Remember everyone. If there is nothing about the owner in any file, she starts with nobody."""
+    facts, chats, voices = memory.read(memory.FACTS), memory.read(memory.CHAT), memory.read(people.VOICES)
+    there = chats.get("people")
+    if not (settings.values["owner"] in {*facts, *voices, *(there if type(there) is dict else {})} or "user" in facts or "chat" in chats):
+        settings.values["owner"] = settings.NOBODY
+        settings.save()
+    people.load()
+    brain.load()
+
+
 def settle():
     """Use the chat and the memories of who is talking, and move what turned out to be someone else's."""
     for before, name, what in people.moves:
@@ -27,7 +38,7 @@ def settle():
         brain.move(before, name, everything=what is None)
         feelings.move(before, name)
     people.moves.clear()
-    for name in [name for name in {*memory.everyone, *brain.chats} if memory.stranger(name) and name not in (*people.strangers, people.who)]:
+    for name in [name for name in {*memory.everyone, *brain.chats} if memory.passing(name) and name not in (*people.strangers, people.who)]:
         memory.forget(name)
         brain.forget_person(name)
     brain.turn_to(people.who, people.run)
@@ -40,6 +51,9 @@ def introduce(text, typed):
         people.call(name, typed, bool(people.CORRECTS.search(text)))
     if people.who == before:
         return ""
+    if memory.stranger(settings.values["owner"]):  # the first one with a name
+        settings.values["owner"] = people.who
+        settings.save()
     memory.meet(people.who)
     settle()
     return people.who
@@ -48,7 +62,8 @@ def introduce(text, typed):
 def forget(name):
     """They want to be forgotten. Of the owner, only the voice is deleted: the rest is under Memories."""
     people.forget(name)
-    if name == settings.values["owner"]:
+    owner = name == settings.values["owner"]
+    if owner and not memory.stranger(name):
         return
     memory.forget(name)
     brain.forget_person(name)
@@ -56,8 +71,9 @@ def forget(name):
     memory.save_chats(brain.chats)
     for id in [id for id, one in people.strangers.items() if name in (id, one["promised"])]:
         del people.strangers[id]
-    people.turn_to(people.new_stranger())
+    people.turn_to(people.new_stranger(id=name if owner else ""))
     people.strangers[people.who]["asked"] = True  # don't ask for the name right away
+    brain.person = None  # so that turn_to() takes the new chat
     settle()
 
 
@@ -70,7 +86,7 @@ def copy_of(names):
 
 def change(what, name, value=""):
     """"rename": value is the new name. If she knows someone with that name, they become one person.
-    "delete": forget this person. "delete voice": value is the id of the example. "undo": go back to before the last change. "keep": from now on that is not possible any more."""
+    "own": this person is the owner now. "delete": forget this person. "delete voice": value is the id of the example. "undo": go back to before the last change. "keep": from now on that is not possible any more."""
     global undo
     if what in ("undo", "keep"):
         if undo and what == "undo":
@@ -96,6 +112,12 @@ def change(what, name, value=""):
         feelings.move(name, value)
         memory.meet(value)
         people.who = value if people.who == name else people.who
+        if name in people.strangers:  # the owner got a name, and maybe she knows the voice already
+            people.strangers[name]["promised"] = value
+    elif what == "own":
+        if not memory.stranger(name):
+            settings.values["owner"] = name
+            settings.save()
     elif what == "delete":
         people.forget(name)
         memory.forget(name)

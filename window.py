@@ -20,6 +20,7 @@ import people
 import presence
 import settings
 import usage
+import voice
 from face import Face, clamp
 from island import Island, font
 from settings import SETTINGS, values
@@ -157,6 +158,7 @@ class Window(QWidget):
         self.loudness = lambda: 0  # chel.py replaces these two: how loud you or she is (0-1),
         self.words = lambda: ""  # and the words she is saying right now
         self.change_people = lambda *what: None  # and this: see company.change()
+        self.try_voice = lambda: None  # and this: let you hear the voice you picked
         self.off = False  # is everything switched off?
         self.dozing = False  # closed her eyes because you are away
         self.note = ""
@@ -261,7 +263,19 @@ class Window(QWidget):
             control.setAccessibleName(name)
         column.addLayout(grid)
         column.addLayout(rows)
-        column.addSpacing(8)
+        column.addSpacing(4)
+        row = QHBoxLayout(spacing=0)
+        self.voice = QLabel(alignment=Qt.AlignCenter, textFormat=Qt.PlainText)
+        self.arrows = (button("Previous voice", lambda: self.next_voice(-1), "\ue76b"),
+                       button("Next voice", lambda: self.next_voice(1), "\ue76c"))
+        label = QLabel("Voice")
+        label.setFixedWidth(104)  # so the rest starts where the sliders do
+        row.addWidget(label)
+        row.addWidget(self.arrows[0])
+        row.addWidget(self.voice, 1)
+        row.addWidget(self.arrows[1])
+        column.addLayout(row)
+        column.addSpacing(12)
         row = QHBoxLayout(spacing=8)
         row.addWidget(button("People", lambda: self.turn("people")))
         row.addWidget(button("Memories", lambda: self.open_memories(settings.values["owner"])))
@@ -304,7 +318,7 @@ class Window(QWidget):
     def show_people(self):
         """Fill the list again, if something changed."""
         now = people.someone()
-        shown = [(name, "talking" if name == now else self.voices_of(name)) for name in company.everyone()], bool(company.undo)
+        shown = [(name, "talking" if name == now else self.voices_of(name)) for name in company.everyone()], bool(company.undo), settings.values["owner"]
         if self.shown_people == shown:
             return
         self.shown_people = shown
@@ -314,7 +328,9 @@ class Window(QWidget):
         column.setContentsMargins(0, 0, 8, 0)
         for name, info in shown[0]:
             column.addLayout(self.person_row(name, info))
-        if len(shown[0]) == 1:
+        if len(shown[0]) == 1 and memory.stranger(shown[0][0][0]):
+            column.addWidget(QLabel("She asks for your name when you talk or type to her.", alignment=Qt.AlignCenter, wordWrap=True))
+        elif len(shown[0]) == 1:
             column.addWidget(QLabel("She asks new people for their name after a few sentences.", alignment=Qt.AlignCenter, wordWrap=True))
         column.addStretch()
         self.fill(self.people_list, inside)
@@ -325,7 +341,7 @@ class Window(QWidget):
 
     def person_row(self, name, info):
         row = QHBoxLayout(spacing=6)
-        text = QLineEdit(name, maxLength=30)
+        text = QLineEdit("" if memory.stranger(name) else name, maxLength=30, placeholderText="No name yet")
         text.setCursorPosition(0)
         text.setAccessibleName("Name")
         text.setProperty("fact", name)
@@ -341,8 +357,14 @@ class Window(QWidget):
         about.setToolTip(self.voices_of(name))
         row.addWidget(about)
         row.addWidget(button("Memories and voices", lambda: self.open_memories(name), "\ue8fd"))
+        owner = name == settings.values["owner"]
+        if len(company.everyone()) > 1:
+            own = button("This is the owner" if owner else "Make this person the owner", lambda: self.change_people("own", name), "\ue80f")
+            own.setToolTip(own.toolTip() + ". If she can't tell who is typing, it is the owner.")
+            own.setStyleSheet("color: #4ab6ff" if owner else "color: #8a8a8a")
+            row.addWidget(own)
         delete = button("Forget this person", lambda: self.change_people("delete", name), "\ue74d")
-        if name == settings.values["owner"]:
+        if owner:
             delete.setEnabled(False)
             delete.setStyleSheet("color: #5a5a5c")
             delete.setToolTip("This is the owner. You can delete the memories and voices.")
@@ -353,7 +375,7 @@ class Window(QWidget):
         """You are done changing a name."""
         name, new = text.property("fact"), text.text().strip()
         if not new or new.startswith("?"):
-            text.setText(name)
+            text.setText("" if memory.stranger(name) else name)
         elif new != name:
             self.change_people("rename", name, new)
 
@@ -410,7 +432,7 @@ class Window(QWidget):
         if self.shown == (facts, old, coming, voices, undo):
             return
         self.shown = facts, old, coming, voices, undo
-        name = self.whose if len(self.whose) <= 12 else self.whose[:11] + "…"
+        name = "No name" if memory.stranger(self.whose) else self.whose if len(self.whose) <= 12 else self.whose[:11] + "…"
         self.count.setText(f"{name} {len(facts)}/{memory.LIMIT}")
         self.undo.setVisible(undo)
         inside = QWidget(objectName="facts")
@@ -527,6 +549,8 @@ class Window(QWidget):
             self.deleted = self.shown = None
         if view in ("talk", "settings") and self.view in ("people", "memories"):
             self.change_people("keep", "")  # an old Undo would also undo what happened after it
+        if view == "settings":
+            self.show_voice()  # maybe there are new ones in Mimvox
         self.shown_people = None
         self.view = view
         self.talk.setVisible(view == "talk")
@@ -549,6 +573,24 @@ class Window(QWidget):
                 control.setChecked(values[key])
             control.blockSignals(False)
 
+    def show_voice(self):
+        there = voice.voices()
+        name = there.get(voice.chosen(there), "None in Mimvox")
+        self.voice.setText(self.voice.fontMetrics().elidedText(name, Qt.ElideRight, 124))
+        self.voice.setToolTip(name)
+        for one in self.arrows:
+            one.setEnabled(len(there) > 1)
+
+    def next_voice(self, step):
+        """Go through the voices in Mimvox. After the last one comes the first."""
+        there = voice.voices()
+        if there:
+            ids = list(there)
+            values["voice"] = ids[(ids.index(voice.chosen(there)) + step) % len(ids)]
+            settings.save()
+            self.try_voice()
+        self.show_voice()
+
     def change(self, key, value):
         values[key] = value
         self.demo, self.demo_until = SETTINGS[key][2], self.face.time + 2.2
@@ -559,6 +601,7 @@ class Window(QWidget):
         settings.reset()
         self.demo_until = 0
         self.show_settings()
+        self.show_voice()
 
     def press_nap(self):
         self.pressed.emit("wake" if self.off else "nap")

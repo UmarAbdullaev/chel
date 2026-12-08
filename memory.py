@@ -6,6 +6,7 @@ messages she hasn't looked through for facts yet. Delete a file while she is clo
 
 import json
 import os
+import re
 import threading
 import time
 from datetime import date
@@ -22,7 +23,12 @@ OLD = 200  # how many old facts are kept in the file. She doesn't read them, but
 QUIET = 10  # seconds you have to be quiet before she looks for facts in your messages
 
 # This is below her instructions, and then the facts.
+NAMED = "You are talking to {}."
+NAMELESS = "You don't know the name of who you are talking to."
 KNOWN = "What you know about the user, for when it is needed. Most answers don't need it:"
+
+# This is not a fact, because she only gets names from people.py. Otherwise "Lila?" could give you another name.
+ONLY_NAME = re.compile(r"(?:(?:is|was) (?:called|named)|(?:(?:the|their|his|her|user's|real|full|first) )*name is)(?! after\b)(?: \S+){1,3}", re.IGNORECASE)
 
 # The first question: is there a fact in this message?
 KINDS = ["nothing", "question", "now", "joke"]  # these have no facts
@@ -119,7 +125,7 @@ Examples:
 "drinks tea at five" -> low
 "once met an actor" -> low"""
 
-everyone = {}  # what she knows about each person, see of(). The names of strangers start with "?", and they are never saved
+everyone = {}  # what she knows about each person, see of(). The names of strangers start with "?", and only the owner is saved without a name
 # Messages she hasn't looked through yet: {"time": ..., "before": what she had said, "text": ..., "who": ...,
 # "voice": the example in people.py it was said with, "run": which time it was that they talked}
 unchecked = []
@@ -161,6 +167,8 @@ def clean(one):
         one = {"fact": one}
     if type(one) is not dict or type(one.get("fact")) is not str or not one["fact"].strip():
         return None
+    if ONLY_NAME.fullmatch(one["fact"].strip()):
+        return None
     one = {"fact": one["fact"], "important": "high", "added": now(), **one}
     if one["important"] not in LEVELS:
         one["important"] = "high"
@@ -180,7 +188,13 @@ def of(name):
 
 
 def stranger(name):
+    """Is this someone without a name?"""
     return name.startswith("?")
+
+
+def passing(name):
+    """Is this a stranger she doesn't save? She does save the owner, also without a name."""
+    return stranger(name) and name != settings.values["owner"]
 
 
 def load():
@@ -191,7 +205,7 @@ def load():
     everyone.clear()
     of(owner)
     for name, saved in data.items():
-        if type(saved) is not dict or stranger(name):
+        if type(saved) is not dict or passing(name):
             continue
         one = of(name)
         for kind in ("facts", "old"):
@@ -203,7 +217,7 @@ def load():
     if "chat" in data:  # from before that too
         data["people"] = {owner: data}
     for name, saved in (data["people"] if type(data.get("people")) is dict else {}).items():
-        if type(saved) is not dict or stranger(name):
+        if type(saved) is not dict or passing(name):
             continue
         if type(saved.get("last")) in (int, float):
             of(name)["last"] = float(saved["last"])
@@ -226,8 +240,8 @@ def good(chat):
 
 
 def save_chats(chats):
-    people = {name: {"last": of(name)["last"], "chat": chat} for name, chat in chats.items() if not stranger(name)}
-    waiting = [one for one in unchecked if not stranger(one["who"])]
+    people = {name: {"last": of(name)["last"], "chat": chat} for name, chat in chats.items() if not passing(name)}
+    waiting = [one for one in unchecked if not passing(one["who"])]
     write(CHAT, json.dumps({"unchecked": waiting, "people": people}, indent=1, ensure_ascii=False))
 
 
@@ -237,7 +251,7 @@ def save_facts():
 
     write(FACTS, "{\n" + ",\n".join(
         f' {json.dumps(name, ensure_ascii=False)}: {{"facts": {lines(one["facts"])},\n "old": {lines(one["old"])},\n "coming": {lines(one["coming"])}}}'
-        for name, one in list(everyone.items()) if not stranger(name)) + "\n}\n")
+        for name, one in list(everyone.items()) if not passing(name)) + "\n}\n")
 
 
 # ---------- The facts ----------
@@ -247,9 +261,10 @@ def now():
 
 
 def known(name):
-    """The facts about this person, the way she gets to read them."""
+    """The name of this person and the facts about them, the way she gets to read them."""
     facts = of(name)["facts"]
-    return f"\n\n{KNOWN}\n" + "\n".join("- " + one["fact"] for one in facts[:LIMIT]) if facts else ""
+    return ("\n\n" + (NAMELESS if stranger(name) else NAMED.format(name))
+            + (f"\n\n{KNOWN}\n" + "\n".join("- " + one["fact"] for one in facts[:LIMIT]) if facts else ""))
 
 
 def gone_long(one):
@@ -266,7 +281,7 @@ def later(name, before, text, voice="", run=0.0):
 
 def waiting():
     """The next message to look through, or None. A stranger's messages wait until she knows the name."""
-    return next((one for one in unchecked if not stranger(one["who"])), None)
+    return next((one for one in unchecked if not passing(one["who"])), None)
 
 
 def remind(name, text):
@@ -310,7 +325,7 @@ def look(message, ask):
     touched = set()  # the places of the facts that come from this message
     for fact in found.get("facts", []):
         fact = fact.strip()
-        if not fact:
+        if not fact or found["kind"] == "lasting" and ONLY_NAME.fullmatch(fact):
             continue
         about = f'\n\n{said}\nThe new fact: "{fact}"'
         if found["kind"] == "forget":
@@ -371,12 +386,10 @@ def make_room(new, gone):
 # ---------- Whose they are ----------
 
 def meet(name):
-    """She just learned this name, so it is the first fact about them."""
+    """She just learned this name."""
     with lock:
-        facts = of(name)["facts"]
-        if not any(one["fact"].lower().startswith("is called ") for one in facts):
-            facts.insert(0, clean({"fact": f"is called {name}"}))
-            save_facts()
+        of(name)
+        save_facts()
 
 
 def move(before, name, what=None):
@@ -385,13 +398,12 @@ def move(before, name, what=None):
     what: ("voice", an example in people.py) or ("run", one time that they talked). Without it, everything moves."""
     with lock:
         mine, theirs = of(before), of(name)
-        called = f"is called {before}".lower()  # this is not true for the other one
         for kind in ("facts", "old", "coming"):
             for one in mine[kind].copy():
-                if what and (one.get(what[0]) != what[1] or one.get("fact", "").lower() == called):
+                if what and one.get(what[0]) != what[1]:
                     continue
                 mine[kind].remove(one)
-                if kind == "coming" or one["fact"].lower() != called and find(name, one["fact"])[0] is None:
+                if kind == "coming" or find(name, one["fact"])[0] is None:
                     theirs[kind].append(one)
         for one in unchecked:
             if one["who"] == before and (not what or one[what[0]] == what[1]):
@@ -410,7 +422,7 @@ def forget(name):
     with lock:
         everyone.pop(name, None)
         unchecked[:] = [one for one in unchecked if one["who"] != name]
-        if not stranger(name):
+        if not passing(name):
             save_facts()
 
 
@@ -442,13 +454,13 @@ def change(name, what, fact, value=None):
         facts, old = of(name)["facts"], of(name)["old"]
         some, at = find(name, fact)
         if what == "add":
-            if some or not fact.strip():
+            if some or not (one := value or clean({"fact": fact})):
                 return False
-            facts.append(value or clean({"fact": fact}))
+            facts.append(one)
         elif some is None:
             return False
         elif what == "edit":
-            if not value.strip() or find(name, value)[0] is not None:
+            if not clean(value) or find(name, value)[0] is not None:
                 return False
             some[at] = {**some[at], "fact": value, "before": fact, "changed": now(), "mentioned": now()}
         elif what == "rate":

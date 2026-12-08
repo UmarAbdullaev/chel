@@ -28,6 +28,7 @@ from window import Window
 
 DEBUG = True  # show how long the text and the voice took
 SORRY = "Sorry, I rambled too long. Ask me again?"
+HELLO = "Hi, this is how I sound now."  # what she says when you pick another voice
 SLEEP_AFTER = 30 * 60  # seconds without touching the mouse or the keyboard until she switches everything off
 PIECE = 27  # how many letters of what she says are in the bubble at once
 READING = 15  # letters per second, when she has no voice and only shows the words
@@ -36,6 +37,7 @@ POKED = "*keeps poking you in the eyes*"  # what she gets to read when you do th
 
 wishes = queue.Queue()  # what you want: ("say", words) if you typed, ("said", words) if you talked, or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
 chores = queue.Queue()  # what you changed under People, see company.change(). She does it when she is done talking
+new_voice = threading.Event()  # you picked another voice, so she lets you hear it when she is done talking
 speech = None  # what she is saying
 piece = ""  # what is in the bubble when she has no voice
 window = None
@@ -147,15 +149,15 @@ def do_chores():
         company.change(*chores.get())
 
 
-def note_for(text):
+def note_for(text, typed):
     """What else she should know for this message. Returns that, and if she has to ask for the name or forget them."""
     if text == POKED:
         return "", ""
     if found := people.FORGET.fullmatch(text):
-        only_voice = people.who == settings.values["owner"] or found[1].lower() == "my voice"
+        only_voice = people.who == settings.values["owner"] and not memory.stranger(people.who) or found[1].lower() == "my voice"
         return people.FORGOT_VOICE if only_voice else people.FORGOT, "forget voice" if only_voice else "forget"
     memory.later(people.who, brain.last_words(), text, people.voice(), people.run)  # it is saved together with the chat
-    if people.should_ask():
+    if people.should_ask(typed):
         return people.ASK, "ask"
     return memory.remind(people.who, text), ""
 
@@ -210,7 +212,7 @@ def answer(text, typed=True):
         if text != POKED and (name := find_name(text, typed)):
             debug(f"this is {name}")
         before = brain.last_words()
-        more, todo = note_for(text)
+        more, todo = note_for(text, typed)
         speech = voice.Speech()
         if more:
             debug(more)
@@ -223,7 +225,7 @@ def answer(text, typed=True):
             print(f"... {SORRY}", end="")
         print()
         written = time.perf_counter()
-        if todo == "ask":
+        if todo == "ask" and people.ASKED.search(told):  # otherwise she asks next time
             people.did_ask()
         if not todo.startswith("forget"):
             start_judging(before, text, emotion, people.who)
@@ -260,6 +262,35 @@ def answer(text, typed=True):
             people.forget(people.who)
         elif todo == "forget":
             company.forget(people.who)
+
+
+def try_voice():
+    """Let you hear the voice you picked. She doesn't remember saying this."""
+    global speech
+    stop_learning()
+    while new_voice.is_set():  # maybe you are still going through the list
+        new_voice.clear()
+        time.sleep(0.3)
+    speaking = False
+
+    def watch():
+        nonlocal speaking
+        check()
+        if new_voice.is_set():  # you already picked the next one
+            raise Interrupted
+        if speech.started and not speaking:
+            speaking = True
+            window.tell("speaking", "happy")
+            window.tell("words", HELLO)
+
+    speech = voice.Speech()
+    try:
+        problem = speech.finish(HELLO, None, watch)
+        window.tell("done")
+        complain([f"no voice: {problem}"] if problem else [])
+    except Interrupted:
+        speech.stop()
+        window.tell("rest")
 
 
 def find_name(text, typed):
@@ -319,6 +350,9 @@ def wait():
             problems = body.ready(check)
             window.tell("awake")
             complain(problems)
+        if new_voice.is_set() and not waking:
+            try_voice()
+            quiet = time.monotonic()
         if body.key_held():
             busy.set()
             if text := listen():
@@ -355,6 +389,7 @@ def sleep(only_until_back=False, why="", short=""):
     while True:
         while wishes.empty():
             do_chores()
+            new_voice.clear()  # she has it when she wakes up
             if only_until_back and presence.away() < 1 and not presence.fullscreen():
                 return "wake", ""
             if presence.held() and not held:
@@ -436,13 +471,13 @@ def main():
         sys.exit("Chel is already running.")
     settings.load()
     feelings.load()
-    people.load()
-    brain.load()
+    company.load()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()
     window.loudness, window.words, window.progress = loudness, words, body.progress
     window.change_people = lambda *what: chores.put(what)
+    window.try_voice = new_voice.set
     window.typed.connect(lambda text: wishes.put(("say", text)))
     window.pressed.connect(lambda name: app.quit() if name == "bye" else wishes.put((name, "")))
     signal.signal(signal.SIGINT, lambda *_: wishes.put(("quit", "")))  # Ctrl+C in the console

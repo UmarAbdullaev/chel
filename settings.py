@@ -24,7 +24,9 @@ START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it
 
-START["owner"] = "Umar"  # whose laptop it is. If she doesn't know who types or talks, it is you, see people.py
+START["voice"] = "chel-regular"  # the id of her voice in Mimvox, see voice.py
+NOBODY = "?"  # the owner, as long as she doesn't know a name
+START["owner"] = NOBODY  # whose laptop it is: the first one who tells her a name. If she doesn't know who types or talks, it is the owner, see people.py
 
 values = dict(START)
 
@@ -44,7 +46,7 @@ def load():
             elif key == "work":
                 if len(value) != 3 or not all(type(one) is int and one > 0 for one in value):
                     continue
-            elif slider := SETTINGS[key][3]:
+            elif key in SETTINGS and (slider := SETTINGS[key][3]):
                 value = min(slider[1], max(slider[0], value))
             values[key] = value
     except (OSError, ValueError, AttributeError):
@@ -61,5 +63,5 @@ def save():
 
 def reset():
     """Go back to the normal settings. She stays where you dragged her."""
-    values.update({key: START[key] for key in SETTINGS})
+    values.update({key: START[key] for key in (*SETTINGS, "voice")})
     save()

@@ -75,7 +75,8 @@ Chel said: "What's your name?" "why do you want to know" -> nobody
 Chel said: "What's your name?" "a friend of Ann" -> nobody"""
 
 # What she gets to read in front of their message.
-ASK = "You don't know this person yet. Answer them, and also ask for their name."
+ASK = "You don't know their name yet. Answer them in one sentence, then ask: what's your name?"
+ASKED = re.compile(r"your name|call you|who (?:are you|am i|is this)|who i'?m|introduce", re.IGNORECASE)  # did she really ask?
 FORGOT = "They want you to forget them. You will forget their voice and everything about them after this answer."
 FORGOT_VOICE = "They want you to forget their voice. You will delete it after this answer."
 
@@ -173,12 +174,12 @@ def speech(sound):
 
 # ---------- Who is it? ----------
 
-def new_stranger(sound=None, promised=""):
+def new_stranger(sound=None, promised="", id=""):
     """Someone she doesn't know. Returns their id."""
     global visitor
     while len(strangers) >= STRANGERS:
-        leave(next(iter(strangers)))
-    visitor = "?" + uuid.uuid4().hex[:8]
+        leave(next(one for one in strangers if one != settings.values["owner"]))
+    visitor = id or "?" + uuid.uuid4().hex[:8]
     strangers[visitor] = {"sound": np.zeros(0, np.float32), "print": None, "asked": False, "promised": promised}
     if sound is not None:
         more(visitor, sound)
@@ -201,6 +202,13 @@ def leave(id):
         save_voice(one["promised"], one)
 
 
+def meet_owner():
+    """As long as the owner has no name, they are a stranger who never leaves."""
+    owner = settings.values["owner"]
+    if memory.stranger(owner) and owner not in strangers:
+        new_stranger(id=owner)
+
+
 def enough(one):
     return seconds(one["sound"]) >= ENOUGH
 
@@ -212,13 +220,23 @@ def closest_stranger(heard):
 
 def merge(id):
     """If she took one person for two strangers, make them one again. Returns the id that is left."""
-    for other in list(strangers):
+    global visitor
+    for other in [one for one in strangers if one != id]:
         one, two = strangers[id], strangers[other]
-        if other != id and not two["promised"] and enough(one) and enough(two) and float(one["print"] @ two["print"]) >= KNOWN:
-            moves.append((other, id, None))
+        if not two["promised"] and enough(one) and enough(two) and float(one["print"] @ two["print"]) >= KNOWN:
+            gone = other
+            if other == settings.values["owner"]:  # that one stays
+                id, gone, one, two = other, id, two, one
+            moves.append((gone, id, None))
             one["asked"] = one["asked"] or two["asked"]
-            del strangers[other]
+            del strangers[gone]
+    visitor = id
     return id
+
+
+def without_voice():
+    """The id of who she is talking to, if she hasn't heard their voice yet because they only typed. Or ""."""
+    return next((id for id, one in strangers.items() if one["print"] is None and who in (id, one["promised"])), "")
 
 
 def turn_to(name):
@@ -244,9 +262,10 @@ def notice():
     if silence() > TOGETHER:
         talking, run = None, time.time()
     if silence() > GONE:
-        while strangers:
-            leave(next(iter(strangers)))
+        for id in [one for one in strangers if one != settings.values["owner"]]:
+            leave(id)
         turn_to(settings.values["owner"])
+    meet_owner()
     last = time.monotonic()
 
 
@@ -285,7 +304,7 @@ def hear(sound):
     if match >= KNOWN:
         return known(name, example, sound)
     talking, owner = None, settings.values["owner"]
-    if same >= OTHER:
+    if same >= OTHER or (id := without_voice()):
         more(id, sound)
     else:  # the first voice is the owner's, until they say something else
         id = new_stranger(sound, "" if strangers or owner in voices else owner)
@@ -314,9 +333,9 @@ def join(before, sound):
     return np.concatenate([before, sound])[-MOST * RATE:]
 
 
-def should_ask():
-    """Is it time to ask who this is? Call did_ask() when she did."""
-    return who in strangers and not strangers[who]["asked"] and enough(strangers[who])
+def should_ask(typed=False):
+    """Is it time to ask who this is? Call did_ask() when she did. With their voice she waits, maybe she knows it after all."""
+    return who in strangers and not strangers[who]["asked"] and (typed or not model or enough(strangers[who]))
 
 
 def did_ask():

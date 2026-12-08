@@ -73,7 +73,11 @@ Decided:
 
 How it works:
 
-- The first voice she hears is the owner's, until they say something else. The owner is in `settings.json`.
+- She starts with nobody, like a newborn. The first one is the owner without a name ("?" in the files), and is saved like everyone else. The first one who tells her a name becomes the owner. You can pick another owner under People.
+- The owner is in `settings.json`. If no other file knows that name, she starts with nobody again, so deleting `memory.json`, `chat.json`, `feelings.json` and `voices.json` makes her new.
+- If the owner has a name but no voice yet, the first voice is the owner's, until they say something else.
+- The AI always reads who it is talking to ("You are talking to Umar."). A name is never saved as a fact, because "Lila?" became "is called Lila".
+- To someone who types she asks for the name right away. If she forgets to ask, she tries again with the next message. After a restart she asks again.
 - She knows a voice from a match of 0.55, or 0.45 for who was just talking. If she doesn't after 3 seconds of speech, she asks for the name, once. The voice is only saved once there is a name.
 - Every stranger gets a random id with their own chat, at most 8 at once. Once there is a name, everything they said before moves to it, also the facts in it. Strangers are never saved in a file, and are forgotten after 10 quiet minutes.
 - If she takes one person for two strangers, they are merged when both have 3 seconds of speech and match from 0.55, or when one of them gets a name. The messages go back in the order they were said. If they don't match, the same name still joins them.
@@ -115,7 +119,7 @@ Her eyes follow a curve (decided): almost neutral around 0, and fully happy or s
 
 She avoids words that were just used, so she gets stuck less (`FRESH` in `brain.py`). Tested by replaying the two real chats where she got stuck on "the wall" and "coffee": stuck on a word in 5% of her answers instead of 16%, the same phrase in 7% instead of 20%, just as fast, and names stay right. Penalties that grow with each use gave empty or strange answers, and penalties for whole phrases (DRY) hardly helped. Blocking stuck words with Python was rejected (decided).
 
-Not fixed: she pretends she can do things like making coffee, and she says your name too often (in 8 of 13 answers in a real chat). For the name, first find out if it comes from the facts or from the older chat.
+Not fixed: she pretends she can do things like making coffee, and she says your name too often (in 8 of 13 answers in a real chat). Since the name is no longer one of the facts, it is better: in 13 test messages sent 6 times, 17 of 78 answers instead of 28.
 
 Decided:
 
@@ -125,6 +129,8 @@ Decided:
 - Her mood goes up more easily than it goes down. An apology always helps.
 - It is fine that she takes some insults as jokes.
 - One voice for now, not one per mood. She picks her own speed, which is built. Expressiveness stays a setting in `voice.py`.
+- You pick that voice in her settings, from all voices in Mimvox. She says one line with it, which she doesn't remember. An answer she is giving keeps its voice. If the voice is deleted in Mimvox, she uses `chel-regular`.
+- Trained voices are used without what Mimvox learned from the training. With it, the first sentence took 79 seconds, the others 0.3 seconds longer, and it needed 1 GB more of the video card. All voices start as fast as `chel-regular`. `eve` sometimes says an extra word first (3 of 10 times).
 
 ### Mood
 

@@ -1,4 +1,4 @@
-"""Speaks with the Chel voice. It runs the part of Mimvox that makes speech, without Mimvox's window.
+"""Speaks with the voice you picked in her settings. It runs the part of Mimvox that makes speech, without Mimvox's window.
 
 Needs: pip install numpy sounddevice"""
 
@@ -17,11 +17,15 @@ import numpy as np
 import sounddevice
 
 import leash
+import settings
 
 MIMVOX = Path(r"C:\Workspace\Projects\mimvox")
 PYTHON = MIMVOX / "data" / "runtime" / "engine" / ".venv" / "Scripts" / "python.exe"
 FOLDER = Path(__file__).parent / "models" / "voice"  # her own folder, so Mimvox's window can be open at the same time
-VOICE = "chel-regular"  # the voice's id in Mimvox. It is copied from there each time she wakes up
+VOICES = MIMVOX / "data" / "voices"  # she copies the voice she uses from here, again each time she wakes up
+# What she doesn't copy. "rvc" is what Mimvox learned from training a voice. With it, the first sentence takes over a
+# minute, the others 0.3 seconds longer, and it needs 1 GB more of the video card. The voice works without it too
+SKIP = "dataset", "rvc"
 STEPS = 16  # how carefully the first sentence is made: 16 is the best, 8 is faster, 4 sounds horrible
 EXPRESSIVENESS = 1.2  # how much her delivery varies: 0.1 is flat and steady, 1.5 is wild, 0.8 is Mimvox's normal
 SPEEDS = {"slow": 0.8, "normal": 1.0, "fast": 1.2}  # how fast she speaks at each pace she picks, 0.8 to 1.3
@@ -39,13 +43,33 @@ class SpeechError(RuntimeError):
     """Mimvox could not make the speech. The text says why."""
 
 
+def voices():
+    """All voices in Mimvox, as {id: name}."""
+    found = {}
+    for file in VOICES.glob("*/voice.json"):
+        try:
+            name = json.loads(file.read_text(encoding="utf-8"))["name"].replace("_", " ").strip()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # this one is broken or not finished
+        if (file.parent / "reference.wav").exists():
+            found[file.parent.name] = name[:1].upper() + name[1:] or file.parent.name
+    return dict(sorted(found.items(), key=lambda one: one[1].casefold()))
+
+
+def chosen(there):
+    """The id of the voice you picked. If it is gone, it is her normal one, or else any other."""
+    for one in (settings.values["voice"], settings.START["voice"], *there):
+        if one in there:
+            return one
+    return ""
+
+
 class Engine:
     """The part of Mimvox that makes speech. They send each other lines of JSON."""
 
     def __init__(self):
-        mine = FOLDER / "voices" / VOICE
-        shutil.rmtree(mine, ignore_errors=True)
-        shutil.copytree(MIMVOX / "data" / "voices" / VOICE, mine, ignore=shutil.ignore_patterns("dataset"))
+        shutil.rmtree(FOLDER / "voices", ignore_errors=True)
+        self.voice()
         self.lock = threading.Lock()
         self.asked = 0  # how many questions were sent
         self.answers = {}  # where the answer to each question goes
@@ -67,6 +91,19 @@ class Engine:
                 flags=subprocess.CREATE_NO_WINDOW,
             )
         threading.Thread(target=self.read, daemon=True).start()
+
+    def voice(self):
+        """Get the voice you picked from Mimvox, if it isn't here yet. Returns its id."""
+        if not (voice := chosen(voices())):
+            raise SpeechError(f"there are no voices in {VOICES}.")
+        mine = FOLDER / "voices" / voice
+        if not mine.exists():
+            try:
+                shutil.copytree(VOICES / voice, mine, ignore=shutil.ignore_patterns(*SKIP))
+            except OSError:
+                shutil.rmtree(mine, ignore_errors=True)  # half a voice would not work next time either
+                raise
+        return voice
 
     def read(self):
         """Pass on everything Mimvox says, until it closes."""
@@ -135,6 +172,7 @@ class Speech:
 
     def __init__(self):
         self.engine = engine
+        self.voice = ""  # picked at the first sentence, so it doesn't change in the middle of an answer
         self.speed = SPEEDS["normal"]  # changed when she has picked her pace
         self.used = 0  # how many letters were sent to be spoken
         self.turn = 0  # goes up when she has to drop what she was going to say
@@ -217,7 +255,8 @@ class Speech:
         """Make one piece of speech. Mimvox sends it sentence by sentence."""
         if not self.engine:
             raise SpeechError("the voice is off.")
-        made = self.engine.call("tts.generate", voice_id=VOICE, text=text, quality="fast",
+        self.voice = self.voice or self.engine.voice()
+        made = self.engine.call("tts.generate", voice_id=self.voice, text=text, quality="fast",
                                 expressiveness=EXPRESSIVENESS, speed=self.speed)
         self.job = made["job"]
         if self.stopped:  # you pressed the key while it was starting
