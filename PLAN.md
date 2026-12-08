@@ -20,7 +20,7 @@ Decided:
 
 ## 2. Memory
 
-Built: the recent chat and the facts, in `memory.py`. The questions for the AI and all numbers are at the top. Not built: the summary of the older chat, which was Umar's idea. Show the wording for her instructions first.
+Built: the recent chat and the facts, in `memory.py`. The questions for the AI and all numbers are at the top. Not built: what is coming up for you, see below.
 
 - The chat is saved after every message, in `chat.json`. After a restart or a crash she goes on with it.
 - The facts are in `memory.json`: at most 40, each with a rating (high, middle or low), when it was added and when you last mentioned it.
@@ -44,6 +44,28 @@ Suggested, for when she knows people by voice:
 - What you tell about someone else ("my sister plays piano") stays with you.
 - The recent chat has to be per person too, or it gives away what the facts don't.
 - From then on, every fact and every waiting message notes which voice example it came from.
+
+### What is coming up for you
+
+Next, not built. Build it when step 14 is committed, because both change the same files.
+
+Decided: this replaces the summary of the older chat. She remembers things like "job interview, Thursday", and not what else you talked about.
+
+Suggested:
+
+- Finding it: messages she already sorts as `now` get one more small question while you are quiet. Is it something a friend would ask about later, what is it, and which day did you say?
+- Python turns the day into a date, because she is bad at counting days. It counts from the day you said it, not from when she looks at the message.
+- It is in `memory.json`, and you can see and delete it under Memories. It is gone a few days after the date.
+- It is not in her instructions. She gets it in the hidden note with your message, in two cases: when you come back after 4 hours or more, once before it and once after it, and when your message is about it, like "what do I have on Thursday".
+- The note, as tested: `The user's job interview at Nordlet was yesterday. Ask how it went.` and `The user's job interview at Nordlet is tomorrow. Mention it.`
+
+Tested, on small numbers and before `FRESH` was added:
+
+- A summary made things up from small talk, and kept a wrong name from a real chat. With it in her instructions she brought it up in 19 of 40 answers that had nothing to do with it.
+- What is coming up, in her instructions: 6 of 40. She also said "tomorrow" for something in 2 days.
+- Finding it: 19 of 22 new messages were right, and nothing was made up from a real chat of 29 messages. Wrong: "my sister's birthday is on saturday, i need a present" (sorted as a question), "what happens on thursday" (kept as an event) and "next week" (the day was lost).
+- The note after hours away: she used it in 4 of 6 tries. She skipped it when asked for a joke.
+- Not tested: giving her the note when your message is about it.
 
 ## 3. Knowing people by voice
 
@@ -88,7 +110,9 @@ When her mood changes by more than 10 she lights up or flinches, more for a bigg
 
 Her eyes follow a curve (decided): almost neutral around 0, and fully happy or sad only at 100 or -100. `CURVE` in `face.py` changes it. This replaces the looks in the table below.
 
-Next, not built: she repeats herself. In two real chats she got stuck on "the wall" and on "coffee", and she often says "just kidding". Try a setting that makes repeating harder, and test it by replaying those chats. She also pretends she can do things like making coffee.
+She avoids words that were just used, so she gets stuck less (`FRESH` in `brain.py`). Tested by replaying the two real chats where she got stuck on "the wall" and "coffee": stuck on a word in 5% of her answers instead of 16%, the same phrase in 7% instead of 20%, just as fast, and names stay right. Penalties that grow with each use gave empty or strange answers, and penalties for whole phrases (DRY) hardly helped. Blocking stuck words with Python was rejected (decided).
+
+Not fixed: she pretends she can do things like making coffee, and she says your name too often (in 8 of 13 answers in a real chat). For the name, first find out if it comes from the facts or from the older chat.
 
 Decided:
 
@@ -143,6 +167,8 @@ To build it: her eyes can already blend between two looks, see `drowsy()` in `fa
 Suggested: from 0 to 100, the same formula with much smaller percentages. At most 3 more a day. It never fades by itself, and an apology does not bring it back.
 
 ### Moments
+
+What is coming up for you is a part of this that comes earlier, see Memory.
 
 Suggested:
 

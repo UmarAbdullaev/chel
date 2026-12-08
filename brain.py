@@ -22,6 +22,10 @@ URL = f"http://127.0.0.1:{PORT}"
 REMEMBER = 60  # when the chat has this many messages, the older half is forgotten
 ROOM = 15000  # the same when it has this many letters, so it always fits in the AI's 8192 tokens
 
+# Against getting stuck on a word, like "the wall" in every answer.
+FRESH = 1.2  # how much she avoids words that were just used. 0 = not at all. Lower it if she gets too random
+FRESH_FOR = 600  # how far back that looks, in tokens (pieces of words). Your messages and the hidden notes count too
+
 EMOTIONS = ["neutral", "happy", "playful", "sarcastic", "sad", "angry", "surprised"]
 PACES = ["slow", "normal", "fast"]  # voice.py says how fast each one is
 
@@ -105,6 +109,8 @@ def write(messages, max_tokens=400, without=()):
         "temperature": 0.7,
         "top_p": 0.8,
         "top_k": 20,
+        "presence_penalty": FRESH,
+        "repeat_last_n": FRESH_FOR,
         "max_tokens": max_tokens,
         "stream": True,
     }
