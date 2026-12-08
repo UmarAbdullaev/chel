@@ -149,12 +149,11 @@ def upset(now):
     return level(now)[0] not in ("happy", "normal")
 
 
-def describe():
-    """Her mood in words, for the window. It only tells what changed it since you started her."""
-    text = f"Mood {mood():.0f}, {level()[0]}"
-    if changed:
-        text += f". Last: {changed[0]} {changed[1]:+.0f}, {max(0, time.time() - saved['time']) / 60:.0f} min ago"
-    return text
+def last_change():
+    """What changed her mood last, for the window. Empty if nothing did since you started her."""
+    if not changed:
+        return ""
+    return f"{changed[0].capitalize()} {changed[1]:+.0f}, {max(0, time.time() - saved['time']) / 60:.0f} min ago"
 
 
 def note(text):

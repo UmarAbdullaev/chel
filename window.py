@@ -16,6 +16,7 @@ import feelings
 import memory
 import presence
 import settings
+import usage
 from face import Face, clamp
 from island import Island, font
 from settings import SETTINGS, values
@@ -207,11 +208,18 @@ class Window(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.label)
         column.addLayout(row)
-        self.mood = QLabel(alignment=Qt.AlignCenter)  # you can switch it off in the settings
-        self.mood.setFont(font(11))
-        self.mood.setStyleSheet("color: #9a9a9a")
-        self.mood.setFixedHeight(16)
-        column.addWidget(self.mood)
+        self.status = QWidget()  # the line below the input. You can switch its parts off in the settings
+        self.status.setFixedHeight(14)
+        row = QHBoxLayout(self.status, spacing=0)
+        row.setContentsMargins(14, 0, 14, 0)  # as far in as the text in the input
+        self.left, self.right = QLabel(textFormat=Qt.RichText), QLabel(textFormat=Qt.RichText)
+        for one in (self.left, self.right):
+            one.setFont(font(11))
+            one.setStyleSheet("color: #9a9a9a")
+        row.addWidget(self.left)
+        row.addStretch()
+        row.addWidget(self.right)
+        column.addWidget(self.status)
 
         self.options = QWidget()
         column = QVBoxLayout(self.options, spacing=0)
@@ -420,6 +428,19 @@ class Window(QWidget):
     def say(self, text):
         """Show a text above the input."""
         self.label.setText(text if len(text) <= LONGEST else "..." + text[-LONGEST:].partition(" ")[2])
+
+    def show_status(self):
+        """Her mood on the left. On the right how full the memory is, or else what changed her mood last."""
+        self.status.setVisible(values["mood"] or values["usage"])
+        strong = "<span style='color: #dcdcdc'>{}</span>".format
+        mood = right = ""
+        if values["mood"]:
+            mood = f"{strong(feelings.level()[0].capitalize())} {round(feelings.mood())}"
+            right = feelings.last_change()
+        if values["usage"]:
+            right = "&nbsp;&nbsp;&nbsp;".join(f"{name} {strong(f'{used:.1f}')}/{total:.0f} GB" for name, used, total in usage.get())
+        self.left.setText(mood)
+        self.right.setText(right)
 
     def height_of_words(self):
         return max(42, self.label.heightForWidth(308))
@@ -774,8 +795,8 @@ class Window(QWidget):
             elif self.view == "memories":
                 size = 340, self.memories.sizeHint().height() + 28, 32 if floats else 26, 0, 50
             else:
-                mood = 26 if values["mood"] else 0  # the line below the input
-                size = 340, (108 if face.napping else 136) + self.height_of_words() + mood, 32 if floats else 26, 30, 28 if face.napping else 50
+                status = 24 if values["mood"] or values["usage"] else 0  # the line below the input
+                size = 340, (108 if face.napping else 136) + self.height_of_words() + status, 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False
             chime.play("dropped")
@@ -824,8 +845,7 @@ class Window(QWidget):
             self.show_memories()
         else:
             self.label.setFixedHeight(self.height_of_words())
-            self.mood.setVisible(values["mood"])
-            self.mood.setText(feelings.describe())
+            self.show_status()
         panel.setFixedHeight({"settings": self.options, "memories": self.memories, "talk": self.talk}[self.view].sizeHint().height())
         panel.move(round(n["x"] - 154), round(n["y"] + n["h"] - 14 - panel.height()))
         self.fade.setEnabled(seen < .99)
