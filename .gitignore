@@ -1,4 +1,5 @@
 models/
+logs/
 __pycache__/
 settings.json
 feelings.json

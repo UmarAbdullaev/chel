@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+import log
 import memory
 import personality
 import settings
@@ -320,11 +321,14 @@ def hear(sound):
         return who
     sentence = heard = voiceprint(sound)
     same, id = closest_stranger(heard)
+    match, name, example = closest(heard)
+    log.write(f"voice: {seconds(sound):.1f}s of speech | most like {name or 'nobody'}: {match:.2f}, needs {KNOWN}"
+              + (f" | like who was just talking: {alike(heard, talking[1]):.2f}, needs {STAY}" if talking else "")
+              + (f" | like a stranger: {same:.2f}" if id else ""))
     if seconds(sound) < SHORTEST:
         if who in strangers and same >= STAY and not strangers[id]["promised"]:
             return turn_to(id)  # there can be more than one stranger in the room
         return who
-    match, name, example = closest(heard)
     if id and strangers[id]["promised"] and same >= max(match, OTHER):
         match = 0  # they said who they are, so it is not someone else
     elif match < KNOWN and talking and alike(heard, talking[1]) >= STAY:

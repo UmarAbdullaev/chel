@@ -21,6 +21,7 @@ import chime
 import company
 import feelings
 import hands
+import log
 import memory
 import parts
 import people
@@ -109,6 +110,7 @@ def judge(before, text, emotion, who):
     try:
         label, how = brain.judge(before, text)
     except (OSError, HTTPException, ValueError, KeyError):  # she fell asleep meanwhile
+        log.error("finding out how you treated her")
         return
     feelings.feel(label, how, laughed=emotion in ("happy", "playful"), words=text, who=who)
     debug(f"you were: {label}{f' ({how})' if label in ('rude', 'kind') else ''} | mood {feelings.mood():.0f}")
@@ -134,10 +136,12 @@ def learn():
             for what in memory.look(message, ask):
                 debug(what)
         except (Interrupted, HTTPException, OSError) as error:
+            if not isinstance(error, Interrupted):
+                log.error("looking for facts")
             if not isinstance(error, HTTPError):
                 return  # this message stays for later. Maybe she fell asleep
         except (ValueError, KeyError):  # she can't make sense of this one, and trying again would not help
-            pass
+            log.error("looking for facts")
         memory.unchecked.remove(message)
         memory.save_chats(brain.chats)
 
@@ -182,9 +186,10 @@ def act(text):
     try:
         some = actions.pick(brain.last_words(), text, brain.question)
     except (OSError, HTTPException, ValueError, KeyError):  # then she only talks
+        log.error("finding out what to do")
         return "", False
     debug(f"{', '.join(' '.join(filter(None, one.values())) for one in some) or 'nothing to do'} | {time.perf_counter() - began:.2f}s")
-    return actions.do(some, people.who)
+    return actions.do(some)
 
 
 def answer(text, typed=True):
@@ -337,6 +342,7 @@ def find_name(text, typed):
     try:
         return company.introduce(text, typed)
     except (OSError, HTTPException, ValueError, KeyError):  # then she doesn't know it yet
+        log.error("looking for a name")
         return ""
 
 
@@ -362,7 +368,9 @@ def listen():
         window.tell("waking" if body.waking() else "rest")
         return ""
     window.tell("thinking", "...")
+    began = time.perf_counter()
     text = body.listener.understand(sound)
+    log.write(f"heard: {text!r} | {people.seconds(sound):.1f}s of sound, loudest {abs(sound).max():.3f} | {time.perf_counter() - began:.2f}s")
     if text:
         chime.play("understood")
         who = people.hear(sound)
@@ -496,6 +504,7 @@ def live():
     asleep = new = True  # new: you just started the program
     while wish[0] != "quit":
         kind, text = wish
+        log.write(f"wish: {kind}")
         try:
             was_asleep = asleep
             if asleep and kind in ("wake", "say", "poked") and not parts.ready():
@@ -524,6 +533,7 @@ def live():
             if speech:
                 speech.stop()
             print(f"\n(something broke: {type(error).__name__}: {error})")
+            log.error(f"doing this: {kind}")
             asleep = True
             wish = sleep(why="Something in me stopped working. Wake me to try again.", short="Something broke.")
     window.pressed.emit("bye")
@@ -534,7 +544,9 @@ def main():
     ctypes.windll.kernel32.CreateMutexW(None, False, "Chel is running")
     if ctypes.windll.kernel32.GetLastError() == 183:  # it existed already
         sys.exit("Chel is already running.")
+    log.start()
     settings.load()
+    log.write(f"settings: {settings.values}")
     feelings.load()
     company.load()
     app = QApplication(sys.argv)

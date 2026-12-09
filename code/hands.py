@@ -76,6 +76,8 @@ def find(name):
     short = re.sub(r"^(?:the|my|an?)\s+|\s+(?:app|website|site|page|folder|game)$", "", re.sub(r"^(?:the|my|an?)\s+", "", name)).strip()
     if not short:
         return None
+    if re.fullmatch(r"\w(?:\W+\w){2,}", short):  # spelled, like "C L A U D E"
+        name = short = re.sub(r"\W", "", short)
     if name.endswith("folder") and short in FOLDERS:
         return f"the {short} folder", FOLDERS[short], True
 

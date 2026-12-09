@@ -18,6 +18,7 @@ import numpy as np
 import sounddevice
 
 import leash
+import log
 import lightvoice
 import parts
 import personality
@@ -94,13 +95,13 @@ class Engine:
         self.asked = 0  # how many questions were sent
         self.answers = {}  # where the answer to each question goes
         self.events = queue.Queue()  # what Mimvox says by itself, like "this sound is ready"
-        with open(FOLDER / "log.txt", "wb") as log:
+        with open(log.path("voice"), "ab") as output:
             self.process = leash.start(
                 [there["python"], "-m", "mimvox_engine", "serve",
                  "--runtime", there["data"] / "runtime.toml", "--data-dir", FOLDER],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
-                stderr=log,
+                stderr=output,
                 env={**os.environ,
                      "PYTHONPATH": str(there["code"] / "engine" / "src"),
                      "PYTHONPYCACHEPREFIX": str(there["data"] / "cache" / "pycache"),
@@ -155,7 +156,7 @@ class Engine:
         event = self.events.get(timeout=120)
         if not event:
             self.events.put(None)  # for whoever asks next
-            raise SpeechError(f"Mimvox stopped. {FOLDER / 'log.txt'} says why.")
+            raise SpeechError(f"Mimvox stopped. {log.path('voice')} says why.")
         return event
 
 
@@ -188,7 +189,7 @@ def start():
             event = new.next_event()
             if event["event"] == "models" and event["data"]["tts"] != "loading":
                 ready = event["data"]["tts"] == "ready"
-                return None if ready else f"the voice did not load. {FOLDER / 'log.txt'} says why."
+                return None if ready else f"the voice did not load. {log.path('voice')} says why."
     except (OSError, RuntimeError, queue.Empty) as error:
         return explain(error)
 

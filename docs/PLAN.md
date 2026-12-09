@@ -239,10 +239,12 @@ Decided:
 
 How it works:
 
-- Python knows simple messages like "hi", "pause" or "open youtube" without the AI. For the others there are two hidden questions: what kind of message is it, and only for a command, which actions.
+- Two hidden questions for every message: what kind of message is it, and only for a command, which actions.
+- Decided: Python's shortcut for simple messages like "hi", "pause" or "open youtube" is switched off, so everything goes through the AI (`SHORTCUTS` in `actions.py`). It costs about 0.9 seconds for a command and 0.5 for others. Of the 11 test messages the shortcut knew, the AI got 10 right. It missed "next song", but got "can you play music?" right, which the shortcut took as a command.
 - She does it first and talks after that. A note tells her what really happened, so she only says it worked if it did.
 - Dozing off is a real nap, so only you wake her. She says bye first.
-- Everyone can use the volume and the music. The rest is only for the owner (`FOR_EVERYONE` in `actions.py`).
+- Everyone can ask her everything, not only the owner. It was owner-only, but that blocked Umar whenever she didn't know his voice, and typing his name got past it anyway.
+- A spelled name like "C L A U D E" is read as one word.
 - Apps come from the start menu, each time she wakes up. She never opens anything that installs or uninstalls.
 - Pausing uses what Windows knows about the player, because the pause key would start the music if nothing is playing.
 - She only locks the laptop if "lock" was said, by you or by her just before. Without that, "stop the video for a second" also wanted to lock it.
@@ -253,9 +255,46 @@ Tested with her AI, without the voice:
 - Two questions: 42 of 47 messages she had never seen were right, and one normal message did something ("sing something" started the music). After fixing that and a few others, 156 of all 162 test messages are right, and nothing is done unasked.
 - All mistakes left are commands she misses, like "have a rest" or "don't let me forget the laundry".
 - A message Python knows takes no extra time, others 0.3 seconds. For a command the AI needs 0.8 seconds before she does it.
+- Decided: both questions are short, without examples. The types stay, also `words` and `other`. Tested on 116 messages: the long ones with examples got 112 right, the short ones 107. Without `other`, "close Steam" opened Steam and "shut down the computer" put her to sleep. Without examples, "turn the sound off" and "stop the alarm" can be taken as "dont", and "keep playing" as words. The old ones are in [old-action-prompts.md](old-action-prompts.md).
 - The note has to say plainly "they want this, but you can't, nothing happened". With "if it only needs words, say them, otherwise..." she promised to close Steam and to make coffee.
 
 Suggested, for later: actions that give her information, like the weather or your screen. After that free commands, which always need your yes.
+
+## Deciding when to do something
+
+Suggested, not built or tested. Umar wants her to be human in this: no fixed "do it right now", she decides herself.
+
+When something new comes in while she is busy, she picks one:
+
+- **Now**: it is quick or urgent, so she pauses what she is doing. "Pause the music" in the middle of a summary.
+- **After this one**: what she is doing is almost done, or the two belong together.
+- **Later**: it isn't urgent, so it goes at the end or to a fitting moment, like after your game.
+- **Ask first**: it clashes with something. "I'm halfway through your reply to Ali. Finish that first?"
+- **Push back**: she thinks it doesn't fit. "You wanted to stay off YouTube until 6. Still open it?"
+
+How it works:
+
+- It is one hidden question with these few answers, like the questions in `actions.py`. She gets what she is doing and how far she is, what is waiting, the new request, the time, and if you are in a fullscreen game or video. She also writes a short reason, which is what she says to you.
+- Python keeps the list of tasks. A task can wait for your answer, for a time, or for something to happen, like a reply from Ali. It wakes the task, also after a restart.
+- The same question works the other way round, for what she wants to tell you: now, after your game, or when you next talk to her.
+- Python stays firm on a few things. A timer goes off at its time. Your last word wins, except what always needs your yes, like sending a message. She argues at most once per request.
+- She remembers what you accepted or overruled, like her facts, so she stops putting things off if you always want them now.
+
+To test first: about 40 made-up situations with the right choice, to see if the 4B decides sensibly or always picks "now".
+
+Found on 9 December 2026: a free loop where the AI picks every next step itself fails with the 4B. In 26 made-up tasks she looped, guessed instead of asking, and obeyed instructions hidden in other people's messages. So skills are recipes that Python runs, and the AI only answers small questions like this one.
+
+## The log
+
+Built: `log.py`. Every start makes a file in `logs`, with everything she heard, thought, did and said, so a run can be checked afterwards.
+
+Decided: it has everything, to find and fix what went wrong.
+
+- Everything that is printed, also when she has no console: what she heard, what she answered, what she did, how long it took.
+- What is only for the file: every hidden question to the AI and its answer, her instructions and the message she got, what the AI wrote, how alike your voice was to everyone she knows, and every error, also the ones she gets over by herself.
+- A long prompt is written in full once per start, after that only its first line.
+- Her AI and Mimvox write to their own files next to it, with the same start time.
+- The last 20 starts are kept. It is as private as the chats, so `Forget.cmd` deletes it too. Sound is not saved.
 
 ## Her parts, and the light version
 

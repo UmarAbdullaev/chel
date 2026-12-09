@@ -37,12 +37,14 @@ Your own parts go in the `models` folder:
 
 ## Make her forget everything
 
-Quit her and start `Forget.cmd`. It deletes her memories, the chats, the voices she knows and her mood, and asks if it should reset her settings too. Her downloaded parts stay.
+Quit her and start `Forget.cmd`. It deletes her memories, the chats, the voices she knows, her mood and the logs, and asks if it should reset her settings too. Her downloaded parts stay.
 
 ## Move her to another PC
 
 What she knows is not in git. While she is closed, copy `settings.json`, `memory.json`, `chat.json`, `feelings.json` and `voices.json`. They are private.
 
 ## If something goes wrong
+
+Look in the `logs` folder. Every start makes a new file with everything she heard, thought, did and said, and every error. Her AI and Mimvox have their own files next to it. The last 20 starts are kept. They are as private as the chats.
 
 Start `Chel.cmd debug` from a terminal to read along.

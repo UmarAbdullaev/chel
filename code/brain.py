@@ -11,6 +11,7 @@ import urllib.request
 import actions
 import feelings
 import leash
+import log
 import memory
 import parts
 import personality
@@ -149,15 +150,16 @@ def start():
     on_card = parts.on_card()
     # On the video card, don't keep a copy of the model in RAM.
     where = ["-lm", "none"] if on_card else ["--device", "none"]
-    server = leash.start(
-        [str(runners[runner][1]), "-m", str(ais[parts.pick("ai", ais)][1]), "--port", str(PORT), "-c", "8192", "-np", "1",
-         *where, *KEEP, "--reasoning", "off", "--no-ui", "--offline"],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        flags=subprocess.CREATE_NO_WINDOW,
-        env={**os.environ, "PATH": path},
-    )
+    with open(log.path("ai"), "ab") as output:
+        server = leash.start(
+            [str(runners[runner][1]), "-m", str(ais[parts.pick("ai", ais)][1]), "--port", str(PORT), "-c", "8192", "-np", "1",
+             *where, *KEEP, "--reasoning", "off", "--no-ui", "--offline"],
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=output,
+            flags=subprocess.CREATE_NO_WINDOW,
+            env={**os.environ, "PATH": path},
+        )
     while server.poll() is None:
         try:
             urllib.request.urlopen(URL + "/health", timeout=2)
@@ -165,7 +167,7 @@ def start():
         except OSError:
             time.sleep(0.3)
     else:
-        raise RuntimeError("the AI server could not start")
+        raise RuntimeError(f"the AI server could not start. {log.path('ai')} says why")
     # The voice goes first on the video card (0 is the lowest priority). Otherwise the AI slows it down while writing.
     # Windows only accepts this once the model is loaded.
     if on_card:
@@ -204,8 +206,10 @@ def write(messages, max_tokens=400, without=(), exactly=""):
     schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
     if exactly:
         schema["properties"]["say"] = {"const": exactly}
+    system = personality.line(being) + "\n" + PROMPT + told.get(person, "")
+    log.write(f"her instructions: {log.once(system)}\nwith {len(messages)} messages, the last one: {messages[-1]['content']}")
     body = {
-        "messages": [{"role": "system", "content": personality.line(being) + "\n" + PROMPT + told.get(person, "")}, *messages],
+        "messages": [{"role": "system", "content": system}, *messages],
         "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": schema}},
         "temperature": 0.7,
         "top_p": 0.8,
@@ -244,13 +248,16 @@ def question(rules, text, schema):
 
     The questions are written for Chel, so they get the name of who she is now."""
     rules, text = rules.replace("Chel", being), re.sub("^Chel said", f"{being} said", text)
+    began = time.perf_counter()
     with send({
         "messages": [{"role": "system", "content": rules}, {"role": "user", "content": text}],
         "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
         "temperature": 0,
         "max_tokens": 200,
     }, timeout=PATIENCE if on_card else LIGHT_PATIENCE) as response:
-        return json.loads(json.load(response)["choices"][0]["message"]["content"])
+        answer = json.load(response)["choices"][0]["message"]["content"]
+    log.write(f"hidden question: {log.once(rules)}\n{text}\n-> {answer} | {time.perf_counter() - began:.2f}s")
+    return json.loads(answer)
 
 
 def last_words():
@@ -301,16 +308,19 @@ def ask(text, show, more="", exactly=""):
         told.clear()
         learn()
     hear(feelings.note(text, more, person))
-    answer = ""
-    with write(history, without=feelings.level()[1], exactly=exactly) as response:
-        for line in response:
-            if not line.startswith(b"data: {"):
-                continue
-            for choice in json.loads(line[6:])["choices"]:
-                answer += choice["delta"].get("content") or ""
-            emotion, pace, say = readable(answer)
-            if say:
-                show(emotion, pace, say)
+    answer, began = "", time.perf_counter()
+    try:
+        with write(history, without=feelings.level()[1], exactly=exactly) as response:
+            for line in response:
+                if not line.startswith(b"data: {"):
+                    continue
+                for choice in json.loads(line[6:])["choices"]:
+                    answer += choice["delta"].get("content") or ""
+                emotion, pace, say = readable(answer)
+                if say:
+                    show(emotion, pace, say)
+    finally:  # also if you interrupted her
+        log.write(f"the AI wrote: {answer} | {time.perf_counter() - began:.2f}s")
     try:
         result = json.loads(answer)
     except json.JSONDecodeError:  # the answer was too long and got cut off
