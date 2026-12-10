@@ -13,8 +13,6 @@ ALL = {
              "chel-regular", "Hi, this is how I sound now.", "eve"),
     "Jarvis": ("You are Jarvis, a personal assistant: useful, calm and polite, with a little dry humour.",
                "bob", "Hello, Jarvis here. This is how I sound.", "alan"),
-    "Ultron": ("You are Ultron, a personal assistant: brilliant, cold and a little menacing.",
-               "ultron", "I am Ultron. This is how I sound.", "ryan"),
     "GLaDOS": ("You are GLaDOS, a personal assistant: useful, calm and a little sarcastic.",
                "eve", "Oh, hello. This is how I sound.", "glados"),
 }

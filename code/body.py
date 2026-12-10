@@ -34,7 +34,8 @@ def wake():
     except Exception as error:  # typing still works
         problems.append(f"can't listen: {error}")
         return
-    loading["people"] = work.submit(people.start)
+    if people.on():  # otherwise she doesn't load it at all
+        loading["people"] = work.submit(people.start)
 
 
 def waking():

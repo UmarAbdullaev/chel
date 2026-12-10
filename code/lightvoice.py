@@ -1,4 +1,4 @@
-"""The light voices: Piper and Kokoro. They run on the processor, so they also work without a good video card.
+"""The light voices: Piper, Kokoro and Kitten. They run on the processor, so they also work without a good video card.
 
 eSpeak turns the words into sounds first, like "həlˈoʊ", because that is what the voices read.
 Needs: pip install sherpa-onnx espeakng-loader numpy"""
@@ -18,10 +18,14 @@ import parts
 THREADS = max(1, min(4, (os.cpu_count() or 2) // 2))
 FOLDER = parts.MODELS / "light-voices"
 KOKORO = parts.ALL["kokoro"].path
-# Their place in Kokoro's file, their name, and the language eSpeak has to use.
-SPEAKERS = {"bella": (1, "Bella", "en-us"), "nicole": (2, "Nicole", "en-us"), "sarah": (3, "Sarah", "en-us"), "sky": (4, "Sky", "en-us"),
-            "adam": (5, "Adam", "en-us"), "michael": (6, "Michael", "en-us"), "emma": (7, "Emma", "en-gb"), "isabella": (8, "Isabella", "en-gb"),
-            "george": (9, "George", "en-gb"), "lewis": (10, "Lewis", "en-gb")}
+# Their place in Kokoro's file, their name, and the language eSpeak has to use. Only the ones picked on 10 December, of 10.
+SPEAKERS = {"bella": (1, "Bella", "en-us"), "adam": (5, "Adam", "en-us"), "isabella": (8, "Isabella", "en-gb"), "lewis": (10, "Lewis", "en-gb")}
+# Downloads with several speakers in one: their kind, their name, and the speakers she offers by their place in the file.
+# A voice of theirs is "download:place", like "kitten-mini-en-v0_8:5".
+KITTEN = {5: "Woman 3", 7: "Woman 4"}  # expr-voice-4-f and -5-f. Picked on 10 December, of 8
+MANY = {"kitten-nano-en-v0_8-int8": ("kitten", "Kitten nano", KITTEN), "kitten-micro-en-v0_8": ("kitten", "Kitten micro", KITTEN),
+        "kitten-mini-en-v0_8": ("kitten", "Kitten mini", KITTEN)}
+SLOW = {"kokoro", "kitten"}  # they get "(slow)" after their name
 PACE = 1.5  # Piper only follows a part of a speed change, so it is told a bigger one
 EVE = "eve", "amy"  # this voice is made from that one, see eve.py. So it needs no file of its own
 EVE_SPEED = 1.2  # how much faster EVE speaks than the voice she is made from, at every pace. Her stretched vowels make her slow
@@ -38,7 +42,7 @@ lock = threading.Lock()  # eSpeak can only do one thing at a time
 
 def voices():
     """All light voices that are there, as {id: name}."""
-    found = {id: part.name for id, part in parts.ALL.items() if part.kind == "voice" and id != "kokoro" and part.there()}
+    found = {id: part.name for id, part in parts.ALL.items() if part.kind == "voice" and id != "kokoro" and id not in MANY and part.there()}
     if EVE[1] in found:
         found[EVE[0]] = "EVE"
     known = {part.path for part in parts.ALL.values()}
@@ -47,6 +51,9 @@ def voices():
             found[folder.name] = folder.name.removeprefix("vits-piper-")
     if parts.ALL["kokoro"].there():
         found.update({f"kokoro-{id}": f"{name} (slow)" for id, (_, name, _) in SPEAKERS.items()})
+    for id, (kind, name, speakers) in MANY.items():
+        if parts.ALL[id].there():
+            found.update({f"{id}:{n}": f"{name}, {one}" + (" (slow)" if kind in SLOW else "") for n, one in speakers.items()})
     return found
 
 
@@ -104,14 +111,17 @@ class Light:
         """Load a voice, if it isn't loaded already. Takes about a second."""
         import sherpa_onnx
         voice = EVE[1] if voice == EVE[0] else voice
-        kokoro = voice.startswith("kokoro-") and voice.removeprefix("kokoro-") in SPEAKERS
-        folder = KOKORO if kokoro else parts.ALL[voice].path if voice in parts.ALL else FOLDER / voice
+        download, _, number = voice.partition(":")
         self.speaker, self.language, self.speakers = 0, "en-us", {}
-        if kokoro:
+        if voice.startswith("kokoro-") and voice.removeprefix("kokoro-") in SPEAKERS:
+            family, folder = "kokoro", KOKORO
             self.speaker, _, self.language = SPEAKERS[voice.removeprefix("kokoro-")]
-            file = folder / "model.int8.onnx"
+        elif download in MANY and number.isdigit():
+            family, folder, self.speaker = MANY[download][0], parts.ALL[download].path, int(number)
         else:
-            file = next(folder.glob("*.onnx"), folder / "missing.onnx")
+            family, folder = "vits", parts.ALL[voice].path if voice in parts.ALL else FOLDER / voice
+        file = next(folder.glob("*.onnx"), folder / "missing.onnx")
+        if family == "vits":
             try:
                 about = json.loads(file.with_name(file.name + ".json").read_text(encoding="utf-8"))
                 self.language = about["espeak"]["voice"]
@@ -120,20 +130,23 @@ class Light:
                 pass
         if folder == self.loaded:
             return
-        needed = [file, folder / "tokens.txt", folder / "espeak-ng-data"] + ([folder / "voices.bin"] if kokoro else [])
-        for one in needed:
+        if family == "kokoro":
+            file = folder / "model.int8.onnx"
+        files = {"model": file, "tokens": folder / "tokens.txt", "data_dir": folder / "espeak-ng-data"}
+        if family != "vits":
+            files["voices"] = folder / "voices.bin"
+        for one in files.values():
             if not one.exists():  # the model's own error would close Chel
                 raise RuntimeError(f"a part of the voice is missing: {one}")
-        same = {"model": str(file), "tokens": str(folder / "tokens.txt"), "data_dir": str(folder / "espeak-ng-data")}
-        model = ({"kokoro": sherpa_onnx.OfflineTtsKokoroModelConfig(voices=str(folder / "voices.bin"), **same)} if kokoro else
-                 {"vits": sherpa_onnx.OfflineTtsVitsModelConfig(**same)})
-        self.model = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
-            model=sherpa_onnx.OfflineTtsModelConfig(**model, num_threads=THREADS)))
-        self.rate, self.loaded, self.kokoro = self.model.sample_rate, folder, kokoro
+        config = {"vits": sherpa_onnx.OfflineTtsVitsModelConfig, "kokoro": sherpa_onnx.OfflineTtsKokoroModelConfig,
+                  "kitten": sherpa_onnx.OfflineTtsKittenModelConfig}[family]
+        self.model = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(
+            **{family: config(**{key: str(path) for key, path in files.items()})}, num_threads=THREADS)))
+        self.rate, self.loaded, self.family = self.model.sample_rate, folder, family
 
     def pick(self, emotion):
         """The speaker for this emotion, in a voice that has one per emotion. Else the voice's own."""
-        if self.kokoro or not self.speakers:
+        if not self.speakers:
             return self.speaker
         names = EMOTION_SPEAKERS.get(emotion, []) + NORMAL_SPEAKERS
         return next((self.speakers[name] for name in names if name in self.speakers), self.speaker)
@@ -154,11 +167,10 @@ class Light:
     def read(self, text, speed, stopped, speaker=None):
         """Read the text with the voice that is loaded. speaker: which of its speakers, if not its own."""
         import sherpa_onnx
-        read = sounds(text, self.language)
-        if not read:
-            return np.zeros(0, np.float32)
         how = sherpa_onnx.GenerationConfig()
-        how.sid, how.speed = self.speaker if speaker is None else speaker, speed if self.kokoro else speed ** PACE
-        how.phoneme_codepoints = [[ord(one) for one in (read if self.kokoro else unicodedata.normalize("NFD", read))]]
+        how.sid, how.speed = self.speaker if speaker is None else speaker, speed ** PACE if self.family == "vits" else speed
+        if not (read := sounds(text, self.language)):
+            return np.zeros(0, np.float32)
+        how.phoneme_codepoints = [[ord(one) for one in (unicodedata.normalize("NFD", read) if self.family == "vits" else read)]]
         made = self.model.generate(text, how, lambda *_: 0 if stopped() else 1)
         return np.array(made.samples, np.float32)

@@ -141,6 +141,11 @@ moves = []  # what belongs to someone else now: (from, to, what), see memory.mov
 
 # ---------- The file ----------
 
+def on():
+    """Does she tell people apart by their voice? If not, everyone is the owner, and voices.json stays as it is."""
+    return settings.values["people"]
+
+
 def load():
     """Read the voices she knows."""
     global who
@@ -169,6 +174,14 @@ def start():
     if not MODEL.exists():  # the model's own error would close Chel
         raise FileNotFoundError("the part for that is missing. Get it in the components window.")
     model = sherpa_onnx.SpeakerEmbeddingExtractor(sherpa_onnx.SpeakerEmbeddingExtractorConfig(str(MODEL), num_threads=2))
+
+
+def start_now():
+    """You switched it on while she is awake."""
+    try:
+        start()
+    except Exception as error:  # then she knows voices from the next time she wakes up
+        log.write(f"can't tell voices apart: {error}")
 
 
 def stop():
@@ -282,12 +295,20 @@ def silence():
 
 def someone():
     """Who types something, or says something too short to tell: the one she was talking to, or else the owner."""
+    if not on():
+        return settings.values["owner"]
     return who if silence() < GONE else settings.values["owner"]
 
 
 def notice():
     """Someone types or says something."""
     global last, talking, run
+    if not on():  # everyone is the owner
+        talking = None
+        turn_to(settings.values["owner"])
+        meet_owner()
+        last = time.monotonic()
+        return
     if silence() > TOGETHER:
         talking, run = None, time.time()
     if silence() > GONE:
@@ -317,6 +338,8 @@ def hear(sound):
     global talking, sentence
     notice()
     sound, sentence = speech(sound), None
+    if not on():
+        return who
     if not model or seconds(sound) < SHORTEST / 2:
         return who
     sentence = heard = voiceprint(sound)
@@ -368,6 +391,8 @@ def join(before, sound):
 def should_ask(typed=False):
     """Is it time to ask who this is? Call did_ask() when she did. With their voice she waits, maybe she knows it after all."""
     global expecting
+    if not on():
+        return False
     if who not in strangers or strangers[who]["asked"] or not (typed or not model or enough(strangers[who])):
         return False
     expecting = who  # sometimes she forgets to ask, but they may still say only their name

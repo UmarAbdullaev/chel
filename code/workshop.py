@@ -311,7 +311,7 @@ class Workshop(QWidget):
             card.bar.setVisible(running)
             if running:
                 card.bar.setValue(round(1000 * job.done / part.size))
-                card.say({"waiting": "Waiting for the others", "checking": "Checking", "unpacking": "Unpacking"}.get(
+                card.say({"waiting": "Waiting for the others", "checking": "Checking", "unpacking": "Unpacking", "setting up": "Setting up"}.get(
                     job.doing, f"{size(job.done)} of {size(part.size)}"))
             elif job and job.doing == "failed":
                 card.say(job.problem, bad=True)

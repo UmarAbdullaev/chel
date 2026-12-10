@@ -86,9 +86,13 @@ def introduce(text, typed):
             return correct(before, asked[1])
         if typed or not people.voice():  # otherwise she hears that it is still the same person
             people.call(asked[1], typed=True, exact=True)  # also if it is unclear, because then nothing of the other one changes
+    elif (alone := not people.on()) and not memory.stranger(before) and not people.CORRECTS.search(text):
+        pass  # without voices, a name only names the owner: the first time, or as a correction. "I'm Batman" does nothing
     elif name := people.find_name(brain.last_words(), text, brain.question):
         exact = people.is_exact(text, typed)
         name = people.real_name(name, exact)
+        if alone and not memory.stranger(before):  # "no, my name is Ali" renames the owner
+            return correct(before, name) if name != before and name not in everyone() else ""
         if typed and people.FIXES.search(text) and not memory.stranger(before) and name != before:
             if nothing_about(before) or name not in there and time.monotonic() - learned.get(before, -SOON) < SOON:
                 return correct(before, name)

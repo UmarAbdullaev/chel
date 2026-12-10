@@ -141,7 +141,7 @@ def judge(before, text, emotion, who):
 def start_judging(*about):
     """Do it at the same time, so nothing waits for it."""
     global judging
-    if not hidden(about[1]):  # the window already counted the pokes
+    if feelings.on() and not hidden(about[1]):  # the window already counted the pokes. Without moods she doesn't ask
         judging = threading.Thread(target=judge, args=about, daemon=True)
         judging.start()
 
@@ -285,7 +285,8 @@ def answer(text, typed=True):
         alarms.dismiss()  # you saw the reminder
     company.settle()
     if text == POKED:
-        window.tell("annoyed")
+        if feelings.on():  # without moods it doesn't annoy her
+            window.tell("annoyed")
     elif text not in (HELLO, BACK, WOKE) and not hidden(text):  # then she still looks around, because she just woke up
         window.tell("thinking", text)
     print(f"you:  {text}")

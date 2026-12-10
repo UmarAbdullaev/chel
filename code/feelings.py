@@ -8,6 +8,8 @@ import threading
 import time
 from pathlib import Path
 
+import settings
+
 FILE = Path(__file__).parents[1] / "feelings.json"
 
 FADE = 20  # minutes until half of a bad mood is gone
@@ -101,13 +103,22 @@ def left(since, half):
     return 0.5 ** (max(0, time.time() - since) / 60 / half)
 
 
+def on():
+    """Does she have moods? If not, she is always normal. What was saved stays, and goes on when you switch it on."""
+    return settings.values["feelings"]
+
+
 def mood():
     """How she feels now. It fades all the time, also while she sleeps or is closed."""
+    if not on():
+        return 0.0
     return saved["mood"] * left(saved["time"], GOOD_FADE if saved["mood"] > 0 else FADE)
 
 
 def feel(what, how="clearly", laughed=False, words="", who=""):
     """Something happened to her. how: how strong it was. laughed: she took it with humour. words: what you said. who: your name."""
+    if not on():
+        return
     if what not in EFFECTS:
         return
     global changed

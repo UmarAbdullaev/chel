@@ -3,6 +3,7 @@
 Needs: pip install PySide6-Essentials"""
 
 import ctypes
+import threading
 import time
 from ctypes import wintypes
 
@@ -98,6 +99,7 @@ class Check(QCheckBox):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        p.setOpacity(1 if self.isEnabled() else .4)
         on, y = self.isChecked(), self.height() / 2
         p.setPen(Qt.NoPen if on else QPen(QColor("#8a8a8a"), 1))
         p.setBrush(QColor("#4ab6ff") if on else QColor("#1c1c1e"))
@@ -279,7 +281,8 @@ class Window(QWidget):
         self.voice, self.arrows = self.make_picker(column, "Voice", self.next_voice)
         column.addSpacing(12)
         row = QHBoxLayout(spacing=8)
-        row.addWidget(button("People", lambda: self.turn("people")))
+        self.people_button = button("People", lambda: self.turn("people"))  # only when she knows voices
+        row.addWidget(self.people_button)
         row.addWidget(button("Memories", lambda: self.open_memories(settings.values["owner"])))
         column.addLayout(row)
         column.addSpacing(8)
@@ -591,6 +594,9 @@ class Window(QWidget):
             else:
                 control.setChecked(values[key])
             control.blockSignals(False)
+        mood = self.controls["mood"][0]  # nothing to show without moods
+        mood.setEnabled(values["feelings"])
+        self.people_button.setVisible(values["people"])
 
     def show_voice(self):
         self.being.setText(personality.chosen())
@@ -623,6 +629,11 @@ class Window(QWidget):
         values[key] = value
         self.demo, self.demo_until = SETTINGS[key][2], self.face.time + 2.2
         settings.save()
+        if key == "people":  # her voice model goes right away, or comes if she is awake
+            if not value:
+                people.stop()
+            elif not self.off:
+                threading.Thread(target=people.start_now, daemon=True).start()
         self.show_settings()
 
     def reset(self):
@@ -663,10 +674,10 @@ class Window(QWidget):
 
     def show_status(self):
         """Her mood on the left. On the right how much memory she uses, or else what changed her mood last."""
-        self.status.setVisible(values["mood"] or values["usage"])
+        self.status.setVisible(values["mood"] and values["feelings"] or values["usage"])
         strong = "<span style='color: #dcdcdc'>{}</span>".format
         mood = right = ""
-        if values["mood"]:
+        if values["mood"] and values["feelings"]:
             mood = f"{strong(feelings.level()[0].capitalize())} {round(feelings.mood())}"
             right = feelings.last_change()
         if values["usage"]:
@@ -1048,7 +1059,7 @@ class Window(QWidget):
             elif self.view == "people":
                 size = 340, self.people.sizeHint().height() + 28, 32 if floats else 26, 0, 50
             else:
-                status = 24 if values["mood"] or values["usage"] else 0  # the line below the input
+                status = 24 if values["mood"] and values["feelings"] or values["usage"] else 0  # the line below the input
                 size = 340, (108 if face.napping else 136) + self.height_of_words() + status, 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False

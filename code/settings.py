@@ -16,6 +16,8 @@ SETTINGS = {
     "mood": ("Show mood", True, "", None),
     "usage": ("Show GPU, RAM", False, "", None),
     "hello": ("Says hello", True, "", None),  # when you start her, and sometimes when she wakes up
+    "feelings": ("Has moods", True, "", None),  # off: no mood at all, and no hidden question about how you treated her, see feelings.py
+    "people": ("Knows voices", False, "", None),  # off: everyone is the owner, and the voice model isn't loaded, see people.py
     "size": ("Size", 105, "rest", (80, 140, 5, "%")),
     "grow": ("Grows to talk", 140, "grown", (0, 150, 10, "%")),
     "eyes": ("Eyes", 95, "rest", (70, 130, 5, "%")),

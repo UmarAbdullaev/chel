@@ -5,6 +5,7 @@ To add a part, add it to ALL. An AI you downloaded yourself (a .gguf file) only 
 
 import functools
 import hashlib
+import json
 import os
 import queue
 import shutil
@@ -40,6 +41,7 @@ class Part:
     place: str  # the file or folder in the models folder
     files: list = field(default_factory=list)  # what to download: (address, size in bytes, SHA-256)
     needs: str = ""  # a file in that folder. Without it, the part is not complete
+    make: object = None  # for parts that aren't ready to use: make(part, files, folder) puts them together in the folder
 
     @property
     def path(self):
@@ -62,6 +64,55 @@ def ai(name, about, where, version, file, size, check):
     return Part("ai", name, about, file, [(HUGGING.format(where, version, file), size, check)])
 
 
+def community(name, about, voice, where, version, model, size, check, settings_size, settings_check, file=""):
+    """A Piper voice someone made and put on Hugging Face. It isn't made for sherpa-onnx yet, so set_up_piper finishes it.
+    voice: the folder is vits-piper-{voice}. file: what its model is called in there, if not {voice}.onnx."""
+    address = HUGGING.format(where, version, model)
+    return Part("voice", name, about, f"light-voices/vits-piper-{voice}",
+                [(address, size, check), (address + ".json", settings_size, settings_check), ESPEAK],
+                f"{file or voice}.onnx", set_up_piper)
+
+
+def sherpa_voice(name, about, folder, size, check, needs):
+    return Part("voice", name, about, f"light-voices/{folder}", [(f"{SHERPA}tts-models/{folder}.tar.bz2", size, check)], needs)
+
+
+ESPEAK = (SHERPA + "tts-models/espeak-ng-data.tar.bz2", 7252012, "4135ccf82e1f40613491c0874d4945ae9e9c7840933d8e25a6f9e003d9ebf533")
+
+
+def set_up_piper(part, files, folder):
+    """Make a community Piper voice ready for sherpa-onnx. eSpeak's data is already unpacked in the folder.
+    It also needs a list of the sounds the voice knows, and a few notes in its model file."""
+    model, about = files[0], files[1]
+    voice = json.loads(about.read_text(encoding="utf-8"))
+    shutil.copyfile(about, folder / f"{part.needs}.json")
+    (folder / "tokens.txt").write_text("".join(f"{sound} {ids[0]}\n" for sound, ids in voice["phoneme_id_map"].items()),
+                                       encoding="utf-8", newline="\n")
+    notes = {"model_type": "vits", "comment": "piper", "language": (voice.get("language") or {}).get("name_english", "English"),
+             "voice": voice["espeak"]["voice"], "has_espeak": 1, "n_speakers": voice.get("num_speakers", 1),
+             "sample_rate": voice["audio"]["sample_rate"]}
+    with open(model, "rb") as source, open(folder / part.needs, "wb") as out:
+        shutil.copyfileobj(source, out)
+        out.write(onnx_notes(notes))
+
+
+def onnx_notes(notes):
+    """Notes for the end of an ONNX file. The file is a protobuf, and things written at its end are added to it,
+    so this needs no onnx package: each note is field 14 (metadata_props), with a key (1) and a value (2)."""
+    def number(n):
+        made = bytearray()
+        while True:
+            made.append(n & 0x7F | (0x80 if n > 0x7F else 0))
+            n >>= 7
+            if not n:
+                return bytes(made)
+
+    def piece(field_number, data):
+        return bytes([field_number << 3 | 2]) + number(len(data)) + data
+
+    return b"".join(piece(14, piece(1, key.encode()) + piece(2, str(value).encode())) for key, value in notes.items())
+
+
 ALL = {
     "qwen-4b": ai("Qwen 4B", "Her normal AI. Needs a video card with 4 GB or more.",
                   "mradermacher/Qwen3.5-4B-heretic-i1-GGUF", "66168b13d9596b428e6dc6249515f6ac17e4103d",
@@ -80,7 +131,7 @@ ALL = {
     "ryan": piper("Ryan", "Piper. American.", "en_US-ryan-medium", 67213100, "c546af78b6395b4e7c4ce1ed899438b64426a362f5d4ec5fecd090ded9ad7505"),
     "alan": piper("Alan", "Piper. British.", "en_GB-alan-medium", 67220121, "a48d4017da0f77668b27bed63fe6e04dd64c6397e1fadad4f460efb0ef7c9012"),
     "glados": piper("GLaDOS", "Piper. The robot from Portal.", "en_US-glados", 67208137, "fa2b82a4984468081db8cebbaa7c0b1e008492ac2b4276d7f628d6141b6a2d1c"),
-    "kokoro": Part("voice", "Kokoro", "10 voices. Only for a fast processor: each answer takes seconds longer.", "light-voices/kokoro-int8-en-v0_19",
+    "kokoro": Part("voice", "Kokoro", "4 voices. Only for a fast processor: each answer takes seconds longer.", "light-voices/kokoro-int8-en-v0_19",
                    [(SHERPA + "tts-models/kokoro-int8-en-v0_19.tar.bz2", 103248205, "c9f0dd393615805b0bab050c340834d5e684e732aec91c0e860cd30e982c08bd")],
                    "model.int8.onnx"),
     "parakeet": Part("ears", "Parakeet", "Turns your speech into text.", "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8",
@@ -89,6 +140,42 @@ ALL = {
     "campplus": Part("people", "CAM++", "Knows who is talking, by their voice.", "campplus/campplus.onnx",
                      [(SHERPA + "speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", 28281139,
                        "e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25")]),
+
+    # The ones below were first put in the models folder by hand. Their id is the file or folder name they had then,
+    # so what was picked before still works.
+    "LFM3-1.7B-Q4_K_M.gguf": ai("LFM3 1.7B", "Small and fast. Decides well what to do, but talks worse than Qwen.",
+                                "LiquidAI/LFM3-1.7B-GGUF", "cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
+                                "LFM3-1.7B-Q4_K_M.gguf", 1099627808, "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4"),
+    "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf": ai("Nemotron 4B", "NVIDIA's. Needs a video card with 8 GB.",
+                                            "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB", "f42033d1f1cbbb6c01610ee05d33644e7a611f49",
+                                            "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf", 6180446624, "813360d24b7a366bd376f6ad479d4064d33c00568a9ca69eee514832f31f6514"),
+    "Qwen3.5-9B-Q4_K_M.gguf": ai("Qwen 9B", "The big one. The tests use it to judge her answers. Needs a video card with 8 GB.",
+                                 "unsloth/Qwen3.5-9B-GGUF", "3885219b6810b007914f3a7950a8d1b469d598a5",
+                                 "Qwen3.5-9B-Q4_K_M.gguf", 5680522464, "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"),
+
+    "vits-piper-en_US-fortune-multi": community(
+        "Fortune", "Piper, from the community. Has a speaker for each emotion, so she sounds happy, sad or angry.",
+        "en_US-fortune-multi", "fox3000foxy/piper-checkpoints-fortune-en-multi", "aec96f864ddc5feea5cc80c89e7feb2d03834db8",
+        "fortune-en-multi.onnx", 77066341, "951476855732b4e3102025779a6359eff0a57e0dcf9de07c50ded5d456e7a079",
+        5438, "0c1b34a34065c2eaf1893ac009de25300d126b19db6a7c5ae72bb16513713523", "fortune-en-multi"),
+    "vits-piper-en_GB-jarvis-high": community(
+        "Jarvis", "Piper, from the community. Like Jarvis from Iron Man.",
+        "en_GB-jarvis-high", "vishalrao8/piper-jarvis-high", "cfef54cd400ee23f06a7992decc1c597d8d007ae",
+        "en_GB-jarvis-high.onnx", 63516687, "6cc4ace257f80b04e222ee669f7cd8285e3edbee3c31d40ae7a75f2b8a2a970a",
+        4860, "8a9d54e6f67a4ee433bf35025d5ad50197ca459fcb4ec3a5b8f140492884dce0"),
+    "vits-piper-en_US-clove": community(
+        "Clove", "Piper, from the community.",
+        "en_US-clove", "fox3000foxy/piper-checkpoints-clove", "b16381416928d0edd2a72e5e31d126c3089f7bb3",
+        "clove.onnx", 63516051, "d6a1fee2b75167afa744173629483147f0ea139c72db4a0064fac6b6c6e8ca28",
+        7180, "a12360471d3531dcbccfb46a86609d45d057cd6d4829913a907e951b69fdd157", "clove"),
+    "vits-piper-en_US-hfc_female-medium": piper("HFC female", "Piper. American.", "en_US-hfc_female-medium", 67228166,
+                                                "3fffdceb0c65bd9415a085d09c3cb88cc82f9d74a6ca453f8ce7fc5eaee81ff8"),
+    "kitten-nano-en-v0_8-int8": sherpa_voice("Kitten nano", "2 voices. Slow: each answer takes about 2 seconds longer.", "kitten-nano-en-v0_8-int8",
+                                             31220690, "6fa5be852612ce761094ba74ee6123b4fc4acfefa79bf64dc63acae4a83af2fd", "model.int8.onnx"),
+    "kitten-micro-en-v0_8": sherpa_voice("Kitten micro", "2 voices. Slow: each answer takes about 2 seconds longer.", "kitten-micro-en-v0_8",
+                                         44423643, "85faaea7511ca9d1d2f251fed0a4553bdf0d1ee046102fa60ddd8046c751f76f", "model.onnx"),
+    "kitten-mini-en-v0_8": sherpa_voice("Kitten mini", "2 voices. Slow: each answer takes about 2 seconds longer.", "kitten-mini-en-v0_8",
+                                        67547594, "518f9b130320f690d5b5476df77bde4215fca67773cda16710318e5081234b9d", "model.onnx"),
 }
 
 
@@ -203,7 +290,7 @@ class Job:
     """One part that is being downloaded, or is waiting for it."""
     id: str
     done: int = 0  # bytes
-    doing: str = "waiting"  # "waiting", "downloading", "checking", "unpacking", "done", "stopped" or "failed"
+    doing: str = "waiting"  # "waiting", "downloading", "checking", "unpacking", "setting up", "done", "stopped" or "failed"
     problem: str = ""
     stop: bool = False
 
@@ -258,7 +345,8 @@ def fetch(job):
     if job.stop:
         raise Stopped
     LOADING.mkdir(parents=True, exist_ok=True)
-    files = [(LOADING / address.rpartition("/")[2], address, size, check) for address, size, check in part.files]
+    # The id is in the name, because files of different parts can have the same name, like "model.onnx"
+    files = [(LOADING / f"{job.id}-{address.rpartition('/')[2]}", address, size, check) for address, size, check in part.files]
     have = sum(file.stat().st_size for file, *_ in files if file.exists())
     packed = any(is_packed(file) for file, *_ in files)
     if shutil.disk_usage(MODELS).free < part.size * (3 if packed else 1) - have + ROOM:
@@ -275,12 +363,17 @@ def fetch(job):
                 job.doing = "unpacking"
                 unpack(job, file, new)
         ready = files[0][0]
-        if packed:
+        if part.make:
+            job.doing = "setting up"
+            new.mkdir(parents=True, exist_ok=True)
+            part.make(part, [file for file, *_ in files], new)
+            ready = new
+        elif packed:
             ready = new
             while len(inside := list(ready.iterdir())) == 1 and inside[0].is_dir():  # the files are in a folder in the folder
                 ready = inside[0]
-            if not (ready / part.needs).exists():
-                raise OSError("Something is missing in the download.")
+        if ready.is_dir() and not (ready / part.needs).exists():
+            raise OSError("Something is missing in the download.")
         part.path.parent.mkdir(parents=True, exist_ok=True)
         if part.path.is_dir():
             shutil.rmtree(part.path)

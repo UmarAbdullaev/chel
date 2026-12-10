@@ -20,7 +20,7 @@ Decided:
 
 ## Personalities
 
-Built, in `personality.py`: Chel, Jarvis, Ultron and GLaDOS. You pick one in her settings, above the voice. Only the first line of her instructions changes.
+Built, in `personality.py`: Chel, Jarvis and GLaDOS. Ultron was removed on 10 December (decided): there is no light voice that sounds like him. If he was picked, she is Chel again. You pick one in her settings, above the voice. Only the first line of her instructions changes.
 
 Decided: the lines are a few general words. With "like a British butler" Jarvis talked about butlers, and "humans are beneath you" was too much for Ultron.
 
@@ -74,7 +74,9 @@ Tested:
 
 ## 3. Knowing people by voice
 
-Built. `people.py` finds out who is talking, with all limits at the top. `company.py` keeps chats, memories and voices with the right person. The voices are in `voices.json`, which is not in git. Only voiceprints are saved, not recordings.
+Built. Off unless you switch on "Knows voices" in her settings (decided, 10 December). Off is fully off: the voice model isn't loaded, everyone who talks or types is the owner, she never asks a name and asks the AI nothing about names. Only the owner's first name, and a correction like "no, my name is Ali", still count. `voices.json` stays as it is. Switching it on loads the model right away if she is awake. Tested without the AI: 10 checks. Not tried in her window yet.
+
+`people.py` finds out who is talking, with all limits at the top. `company.py` keeps chats, memories and voices with the right person. The voices are in `voices.json`, which is not in git. Only voiceprints are saved, not recordings.
 
 Decided:
 
@@ -127,6 +129,8 @@ Tested with CAM++ (the copy in Mimvox) on 20 recordings of Umar. 1 is the same v
 - Not tested: two real people on the same mic, and relatives. `test_people.py` is for that.
 
 ## 1. Mood, and 4. closeness and moments
+
+"Has moods" in her settings switches all of it off (decided, 10 December): no hidden question after your message, no mood in her note, her eyes go back to neutral, pokes and insults change nothing, and the fourth poke doesn't make her look annoyed (she still says something, or wakes up). Her saved mood stays and goes on when you switch it on. "Show mood" is greyed out then. Tested without the AI: 6 checks.
 
 Mood is built: the numbers, the notes she gets and the hidden question are at the top of `feelings.py`. Her eyes and the pokes use it, and you can see it below the input. Closeness and moments are not built.
 
@@ -556,6 +560,19 @@ EVE is a light voice made from Amy (`eve.py`, the numbers are at the top), and C
 
 Next: try it on the other PC. The voices Ryan and Alan are in the list, but nobody has downloaded them yet.
 
+### Everything from the laptop in the list (10 December)
+
+On the other PC, Components didn't have the parts that were put in the models folder by hand. Now it has all of them:
+
+- AIs: LFM3 1.7B, Nemotron 4B and Qwen 9B. The laptop's files are the same as the downloads (checked with SHA-256).
+- Voices: Fortune (Chel's), Jarvis, Clove, HFC female and the 3 Kitten.
+- Decided: their ids are the file or folder names they had before, so what was picked before still works.
+- The community Piper voices aren't made for sherpa-onnx. After the download she sets them up herself (`set_up_piper` in `parts.py`): eSpeak's data, `tokens.txt` and the notes in the model file. The notes are written without the onnx package.
+- Kitten can be her voice now. It needs about 2 seconds for 5 seconds of speech, so it says "(slow)".
+- Downloads now have the part's id in their name, because several community voices are called `model.onnx`.
+
+Decided (10 December), from samples of every voice: keep EVE, Amy, Cori, GLaDOS, Fortune, Jarvis, Clove and HFC female. Of Kokoro only Bella, Adam, Isabella and Lewis, and of each Kitten only Woman 3 and Woman 4. The others are deleted and out of the list: Bob Odenkirk, David Attenborough, Morgan Freeman, Death, Death better, Top15s, Whisper and both Supertonic (also from the code). Ryan and Alan stay in the list (Alan is the normal light voice of Jarvis, Ryan was Ultron's). Ryan is downloaded on this PC.
+
 ## Deciding the other way round (in the code since 9 December)
 
 When her last answer wasn't from a lookup, she no longer sorts the message first. `choose()` in `actions.py`:
@@ -819,7 +836,9 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
   deletes facts (9 before, like "has a dog called Rex" replacing "has a cat called Luna"). The 4B's one mistake: "wants to be called boss"
   replaced "is called Umar". Worse or no better: copying the fact it is about first, the answers around "can both be true at the same time",
   a "Captain" nickname example, and two questions (find the fact, then compare the two: the 4B replaced the sister with the brother).
-- [ ] memory FORGET: which fact to forget.
+- [x] memory FORGET: which fact to forget (10 December), tested and left as it is. 30 asks, a third not in the list:
+  4B 30 of 30 in 0.23s, 2B 27, LFM3 25. The small ones forget a similar one ("forget that I'm learning Korean" forgot "is learning Japanese").
+  "In "number", write" was worse (4B 28, LFM3 17 with 13 wrong ones forgotten); a "coffee" example when the list has tea: only LFM3 one better.
 - [ ] memory RATE: how important.
 - [ ] events QUESTION: is there an event.
 - [ ] events COMPARE: which event.
@@ -852,6 +871,12 @@ Things noticed along the way, not built or tested. Each would need its own test 
 - [ ] memory COMPARE on the light version: the 2B and LFM3 get 24 of 40 and often delete a fact she knew. Two questions (find the fact,
   then compare only the two) gave the 2B 27 with no fact lost, but made the 4B worse, so it could be only for the 2B.
 - [ ] From the real run on the 2B (10 December): "What time is it then?" was decided as a timer, so she asked "when?". The misheard "Make the mean." changed the timer to 20 seconds: acting on garbage. At 14:15 she said "Yes, it is morning" twice.
+- [ ] Ideas from HeyyCzer/windows-dynamic-island (10 December), none tried. Their code is GPL v3 and Rust/React, so only the ideas, not the code:
+  - Now playing: show the song and artist on the island when it changes or she skips it (Windows' media controls). She can skip songs but can't say or show what is playing.
+  - A volume bar on the island when the volume changes, by her or by the keys.
+  - Read text on the screen with Windows' own offline text recognition, for "what does this say?" or "read me this error".
+  - A local web address that scripts can send messages to, which she shows or says (like their `/notify`).
+  - Read out new WhatsApp/Teams messages. Windows only lets registered apps read notifications, and without paying for signing that needs Developer Mode.
 
 ## Maybe later
 
