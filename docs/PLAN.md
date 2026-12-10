@@ -785,7 +785,13 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
 - [ ] actions HAS: does what she found already answer it.
 - [ ] actions HONEST: does her answer say it worked when it didn't.
 - [ ] web AGAIN: new search words.
-- [ ] web CHOOSE_PAGES: which results to read.
+- [x] web CHOOSE_PAGES: which results to read. Now "about" first: are any of them about the question? If not, the next search engine (10 December).
+  Bing often gives results about something else (hypothesis pages for "bitcoin price today", a fashion shop called Next for "next Avatar film",
+  an Uzbek school site for "who directed Dune Part Three"). Before, every model read them anyway and searched 3 times for nothing.
+  Saved results: good ones picked 14 of 14 on all models, junk caught 3 of 3 (4B and 2B were 0 of 3); LFM3 picked nothing for 11 of 14 good ones before.
+  12 real lookups each: found 12 of 12 on the 4B, the 2B and LFM3 (16, 27 and 25 searches). The 2B wrongly skipped good results twice.
+  Also: a short quote like "37,724,223" is no longer thrown out for being under 15 letters.
+  Maybe next: Bing gave junk for about a third of the searches today, so DuckDuckGo first could be faster. Not tested.
 - [x] web ANSWER: what the pages say. Without "say" and "source", with "In "quote", copy..." (10 December). 32 real search results, the same for each format
   (models/answer-test/comparison.md): 4B 80 → 46 answer tokens, 1.72s → 1.24s each round, usable quotes 4 → 8, "yes" with no quote (so asked again) 6 → 0.
   LFM3 0.85s → 0.65s, usable quotes 8 → 9. Found in passing: most "couldn't find" lookups had pages without the answer, so the search words,
