@@ -786,7 +786,10 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
 - [ ] actions HONEST: does her answer say it worked when it didn't.
 - [ ] web AGAIN: new search words.
 - [ ] web CHOOSE_PAGES: which results to read.
-- [ ] web ANSWER: what the pages say (6 fields, 650 tokens: the slowest one).
+- [x] web ANSWER: what the pages say. Without "say" and "source", with "In "quote", copy..." (10 December). 32 real search results, the same for each format
+  (models/answer-test/comparison.md): 4B 80 → 46 answer tokens, 1.72s → 1.24s each round, usable quotes 4 → 8, "yes" with no quote (so asked again) 6 → 0.
+  LFM3 0.85s → 0.65s, usable quotes 8 → 9. Found in passing: most "couldn't find" lookups had pages without the answer, so the search words,
+  AGAIN and CHOOSE_PAGES are next.
 - [ ] web COPY: the exact sentence.
 - [ ] alarms COMPARE: which timer they mean.
 
