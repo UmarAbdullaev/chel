@@ -27,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
 from pathlib import Path
 
+import cdp
 import leash
 import log
 
@@ -201,7 +202,7 @@ def search(edge, words):
                 yield results, box
                 continue
             log.write(f"{engine.__name__} gave nothing for {words!r}")
-        except Exception as error:  # Playwright has its own errors, a broken page can do anything, and Edge may be missing
+        except Exception as error:  # Edge can say no or time out, a broken page can do anything, and Edge may be missing
             log.write(f"{engine.__name__} for {words!r} didn't work: {error!r}")
 
 
@@ -375,10 +376,10 @@ def browser():
 
 
 class Edge:
-    """An invisible Edge on the leash. Playwright steers it."""
+    """An invisible Edge on the leash. cdp.py steers it."""
 
     def __init__(self):
-        self.group = self.playwright = self.page = self.port = None
+        self.group = self.page = self.port = None
         self.profile = ""
         self.ready = threading.Event()
         self.problem = None
@@ -411,26 +412,25 @@ class Edge:
             self.ready.set()
 
     def wait(self):
-        """Wait until it is ready, and start it if it wasn't. Playwright only works in the thread that started it, so it starts here."""
+        """Wait until it is ready, and start it if it wasn't. The first time, it connects to the tab."""
         self.open()
         self.ready.wait()
         if self.problem:
             log.write(f"Edge: {self.problem!r}")
             raise Trouble(str(self.problem) if isinstance(self.problem, Trouble) else "the invisible browser didn't start")
         if not self.page:
-            from playwright.sync_api import sync_playwright
-            self.playwright = sync_playwright().start()
-            self.page = self.playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{self.port.read_text().split()[0]}").contexts[0].pages[0]
+            try:
+                self.page = cdp.Page.connect(int(self.port.read_text().split()[0]))
+            except Exception as error:
+                log.write(f"Edge: {error!r}")
+                raise Trouble("the invisible browser didn't start") from None
 
     def close(self):
         if not self.started:  # most lookups never need it
             return
         self.ready.wait()
-        try:
-            if self.playwright:
-                self.playwright.stop()
-        except Exception:
-            pass
+        if self.page:
+            self.page.close()
         if self.group:
             leash.close_group(self.group)
         if self.profile:  # Edge's helpers let go of the files a moment later
@@ -441,26 +441,23 @@ class Edge:
         so then she waits until it has loaded and tries once more."""
         for again in (False, True):
             try:
-                self.page.goto(address, wait_until="domcontentloaded", timeout=8000)
+                self.page.goto(address, 8)
                 return
-            except Exception as error:  # Playwright has its own errors
-                if again or "interrupted by another navigation" not in str(error) and "ERR_ABORTED" not in str(error):
+            except cdp.Failed as error:
+                if again or "ERR_ABORTED" not in str(error):
                     raise
                 log.write(f"opening {address} was stopped by another page, trying again")
                 try:
-                    self.page.wait_for_load_state("domcontentloaded", timeout=5000)
+                    self.page.loaded(5)
                 except Exception:
                     pass
 
     def bing(self, words):
         self.wait()
         self.go("https://www.bing.com/search?setlang=en&cc=US&q=" + urllib.parse.quote_plus(words))
-        try:  # if Bing sends itself to a new address, the results are on that one
-            self.page.wait_for_selector("li.b_algo", timeout=2500)
-        except Exception:
-            pass
-        found = self.page.eval_on_selector_all("li.b_algo", "all => all.map(one => [one.querySelector('h2 a') ? one.querySelector('h2 a').href : '', one.innerText.slice(0, 300)])")
-        box = self.page.eval_on_selector_all(".b_ans, .b_focusTextLarge, .b_focusTextMedium", "all => all.map(one => one.innerText.slice(0, 400)).join(' | ')")
+        self.page.wait_for("li.b_algo", 2.5)  # if Bing sends itself to a new address, the results are on that one
+        found = self.page.evaluate("Array.from(document.querySelectorAll('li.b_algo'), one => [one.querySelector('h2 a') ? one.querySelector('h2 a').href : '', one.innerText.slice(0, 300)])")
+        box = self.page.evaluate("Array.from(document.querySelectorAll('.b_ans, .b_focusTextLarge, .b_focusTextMedium'), one => one.innerText.slice(0, 400)).join(' | ')")
         return found, box
 
     def read(self, picked, step):
@@ -475,7 +472,7 @@ class Edge:
                 step("open", site(address))
                 try:
                     self.wait()
-                    self.page.goto(address, wait_until="domcontentloaded", timeout=WAIT * 1000)
+                    self.page.goto(address, WAIT)
                     texts[at] = extract(self.page.content())
                 except Exception:
                     pass
