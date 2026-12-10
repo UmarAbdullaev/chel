@@ -35,7 +35,9 @@ NAMES = {"timer": "a timer", "alarm": "an alarm", "remind": "a reminder"}
 NO_TIME = "They want {kind}, but they didn't say when. Nothing happened. Ask them when."
 GONE_BY = "They want {kind} {clock}, but that time has passed. Nothing happened. Tell them."
 FULL = "They want {kind}, but you already have {most}, which is all you can keep. Nothing happened. Tell them."
-CANCELLED = "You cancelled {which}. Tell them in a few words."
+# With "You cancelled a timer for 20 seconds, rings at 14:17 (in 12 seconds)", the 2B said it would still ring 5 of 12 times
+# ("No need to cancel, it will ring in twelve seconds!"). Without the ring time and with "it won't ring": 1 of 12; the 4B 0 either way (10 December)
+CANCELLED = "You cancelled {which}, so {it} won't ring. Tell them in a few words."
 CHANGED = {
     "timer": "You changed the timer: now it is {long}, and it rings {clock}. There is only this one. Tell them in a few words.",
     "alarm": "You moved the alarm: now it rings {clock}. There is only this one. Tell them in a few words.",
@@ -295,7 +297,17 @@ def cancel(what, ask, shape):
     with lock:
         alarms[:] = [one for one in alarms if one not in chosen]
         save()
-    return CANCELLED.format(which="; ".join(about(one, now) for one in chosen))
+    names = [gone(one, now) for one in chosen]
+    return CANCELLED.format(which=" and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names), it="they" if len(names) > 1 else "it")
+
+
+def gone(one, now):
+    """A cancelled one in words, without when it would have rung: that made her say it still rings."""
+    if one["kind"] == "timer":
+        return f"the timer for {length(one['long'])}"
+    if one["kind"] == "alarm":
+        return f"the alarm {at_words(datetime.fromisoformat(one['at']), now)}"
+    return f'the reminder about "{one["what"]}"'
 
 
 def fitting(some, words, now):

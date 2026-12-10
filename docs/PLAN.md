@@ -781,8 +781,11 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
   24 messages after a lookup (16 commands, 8 follow-ups and chat), her real code:
   4B 24 of 24 before and after, 0.90s → 0.77s a message (a command 0.45s). LFM3 8 → 18 of 24: SORT called "pause the music" and "go to sleep" talk,
   and PICK wrote "start a timer or alarm..." as the time. LFM3 still misses follow-up questions ("who was their coach?") and calls "close chrome" open.
-- [ ] actions LOOK + FOLLOW: does it need the web.
-- [ ] actions HAS: does what she found already answer it.
+- [x] actions LOOK + FOLLOW + HAS: after a lookup, one question instead (FOLLOW_UP, 10 December): "found", "search" or "none".
+  28 follow-ups after 5 lookups: 4B 24 right either way but 0.62s instead of 1.02s, no real follow-up left unsearched; LFM3 18 instead of 10; 2B 14 instead of 16 (only extra searches).
+  The 2B says "search" for almost all, also "Thanks!", however it is asked. Tools alone with the page in her last answer: faster, but missed "who was their coach?", "and tomorrow?" on all three.
+  LOOK stays for when nothing was found.
+- [ ] After a lookup the tool step searches for things she already found ("Who scored?", "Is it on PC?"): it only sees her short answer. Giving it the page too fixed those on the 4B (25 of 28) but was slower (1.22s).
 - [ ] actions HONEST: does her answer say it worked when it didn't.
 - [x] web AGAIN: new search words. Tested with WORDS on 10 December (27 first searches, 10 after a miss, 4B/2B/LFM3); the year sentence is built:
   4B 26 of 27 first searches good, 2B 25, LFM3 about 19 (wrong years like "world cup 2022", "Ballon d'Or 2025", sentences, once just "last").
@@ -819,6 +822,8 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
 ### Her talking (brain.py and the notes)
 - [ ] brain PROMPT: her instructions (show the wording first).
 - [x] Notes: started a timer, can't do it, found nothing (10 December).
+- [x] Note: cancelled (10 December). "You cancelled a timer for 20 seconds, rings at 14:17 (in 12 seconds)" made the 2B say it still rings
+  ("No need to cancel, it will ring in twelve seconds!"), 5 of 12. Now "You cancelled the timer for 20 seconds, so it won't ring.": 1 of 12. 4B 0 either way.
 - [ ] The other notes (about 30): did, failed, doze, cancelled, none, which, missed, hello, back, woke, poked, sorry, and the rest.
 
 ### Suggestions to review at the end
@@ -833,6 +838,7 @@ Things noticed along the way, not built or tested. Each would need its own test 
 - [ ] The light version: LFM3 decides, the 2B talks. LFM3 is good at deciding and bad at talking.
 - [ ] Her saved chat still has LFM3's wrong lines like "I can't open apps", and she copies her own past lines. Clearing her chat would remove them.
 - [ ] Hidden questions get the chat as quoted text ("The user said: ..."). Real chat turns, like deciding has now, might work better for mood and the rest.
+- [ ] From the real run on the 2B (10 December): "What time is it then?" was decided as a timer, so she asked "when?". The misheard "Make the mean." changed the timer to 20 seconds: acting on garbage. At 14:15 she said "Yes, it is morning" twice.
 
 ## Maybe later
 

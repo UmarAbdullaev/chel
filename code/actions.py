@@ -43,16 +43,16 @@ exact: Does this question ask for an exact fact, like a name, number or date, ab
 personal: Is this question about Chel, the user, their chat, or the time or date now, or does it ask for advice, an opinion, how to do something, or maths?"""
 
 
-# Only when her last answer was from a lookup. Alone, "what about Mafia, too?" got three no's.
-FOLLOW = """
-follow: Chel just looked something up on the web for them. Does this message ask more about it, about something like it, or correct what she found?"""
-
-# Only for a follow-up: maybe she has it already, like the poem for "tell me". As one more answer in LOOK it was always no,
-# and asked the other way round always yes. Alone it got 10 of 12, and the two wrong ones only look up once more.
-# The last sentence was added on 10 December: without it, "no, I meant the Dune from 1984" and "who wrote it?" weren't looked up.
-# On 24 follow-ups: 23 right instead of 22, and the one wrong ("what is the next line?") only looks up once more.
-HAS = """Chel looked something up on the web. Read what she found and the user's new message. Answer yes or no:
-has: Does what she found already have the answer to their new message? If they correct her or mean a different one, or it doesn't say what they ask, no."""
+# Only when her last answer was from a lookup that found something, instead of LOOK, one more "follow" answer and a "has" question after it.
+# On 28 follow-ups (10 December): 4B 24 right either way, but 0.62s instead of 1.02s, and still no follow-up left unsearched;
+# LFM3 18 instead of 10; the 2B 14 instead of 16, both only one search more. The 2B says "search" for almost all, also for "Thanks!",
+# however it is asked (yes or no, the words from the page first). Only tools, with what she found in her last answer, was faster but
+# left real follow-ups like "who was their coach?" unsearched on all three, and then she answers from memory.
+FOLLOW_UP = """Chel, the assistant on the user's laptop, just looked something up on the web for them. Read what she found and their new message.
+In "need", write:
+"found" if what she found already answers their new message,
+"search" if they want a fact that isn't in what she found, mean a different one, or ask her to look it up again,
+"none" if they don't want a fact: like thanks, a complaint, or her opinion or advice."""
 
 
 def only_cant(note):
@@ -78,17 +78,16 @@ def honest(ask, tried=True):
     return check
 
 
-def needs_web(said, ask, looked="", text=""):
-    """Python only puts the yes or no answers of the AI together. looked: what her last lookup found. text: their message."""
+def needs_web(said, ask, looked=""):
+    """Python only puts the answers of the AI together. looked: what her last lookup found, "-" if it found nothing."""
+    if looked and looked != "-":
+        return ask(FOLLOW_UP, said, memory.shape(need={"enum": ["found", "search", "none"]}))["need"] == "search"
     yes_no = {"enum": ["yes", "no"]}
-    more = {"follow": yes_no} if looked else {}
-    found = ask(LOOK + (FOLLOW if looked else ""), said, memory.shape(asks=yes_no, web=yes_no, changes=yes_no, exact=yes_no, personal=yes_no, **more))
+    found = ask(LOOK, said, memory.shape(asks=yes_no, web=yes_no, changes=yes_no, exact=yes_no, personal=yes_no))
     if found["asks"] == "no":  # like "thanks" or "you're lying"
         return False
     if found["personal"] == "yes" and found["web"] == "no":  # "do you believe that?" after a lookup searched three more times
         return False
-    if found.get("follow") == "yes" and found["web"] == "no" and looked != "-":
-        return ask(HAS, f'What she found: "{looked}"\nTheir new message: "{text}"', memory.shape(has=yes_no))["has"] == "no"
     return found["web"] == "yes" or "yes" in (found["changes"], found["exact"]) and found["personal"] == "no"
 
 
@@ -202,7 +201,7 @@ def pick(before, text, ask, call, looked="", earlier="", turns=()):
     # a command in 0.45s, and LFM3 18 of 24 (10 December)
     said = (f'Chel said: "{before}"\n' if before else "") + f'The user said: "{text}"'
     talk = f'Earlier in the chat, only so you know what words like "it" mean:\n{earlier}\nThe user said: "{text}"' if earlier else said
-    return [{"action": "lookup", "what": text, "when": ""}] if needs_web(talk + f'\nWhat Chel found on the web: "{looked}"', ask, looked, text) else []
+    return [{"action": "lookup", "what": text, "when": ""}] if needs_web(talk + f'\nWhat Chel found on the web: "{looked}"', ask, looked) else []
 
 
 def choose(text, call, turns=()):
