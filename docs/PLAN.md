@@ -871,12 +871,107 @@ Things noticed along the way, not built or tested. Each would need its own test 
 - [ ] memory COMPARE on the light version: the 2B and LFM3 get 24 of 40 and often delete a fact she knew. Two questions (find the fact,
   then compare only the two) gave the 2B 27 with no fact lost, but made the 4B worse, so it could be only for the 2B.
 - [ ] From the real run on the 2B (10 December): "What time is it then?" was decided as a timer, so she asked "when?". The misheard "Make the mean." changed the timer to 20 seconds: acting on garbage. At 14:15 she said "Yes, it is morning" twice.
-- [ ] Ideas from HeyyCzer/windows-dynamic-island (10 December), none tried. Their code is GPL v3 and Rust/React, so only the ideas, not the code:
-  - Now playing: show the song and artist on the island when it changes or she skips it (Windows' media controls). She can skip songs but can't say or show what is playing.
-  - A volume bar on the island when the volume changes, by her or by the keys.
-  - Read text on the screen with Windows' own offline text recognition, for "what does this say?" or "read me this error".
+- [ ] More ideas from HeyyCzer/windows-dynamic-island (10 December), not picked for the upgrade (see "The upgrade" below), none tried:
   - A local web address that scripts can send messages to, which she shows or says (like their `/notify`).
   - Read out new WhatsApp/Teams messages. Windows only lets registered apps read notifications, and without paying for signing that needs Developer Mode.
+- [ ] Qwen4-35B-A3B (official, Apache 2.0, out 3 December 2026), seen in a Telegram post on 10 December. A big mixture-of-experts model that uses only about 3B per word, so it could think much better than the 4B at a similar speed. The post's "LookAtMyQuant" build (shinmegamiboson) is not a fit: 5 days old, its own runtime instead of llama.cpp, tested only by its author on 263 questions, and it needs 14.7 GB on the card for the main version. Worth trying later: a normal GGUF from unsloth or bartowski in llama.cpp, with the experts on the processor (`--n-cpu-moe`), on the PC with 8 GB of video card and 32 GB of RAM. Not for the laptop light version. Untested: speed to the first word, RAM next to her voice, and the deciding test.
+
+## The upgrade (discussing since 10 December)
+
+Decided (10 December): Chel becomes a tool and AI assistant that everyone can use for everything, and that is easy to ship, install and customize. The ideas come from HeyyCzer/windows-dynamic-island (GPL v3, Rust/React): copy what it does, never its code.
+
+Decided to build:
+- Now playing: the song, artist and cover, a progress bar, controls and a visualizer.
+- Small alerts: volume, charger, low battery, Bluetooth headphones.
+- A Claude Code panel.
+- The small tools: shelf, clipboard history, calendar, GitHub issues, system monitor.
+
+Decided (10 December, Umar's ideas): things that last (music, a running timer, ...) keep a small icon next to her eyes for as long as they last, like a running timer does now. A battery shows as an icon, with its number next to it.
+
+Decided (10 December):
+- Only Chel ships. Jarvis and GLaDOS go (Marvel's and Valve's characters).
+- Knowing people by voice is cut completely (`people.py`, `company.py`, the People page, the voice model).
+- Settings leave the island and join the Components window in one settings window.
+- The line under the input goes: mood shows in her eyes, her GB use moves to the system monitor.
+- "Shy" and "Stays out for" become one setting.
+- `window.py` is split: each tool gets its own file.
+- Keep her eyes and closed look, moods, pokes and the edge light.
+
+The Python packages were 517 MB, mostly PySide6 (213 MB) and Playwright (116 MB). Playwright is gone (Strip 4, 10 December): 399 MB now.
+Decided (10 December): after Task 5 of the stripping, cut the Qt parts she doesn't use. She only imports QtCore, QtGui and QtWidgets, but PySide6 brings 89 Qt DLLs: QML and Quick, Designer, a 20 MB software OpenGL, 15 MB of translations. Likely about 150 MB less. Two ways: delete them after the install (simple, but check she still starts: platform and image plugins), or ship her built with Nuitka or PyInstaller, which only take what she imports and leave out pip (13 MB). Not tried.
+
+Decided (10 December, replaces the three setups Light, Full and Tools only): no setups to pick. The install is small, and the island and its tools work right away. At first start she asks one question: "Do you want to talk to me?" Yes: she checks the graphics card, its memory and the RAM, picks her parts herself (Light or Full stay only as her own choice inside), and shows one line like "Chel will download 3.3 GB. You can keep using your PC." Not now: her AI stays off, and a "Talk to Chel" switch in settings asks again later. Components stays as the custom choice for people who care, and says what she picked and why.
+
+Without her AI: Still works: music, alerts, the small tools, Claude Code, find on screen, timers set with the mouse, and her eyes (blink, follow the mouse, react to alerts). Gone: talking, typing to her, moods, memory, lookups; the input line and the right Ctrl hint are hidden. One switch in settings turns her AI on later: it opens Components to download her parts.
+
+Decided (10 December): English first. All text goes into translation files from the start; Russian is the first update after release.
+
+Still open: find on screen, the rest of the redesign. Nothing designed yet. Research and sketches: `docs/upgrade/research.html`.
+
+The stripping, step by step: `docs/superpowers/plans/2026-12-10-stripping.md`. Done (10-11 December), results below in "After the stripping".
+
+## Baseline before the stripping (tested 10 December, evening)
+
+To compare after the stripping and the upgrade. Same tests again, same names with another prefix.
+
+Deciding test (`tests/test_deciding.py <model> <name> chel`, 110 messages, her real code):
+
+| | right | unasked | missed | wrong | per message |
+|---|---|---|---|---|---|
+| 4B | 106 | 1 | 2 | 1 | 0.44 s |
+| LFM3-1.7B | 94 | 5 | 7 | 4 | 0.16 s |
+
+Conversation test (`tests/test_session.py`, new): 14 typed messages through her real code, light voice, AI on the card. It copies her memory, chat, mood, alarms and settings first and puts them back. Results in `models/session-test/base-now.json` and `base-4B.json`.
+
+| | LFM3 (as set up now) | 4B |
+|---|---|---|
+| Start and hello | 7.0 s | 6.7 s |
+| Spoke after, middle of 14 | 0.76 s | 1.42 s |
+| Spoke after, slowest | 13.8 s (a lookup) | 1.82 s |
+| Deciding, middle | 0.35 s | 0.78 s |
+| Lookup "Who won the last Champions League final?" | 9.4 s to speak, 18 s in all | not looked up |
+| Memory, awake | 1.3 GB card, 2.2 GB RAM | 3.0 GB card, 2.6 GB RAM |
+
+How it worked, seen in the answers:
+- 4B: all answers sensible. Didn't look up the Champions League final and said "my web search tools are offline right now", which is false (known: it isn't looked up).
+- LFM3: "Hey Chell!", emojis in 2 answers, "You're useless." started a second lookup (18 s), and "still 10 to go" right after the timer started. Says "U M A R" from the fact about the name.
+- Both: the timer, its cancel and the calculator worked. Her files were back as before afterwards.
+
+## After the stripping (tested 11 December, night)
+
+Only Chel, one person and no voices, no line under the input, no Playwright. Same tests as the baseline, names `strip-...`.
+
+Deciding test: the same as before, to the message.
+
+| | right | unasked | missed | wrong | per message |
+|---|---|---|---|---|---|
+| 4B | 106 (106) | 1 (1) | 2 (2) | 1 (1) | 0.44 s (0.44) |
+| LFM3-1.7B | 94 (94) | 5 (5) | 7 (7) | 4 (4) | 0.16 s (0.16) |
+
+Conversation test, baseline in brackets. Her real chat now has 40 messages from the evening of 10 December, the baseline had 11.
+That makes the 4B slower and its answers worse (see below), so each model ran twice: with her chat, and with an empty chat.
+
+| | LFM3, empty chat | LFM3, her chat | 4B, empty chat | 4B, her chat |
+|---|---|---|---|---|
+| Start and hello | 9.9 s (7.0) | 5.8 s | 6.3 s (6.7) | 10.5 s |
+| Spoke after, middle of 14 | 0.88 s (0.78) | 0.76 s | 1.43 s (1.42) | 2.12 s |
+| Spoke after, slowest | 8.4 s, the lookup (13.8) | 8.3 s, the lookup | 1.85 s (1.82) | 2.55 s |
+| Deciding, middle | 0.42 s (0.35) | 0.30 s | 0.69 s (0.78) | 0.86 s |
+| Lookup "Who won the last Champions League final?" | 8.4 s to speak, 24 s in all (9.4 / 18) | 8.3 s, 19 s in all | not looked up (not looked up) | not looked up |
+| Memory, awake | 1.3 GB card, 2.2 GB RAM (1.3 / 2.2) | 1.3 / 2.1 GB | 3.0 GB card, 2.6 GB RAM (3.0 / 2.6) | 3.0 / 2.9 GB |
+
+Start and hello swings by 4 s between runs either way (loading the model from disk), so it isn't compared.
+
+Size: the Python packages 517 MB → 399 MB (Playwright and greenlet gone). Her code: 32 files, 9,234 lines → 31 files, 8,313 lines.
+
+Lookups (Strip 4, `tests/test_edge.py`, 8 rounds, Playwright → cdp.py): first search with Edge start 3.95 → 3.04 s, second search 0.85 → 0.74 s, a page opened in Edge 1.62 → 1.65 s. Bing's answer box 8 of 8 both ways.
+
+Found while testing, none caused by the stripping (the baseline did the same or the logs show it):
+- The timer, the worst one. "Cancel the timer." right after "How long is left on my timer?": LFM3 doesn't call cancel, and says "Timer cancelled" anyway, so the timer keeps running. Replayed with the exact chat: LFM3 misses it every time after an answer like "Ten minutes left", and cancels when there was no such answer. The baseline note "its cancel worked" was wrong for LFM3: it also didn't cancel then. The 4B cancelled in every replay, but missed once in a real run (with an empty chat).
+- She says she cancelled even when her note says "This time you didn't ... do anything" and the timer list still shows it running.
+- Time left: she is told "rings at 00:02 (in 10 minutes)" and says "one minute left", "9 minutes and 2 seconds", "it's been ten minutes, so the timer has finished", or searches the web for it. Before the stripping the 4B said "about ten minutes". With her 40-message chat it is wrong more often, but an empty chat had it wrong too.
+- A crash: when her output goes to a file (the tests), `log.Both.write` can't print some letters (a non-breaking hyphen from Wikipedia), the answer breaks with UnicodeEncodeError and she goes to sleep. After waking, LFM3 looked the same thing up again for "Thanks" and "You're useless.". The results above were run with PYTHONIOENCODING=utf-8.
+- Her name is "Omar": in the chat of 10 December she said "Nice to meet you, Omar!" and kept it.
 
 ## Maybe later
 
