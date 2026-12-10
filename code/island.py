@@ -6,6 +6,8 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 
+import steps
+import ticking
 from face import Springs, blur, clamp
 from settings import values
 
@@ -27,9 +29,9 @@ def font(size=12, weight=QFont.Normal):
     return made
 
 
-def length(text):
+def length(text, size=12):
     """How wide a text in the bubble is."""
-    return QFontMetricsF(font()).horizontalAdvance(text)
+    return QFontMetricsF(font(size)).horizontalAdvance(text)
 
 
 class Box:
@@ -105,13 +107,20 @@ class Island:
         self.out_until, self.last_near, self.slept_at = 0, -99, None
         self.shadow = None, None
         self.rings = []  # where and when you poked her
+        self.steps = steps.Steps()  # what she is doing while she finds something out
+        self.inside, self.inside_w = False, 0  # are the steps in her body, and how wide it is then
+        self.ticking = ticking.Look()  # a timer that runs or rings, or a reminder
+        self.timing = False  # is that in her body now?
 
-    def update(self, dt, place, width, open_size=None, near=False, trying="", note="", words="", held=None, loading=None):
+    def update(self, dt, place, width, open_size=None, near=False, trying="", note="", words="", held=None, loading=None, step=None,
+               alarm=None):
         """Move everything a little.
 
         place: where her middle should be, from the left. width: of the screen. open_size: how big she is when open,
         or None. trying: what the preview shows. note: a message. words: what she is saying.
-        held: where your mouse is while you carry her, or None. loading: how far she is with waking up (0-1), or None."""
+        held: where your mouse is while you carry her, or None. loading: how far she is with waking up (0-1), or None.
+        step: what she is doing while she finds something out, as (kind, detail), see steps.py. Or None.
+        alarm: a timer that runs or rings, or a reminder, see ticking.py. Or None. She shows it while she rests, and it rings also while she wakes up."""
         n, face = self.now, self.face
         k, body, floats, bubble = values["size"] / 100, values["body"], values["floating"], values["bubble"]
         doing = trying if trying in ("listening", "grown") else face.state
@@ -123,6 +132,15 @@ class Island:
             mode = "active" if bubble else "note"
         else:
             mode = "active" if active else "nap" if face.napping else "rest"
+        self.steps.update(step, t, dt)
+        self.ticking.update(alarm, t, dt)
+        self.inside = bool(step) and not open_size and not note
+        self.steps.now.go("in", 1 if self.inside else 0, dt, 16)  # fades out when the card opens, so it isn't drawn twice
+        self.timing = (bool(alarm) and not self.inside and not open_size and not note
+                       and (not active or alarm[0] == "ring" and doing not in ("listening", "speaking", "thinking")))
+        self.ticking.now.go("in", 1 if self.timing else 0, dt, 16)
+        if self.inside or self.timing:
+            mode = "note"
 
         # How big she is
         if open_size:
@@ -136,7 +154,7 @@ class Island:
             w, h, r, eye = (one * k for one in size)
             eye *= values["eyes"] / 100
             if mode == "note":
-                w = 74 * k + length(note) + 18
+                w = 74 * k + (self.steps.width() if self.inside else self.ticking.width() if self.timing else length(note) + 18)
             y = (5 if mode in ("active", "note") else 6) if floats else 0
             if not body and mode != "note":
                 y = max(0, 20 - h / 2)  # without a body the eyes sit in the middle of the title bar
@@ -148,7 +166,7 @@ class Island:
 
         # Shy: she hides behind the edge with half her eyes showing, until your mouse is near or something happens
         stay = values["stay"]
-        if open_size or active or note or held or face.look == "peeking":
+        if open_size or active or note or held or face.look == "peeking" or self.timing:
             self.out_until = t + stay
         else:
             until = max(self.out_until, face.stirred + stay, t + STAY_MOUSE if near else 0)
@@ -176,6 +194,8 @@ class Island:
         kind = ""
         if bubble and not open_size:
             kind = "words" if note else doing if doing in ("listening", "thinking", "speaking") else ""
+            if step and kind == "thinking":
+                kind = ""  # the steps are in her body instead
             if not kind and loading is not None and doing == "waking":
                 kind = "waking"
         if loading is None:
@@ -220,12 +240,19 @@ class Island:
         n.go("w", w + loud * (9 if floats else 5), dt, 19, bounce)
         n.go("h", h - loud * (2.5 if floats else 0), dt, 19, bounce)
         n.go("eye", eye, dt, 19 if eye else 40, bounce if eye else 1)
-        n.go("eyeX", 38 * k - w / 2 if beside else 0, dt, 19)
+        n.go("eyeX", 38 * k - w / 2 if beside or self.inside or self.timing else 0, dt, 19)
+        if kick := self.ticking.kicks():  # she jumps with the ringing
+            self.jump(kick)
+        if (glance := self.ticking.glance()) and face.state == "rest":
+            face.glance, face.glance_at = list(glance), face.time + .4
+        self.inside_w = w
         n.go("eyeY", eye_y, dt, 19)
         n.go("panel", 1 if open_size else 0, dt, 14 if open_size else 34)
         n.go("note", 1 if beside else 0, dt, 12 if beside else 34)
         n.go("solid", 1 if body or open_size or beside else 0, dt, 16)
-        n.go("beam", 1 if values["light"] and doing in ("listening", "speaking") else 0, dt, 9)
+        ringing = self.ticking.pulse() if self.timing else 0
+        n.go("beam", max(1 if values["light"] and doing in ("listening", "speaking") else 0, .3 + .7 * ringing if self.ticking.kind == "ring" else 0),
+             dt, 26 if self.ticking.kind == "ring" else 9)
 
     def poke(self, x, y):
         """She wobbles like jelly, and a ring spreads from where you poked her."""
@@ -234,6 +261,15 @@ class Island:
         n.moving["w"] += n["w"] * soft * 30
         n.moving["h"] -= n["h"] * soft * 30
         self.rings.append((x - n["x"], y - n["y"], self.face.time))
+
+    def jump(self, strength):
+        """Like a poke, without the ring: she squashes and stretches. strength: 0-1."""
+        n = self.now
+        soft = min(.14, 12 / max(1, n["h"])) * strength
+        n.moving["w"] += n["w"] * soft * 22
+        n.moving["h"] -= n["h"] * soft * 30
+        if values["floating"]:
+            n.moving["y"] -= 60 * strength
 
     def boxes(self):
         """Her body and the bubble next to it (or None), as they are right now."""
@@ -258,11 +294,11 @@ class Island:
 
     def looks_like(self):
         """Numbers that change when she has to be drawn again."""
-        face, moving = self.face, self.rings or self.kind in ("listening", "thinking", "waking")
+        face, moving = self.face, self.rings or self.kind in ("listening", "thinking", "waking") or self.steps.moving() or self.ticking.moving()
         loud = face.state in ("speaking", "listening") or self.now["beam"] > .01
         return (*(round(one, 2) for one in self.now.values()), *(round(one, 2) for one in face.now.values()),
                 round(face.blink, 2), round(face.bob, 3), round(self.level, 2) if loud else 0,
-                face.time if moving else 0, self.text if self.kind else "", self.note)
+                face.time if moving else 0, self.text if self.kind else "", self.note, self.ticking.text())
 
     def draw(self, p, px, ink=False):
         """Draw her. px: how many real pixels one unit is. ink: she has no body and is on something light."""
@@ -287,6 +323,12 @@ class Island:
             p.setOpacity(1)
         if bubble and self.kind:
             self.draw_inside(p, bubble)
+        if self.inside or self.steps.now["in"] > .01:  # also while her body gets small again
+            ready = clamp(1 - abs(n["w"] - self.inside_w) / 24, 0, 1) if self.inside else clamp(self.steps.now["in"] * 2 - 1, 0, 1)
+            self.steps.draw(p, body, body.x + n["eyeX"] + 38 * values["size"] / 100 - 6, ready)
+        if self.timing or self.ticking.now["in"] > .01:
+            ready = clamp(1 - abs(n["w"] - self.inside_w) / 24, 0, 1) if self.timing else clamp(self.ticking.now["in"] * 2 - 1, 0, 1)
+            self.ticking.draw(p, body, body.x + n["eyeX"] + 38 * values["size"] / 100 - 6, ready)
         if n["eye"] > 1.5:
             self.face.draw(p, body.x + n["eyeX"], body.y + n["eyeY"], n["eye"], px, ink and solid < .5)
         if self.rings:
@@ -366,8 +408,8 @@ class Island:
             p.drawEllipse(QPointF(body.x + x, body.y + y), size, size)
         p.restore()
 
-    def write(self, p, text, x, y):
-        p.setFont(font())
+    def write(self, p, text, x, y, size=12):
+        p.setFont(font(size))
         p.setPen(TEXT)
         p.drawText(QRectF(x, y - 12, 2000, 24), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine, text)
         p.setPen(Qt.NoPen)

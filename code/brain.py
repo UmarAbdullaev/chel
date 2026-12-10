@@ -24,7 +24,8 @@ ROOM = 15000  # the same when it has this many letters, so it always fits in the
 LIGHT_ROOM = 4000  # the processor reads slowly, so there the AI only gets this many letters of the chat. Nothing is forgotten
 # The AI server keeps what it has read in RAM, so it doesn't have to read it again. Without a limit that can grow to 8 GB.
 # With only 512 MB, a long chat didn't fit next to the hidden questions, and she read all of it again for each answer.
-KEEP = ["--cache-ram", "1024", "-ctxcp", "2"]  # MB for other chats and questions, and how many places in each it can go back to
+# With 1 GB, the big questions about web pages pushed her chat out, so after a lookup she read all of it again (about 1 s).
+KEEP = ["--cache-ram", "2048", "-ctxcp", "2"]  # MB for other chats and questions, and how many places in each it can go back to
 PATIENCE, LIGHT_PATIENCE = 10, 90  # seconds she waits for the answer to a hidden question, on the video card and on the processor
 
 # Against getting stuck on a word, like "the wall" in every answer.
@@ -153,7 +154,7 @@ def start():
     with open(log.path("ai"), "ab") as output:
         server = leash.start(
             [str(runners[runner][1]), "-m", str(ais[parts.pick("ai", ais)][1]), "--port", str(PORT), "-c", "8192", "-np", "1",
-             *where, *KEEP, "--reasoning", "off", "--no-ui", "--offline"],
+             *where, *KEEP, "--reasoning", "off", "--jinja", "--no-ui", "--offline"],  # jinja: the model's own chat format, for call()
             stdin=subprocess.DEVNULL,
             stdout=output,
             stderr=output,
@@ -176,7 +177,7 @@ def start():
     learn()
     read()
     if not on_card:  # the processor reads slowly, so it reads the question for your first message now too
-        question(actions.SORT, 'The user said: "Hi"', memory.shape(kind={"enum": actions.KINDS}))
+        call(actions.DECIDE, [("user", "Hi")], actions.TOOLS, 1)
 
 
 def read():
@@ -243,7 +244,7 @@ def judge(before, text):
     return answer["label"], answer["level"]
 
 
-def question(rules, text, schema):
+def question(rules, text, schema, tokens=200):
     """Ask the AI something hidden, that has nothing to do with the chat. Returns its answer, which fits the schema.
 
     The questions are written for Chel, so they get the name of who she is now."""
@@ -253,11 +254,54 @@ def question(rules, text, schema):
         "messages": [{"role": "system", "content": rules}, {"role": "user", "content": text}],
         "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
         "temperature": 0,
-        "max_tokens": 200,
-    }, timeout=PATIENCE if on_card else LIGHT_PATIENCE) as response:
+        "max_tokens": tokens,
+    }, timeout=(PATIENCE if on_card else LIGHT_PATIENCE) * tokens / 200) as response:
         answer = json.load(response)["choices"][0]["message"]["content"]
     log.write(f"hidden question: {log.once(rules)}\n{text}\n-> {answer} | {time.perf_counter() - began:.2f}s")
     return json.loads(answer)
+
+
+def call(rules, turns, tools, tokens=200):
+    """Ask the AI something hidden in its own tool-calling format. turns: the chat as (role, words), role "user" or "assistant".
+    Returns the tools it calls, as [(name, {what it filled in})]. An empty list: it calls none."""
+    rules, messages = rules.replace("Chel", being), []
+    for role, words in turns:
+        if messages and messages[-1]["role"] == role:  # some chat formats only allow turns one after the other
+            messages[-1]["content"] += "\n" + words
+        elif messages or role == "user":
+            messages.append({"role": role, "content": words})
+    began = time.perf_counter()
+    with send({"messages": [{"role": "system", "content": rules}, *messages], "tools": tools, "temperature": 0, "max_tokens": tokens},
+              timeout=PATIENCE if on_card else LIGHT_PATIENCE) as response:
+        answer = json.load(response)["choices"][0]["message"]
+    calls = []
+    for one in answer.get("tool_calls") or []:
+        needs = one["function"].get("arguments") or {}
+        if isinstance(needs, str):
+            try:
+                needs = json.loads(needs)
+            except ValueError:
+                needs = {}
+        calls.append((one["function"]["name"], needs if isinstance(needs, dict) else {}))
+    log.write(f"hidden question with tools: {log.once(rules)}\n{messages[-1]['content'] if messages else ''}\n"
+              f"-> {calls or 'no tool'} | {time.perf_counter() - began:.2f}s")
+    return calls
+
+
+NOTE = re.compile(re.escape(feelings.NOTE) + r".*?\)\n", re.DOTALL)  # the hidden note in front of a message, see feelings.note()
+
+
+def turns(messages=4):
+    """The last messages of this chat as (role, words), for hidden questions that need to know what "it" is. Without the hidden notes.
+
+    Only from this time: with "Go to sleep." from before she was started, the 2B put her to sleep for "Good, thank you"."""
+    return [("user", NOTE.sub("", one["content"])) if one["role"] == "user" else ("assistant", json.loads(one["content"])["say"])
+            for one in history[max(since, len(history) - messages):]]
+
+
+def lately(messages=4):
+    """The same as text."""
+    return "".join(f'The user said: "{words}"\n' if role == "user" else f'{being} said: "{words}"\n' for role, words in turns(messages))
 
 
 def last_words():
@@ -298,16 +342,20 @@ def hear(text):
     memory.save_chats(chats)
 
 
-def ask(text, show, more="", exactly=""):
+def ask(text, show, more="", exactly="", careful=None):
     """Send a message and return {"emotion": ..., "pace": ..., "say": ...}, or None if the answer was too long.
 
     more: what else she should know for this message. exactly: the words she has to say, so the AI only picks how.
-    The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far."""
+    The AI writes word by word. Each time, show() gets the emotion, the pace and all the words so far.
+    careful: (check, plainly). Then she only speaks when the answer is done and check(words, the chat and what she knows about you) is fine.
+    She tries again a few times, and after that she says plainly."""
     if memory.edited:
         memory.edited = False
         told.clear()
         learn()
     hear(feelings.note(text, more, person))
+    if careful:
+        return ask_carefully(show, *careful, exactly)
     answer, began = "", time.perf_counter()
     try:
         with write(history, without=feelings.level()[1], exactly=exactly) as response:
@@ -321,6 +369,36 @@ def ask(text, show, more="", exactly=""):
                     show(emotion, pace, say)
     finally:  # also if you interrupted her
         log.write(f"the AI wrote: {answer} | {time.perf_counter() - began:.2f}s")
+    return keep(answer)
+
+
+TRIES = 3  # how often she tries to answer without making something up, see ask_carefully()
+
+
+def ask_carefully(show, check, plainly, exactly):
+    """check(words, the chat and what she knows about you) returns what is wrong, or "". She is told that for her next try,
+    only for that try: it isn't kept in the chat."""
+    messages = history
+    for at in range(TRIES + 1):
+        answer, began = "", time.perf_counter()
+        with write(messages, without=feelings.level()[1], exactly=plainly if at == TRIES else exactly) as response:
+            for line in response:
+                if line.startswith(b"data: {"):
+                    for choice in json.loads(line[6:])["choices"]:
+                        answer += choice["delta"].get("content") or ""
+        log.write(f"the AI wrote: {answer} | {time.perf_counter() - began:.2f}s")
+        emotion, pace, say = readable(answer)
+        wrong = check(say, "\n".join(one["content"] for one in history) + told.get(person, "")) if say and at < TRIES else ""
+        if say and not wrong:
+            show(emotion, pace, say)
+            break
+        if wrong:
+            messages = [*history[:-1], {**history[-1], "content": history[-1]["content"] + f"\n({wrong})"}]
+    return keep(answer)
+
+
+def keep(answer):
+    """Remember her answer, if it was whole."""
     try:
         result = json.loads(answer)
     except json.JSONDecodeError:  # the answer was too long and got cut off

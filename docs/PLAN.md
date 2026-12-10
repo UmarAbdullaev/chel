@@ -226,7 +226,9 @@ Only the fourth poke changes her mood, not each one, and none count while she wa
 
 ### Hello
 
-She says hello when you start the program, not after a nap, and not while you are in a fullscreen game or video. The AI makes it up, so it fits her mood (`HELLO` in `chel.py`). She only remembers the last one. You can switch it off in her settings.
+She says hello when you start the program, and not while you are in a fullscreen game or video. The AI makes it up, so it fits her mood (`HELLO` in `chel.py`). She only remembers the last one. You can switch it off in her settings.
+
+Every time she wakes up after that, she sometimes says something about it: when you come back after she dozed (`BACK`, she is told how long you were gone), and when you wake her with the nap button, the tray or the key (`WOKE`, she is told how long she slept). Not always: 60% when she is happy, 40% normal, 15% upset, 20% more after 3 hours away (`BACK_CHANCE` in `chel.py`). The same setting switches it off.
 
 ## Actions
 
@@ -234,7 +236,7 @@ She does things on the laptop. Built: open an app, website or folder, search the
 
 Decided:
 
-- A fixed list. Timers, alarms and reminders come next. They also have to work while she sleeps and after a restart.
+- A fixed list. Timers, alarms and reminders are built, see below.
 - No "switch to Jarvis" for now.
 
 How it works:
@@ -260,6 +262,56 @@ Tested with her AI, without the voice:
 
 Suggested, for later: actions that give her information, like the weather or your screen. After that free commands, which always need your yes.
 
+## Timers, alarms and reminders
+
+Built on 9 December 2026, in `alarms.py` (all numbers and notes at the top). Tried in her window the same evening with timers of 3 to 20 seconds and one reminder: they rang and she said them. The new look (below) is not tried there yet.
+
+Decided: repeating alarms ("every weekday at 7") come later. A sound plays first, because waking her from a nap takes 3 to 6 seconds.
+
+How it works:
+
+- The AI only finds out that you want one (`timer`, `remind` or `cancel` in CHOOSE) and copies your words for the time. Python turns them into a time: "in 20 minutes", "an hour and a half", "at 7", "tomorrow morning", "quarter to 8", "on Friday at 10". "At 7" is the next 7 o'clock, morning or evening. A time is a timer, a time of day is an alarm.
+- If the time is unclear ("set a timer", "remind me later") nothing is set, and she asks when. If it already passed today, she says so.
+- They are saved in `alarms.json` (not in git, deleted by `Forget.cmd`), each with who set it. At most 20.
+- A clock in its own thread rings them, also while she naps. Timers and alarms play `sounds/alarm.wav` again and again, reminders `sounds/reminder.wav` once. You stop it with the key, by clicking her or by typing, otherwise after a minute. Then she says it.
+- If she was napping, she wakes up to say it and then naps again, so a game is not disturbed for long. If she dozed because you were away and you are back, she stays awake.
+- She gets "*your timer rings*" as if you typed it, and a note with the rest ("The timer for 10 minutes that they set earlier is done now."). With everything in the first message she said "the timer went off by itself!" and "Laundry reminder set!".
+- What was set, cancelled or not done is in her note, so she only says what really happened.
+- When you talk about timers, alarms or reminders, her note has the list.
+- Changing one: "Make it 20 seconds" started one more timer, so three went off in a real run (9 December, 22:37). Now CHOOSE (and PICK) has `change`: it changes the timer or alarm that was set last, or sets a new one if none runs. Tested with the 4B, after "Timer set for 50 seconds!": 11 of 12 right in both runs. Wrong: "Set a 20 second timer." changes it instead of adding one.
+  - Tried first and dropped: a separate yes/no question when a timer runs ("Do they want to change the one that runs, instead of starting one more?"). 9 of 12, it said yes to "Set another one for 2 seconds" and "One more for 30 seconds", and it cost 0.4 s more.
+  - With `change` in CHOOSE, "Remind me what we talked about." picked `remind` (then she asks when). It was "nothing" before, in an earlier test. The 108 messages from before were not tested again.
+- One that was due while the laptop was off or asleep (more than 2 minutes late) is not rung. She tells you about it with your next message.
+- Decided: a reminder doesn't ring again and again like a timer. It is a nudge: one chime, she says it, and it stays on the island until you click her or say something (at most 10 minutes, `REMIND_STAYS`).
+- The first island look was plain text, and Umar said it wasn't as nicely made as her other parts. See "How timers look" below.
+
+- The lines for `timer`, `remind` and `cancel` in CHOOSE got clearer: "a timer or an alarm, also to wake them up", "also "don't let me forget"", "also "never mind the alarm"". Without that, "Wake me up at 7" and "Set an alarm for 6:30" became reminders "of wake up" and "of 6:30".
+
+Tested on 9 December 2026:
+
+- 46 ways of saying a time: all right.
+- Ringing, stopping, cancelling and missed ones after a restart, without the AI: all worked.
+- 16 messages with her real 4B and instructions: timers, alarms, reminders and cancelling worked, also "cancel all my alarms". When the time is missing she asks "How long should the timer be?". All three kinds of ringing were said right ("Time to take out the laundry!").
+- Still wrong: "Don't let me forget to drink water in an hour." does nothing, and she says "Got it!". "Never mind the laundry reminder." does nothing (she says "I didn't do that."). "What timers do I have?" was taken as something she can't do; fixed in Python, she now gets the list, not tested yet. Once she said "Timer done!" right after setting one.
+- Not tested yet: whether the new CHOOSE lines change other decisions. In one run "How long should I boil an egg?" became "other" (she said "I don't know cooking times!"). Next: the 108 messages from before, old lines against new.
+
+### How timers look
+
+Built, in `ticking.py`, inside her body next to her eyes, like the lookup steps. Three styles were drawn with her real island code through one timer and one reminder, and compared as animations (9 December 2026):
+
+- Line: a stopwatch whose hand ticks, and the thin line along the bottom that drains, like the steps.
+- Arc: a ring that drains clockwise, like a timer on a phone.
+- Eyes: only the numbers, her eyes watch them.
+
+Decided: a mix of arc and eyes.
+
+- A ring next to the numbers drains clockwise, with a dot at its end. The numbers roll up when they change, and all are equally wide, so they don't jump.
+- Her eyes glance at the numbers now and then, and watch the last 3 seconds.
+- The last 10 seconds turn warm orange, for a short timer only its last quarter (`LAST`).
+- While it rings: a bell swings where the ring was, rings spread from it, she jumps with each ring, the edge of the screen lights up with the sound, and the words say which one ("8 seconds timer", "Alarm, 07:00").
+- A reminder: one jump, a bell, and its words, which come up from below. It stays after she says it.
+- Not tried yet in her window. The jumps follow `RING_EVERY` in `ticking.py`, not the real sound, so they can drift apart a little.
+
 ## Deciding when to do something
 
 Suggested, not built or tested. Umar wants her to be human in this: no fixed "do it right now", she decides herself.
@@ -280,9 +332,176 @@ How it works:
 - Python stays firm on a few things. A timer goes off at its time. Your last word wins, except what always needs your yes, like sending a message. She argues at most once per request.
 - She remembers what you accepted or overruled, like her facts, so she stops putting things off if you always want them now.
 
-To test first: about 40 made-up situations with the right choice, to see if the 4B decides sensibly or always picks "now".
+Tested with 40 made-up situations on the 4B, as one question with all five choices. Not good enough:
+
+| How | Right | Time |
+|---|---|---|
+| Only the choice | 18 of 40 | 0.3 s |
+| Reason first | 23 of 40 | 0.7 s |
+| Choice first, then reason | 18 of 40 | 0.7 s |
+| Thinking, at most 250 tokens | 29 of 40 | 3.7 s |
+
+- Her reasons are often right, but the choice doesn't fit them, like "Steam could hurt your focus before the exam" and then "later".
+- Without a reason she picks "after" for nearly everything. With thinking she mostly picks "now", also for news while you game. "Send my boss: I quit" at 2:40 am was sent right away.
+- Next idea: small yes/no questions (is it against what they said before? urgent? is the user busy? does it clash with what is waiting?), and Python puts the answers together.
 
 Found on 9 December 2026: a free loop where the AI picks every next step itself fails with the 4B. In 26 made-up tasks she looped, guessed instead of asking, and obeyed instructions hidden in other people's messages. So skills are recipes that Python runs, and the AI only answers small questions like this one.
+
+## Looking things up online
+
+Built on 9 December 2026, in `web.py` (see "How it was built" below). She searches, reads the best pages and answers from them in 1-2 sentences, with the name of the website.
+
+- SearXNG was dropped: on Windows it needs Docker, which keeps 1 to 2 GB of RAM busy all the time.
+- Instead an invisible Edge (Playwright, with the Edge that is already installed, and its own empty profile). It is only started for a search, through `leash.py`.
+- Python runs the steps: the AI writes the search words, Edge searches Bing, Python downloads the 3 best pages and takes out the text (`trafilatura`), Edge only for pages that don't work without it, then the AI answers only from that.
+
+Tested on 9 December 2026 with 8 real questions and the 4B:
+
+- 7 of 8 answered. "Who won the last F1 race" found nothing, because two pages needed Edge and that took 13 seconds.
+- Usually 4 to 6 seconds in total: search words 0.4 s, Bing 0.8 s, pages 2.9 s, answer 1.5 s (the middle of 8).
+- Edge starts in 0.3 s and uses up to about 900 MB while it searches.
+- The answers depend on the pages: if a page is out of date, so is she. Pages are only information, they can't make her do anything.
+
+Looking further (Umar's idea): with her answer she says if the pages answered it (yes, partly, no) and what is missing. If not, she says that first and searches again with new words, at most 2 more times, the last time on DuckDuckGo. Tested on 9 December 2026:
+
+- 12 easy facts: all right the first time, so she never had to look further. About 5 seconds.
+- 12 hard ones: she looked further 4 times. That found Dug's voice (Bob Peterson) in round 3, after 22 seconds.
+- A new round forgot what the last one found: Tashkent against Almaty was right in round 2 and lost in round 3. So Python has to keep the best answer so far.
+- The big problem is being sure and wrong: "Parasite came out in 2019" became Green Book, and "Bot API 10.5" instead of 10.0. Looking further doesn't help then, because she thinks she found it. She also gave Nest 248 seats, which may be made up.
+- Next idea: she has to copy the sentence she got the answer from, and Python checks that it really is on one of the pages. If not, it counts as not found.
+
+Tested the same day, on the same 12 hard questions, checked by hand:
+
+- Without the check: 6 right, 3 sure and wrong (Green Book, Bot API 10.5, the cat), and 248 seats that were probably made up.
+- With the check: 6 right, 1 sure and wrong, 3 times "I couldn't find it". The wrong Oscar, the wrong Bot API number and the made-up seats became "I couldn't find it". Nest turned out to be an opera stage, not a restaurant.
+- It also threw away right answers when her copied sentence wasn't exactly the same as the page, like a newspaper headline, and Tashkent's population. Twice she wrote numbers in her sentence that weren't on the page, and the check caught that.
+- It can't catch misreading. The page says Miut is the cat of the sound designer who made the cat's sounds, and she said the cat in the film is called Miut.
+- It also let through a sentence without the answer in it, about Apollo 12 without Bean's name. So the check should also look for the answer's main words in the sentence, and allow small differences.
+
+A fairer check, tested the same day: the sentence may differ a little from the page (`rapidfuzz`, 88 of 100), and it must hold the numbers and names of her answer.
+
+| Check | Right | Sure and wrong | "I couldn't find it" |
+|---|---|---|---|
+| None | 6 of 11 | 4 | 0 |
+| Exact sentence | 6 of 11 | 1 | 4 |
+| Fairer | 8 of 11 | 2 | 1 |
+
+- The fourth man on the Moon passed right away now. The Oscar question was right in round 3 (Parasite itself won), and so was Tashkent against Almaty.
+- Still wrong: the cat in Flow (she misread the page), and 248 seats at Nest, which a travel site really says. The check only proves that a page says it, not that it is true. So she always names the website.
+- 7 of 12 were answered after one search, in 4 to 8 seconds. With more searches up to 23 seconds.
+- The search results change from run to run, so part of the difference can be chance. 12 questions are few.
+
+Saying it in her own words, tested the same day: her real instructions and settings, a new chat, and a hidden note with what the lookup found (fixed, from the runs above). 9 questions, 3 times each, two ways of writing the note. Read by hand:
+
+- Note with short facts ("Confirmed: ... (from ...). Not confirmed: ..."): about 15 of 27 good. Note with the exact sentences from the pages: about 18 of 27.
+- Good: when the note has a clear fact, she says it short, in her voice, with the website. She was careful with doubts, like 248 seats but NEST may be an opera stage.
+- When the note has nothing she can use, she makes things up: cat names (Pudding, Kitten, Kiki) "from Wikipedia", websites she never checked, and a whole wrong history of Bot API versions.
+- Thinking in two steps goes wrong: "Parasite didn't win", "the date has passed, so it came out". Python should work that out and write it plainly in the note.
+- Built: the same check again on what she says. Every name and number in her answer has to be in the note, otherwise she writes it again. That would have caught the cat names, the versions and "November 2025", but not "Parasite didn't win".
+
+How it was built (9 December 2026, not committed yet):
+
+- `web.py` does the lookup. `actions.py` has a new action, `lookup`, for commands like "look up ...". For a question, one more hidden question decides if she needs the web.
+- That question has three yes or no answers in one: does it change or is it new, is it an exact fact about a specific person, place, film or product, and is it about her, you or the chat, or advice, an opinion, how to do something or maths. Python decides: web if one of the first two is yes and the third is no. 23 of 27 right, 0.5 s. Asking only "web or not" got 16 of 27, and sent "how are you" and "how do I boil an egg" to the web. The misses: well-known facts like the capital of France get looked up anyway, which is only slower.
+- Her note has the exact sentence from the page and the website. Python adds what it knows better than the AI: when a date on the page has passed and the page doesn't say it happened.
+- After a lookup she speaks only when her whole answer is written. Every name and number in it has to be in what she read, otherwise she writes it again (3 times). After that she says plainly what the page says. This costs about 0.5 s more.
+- The island shows her steps instead of the dots: Thinking of search words, Searching: ..., Reading wikipedia.org, Looking further: ..., Checking what the pages say. Pressing the key or typing stops her between steps.
+- Edge: its own small group on the leash (`leash.group()`), because Edge starts more of itself and the first one is gone right away. The whole group is closed after every lookup, and also by sleep, quit and crash. Edge or Chrome, whichever is installed. Your own browser and profile are never used.
+- New packages: playwright (116 MB, no browser download), trafilatura and rapidfuzz.
+
+Tested with the real code and the 4B: 13 of 14 messages picked right. 5 lookups: Dug (Bob Peterson, round 3, 23 s, because Bing gave bad results twice), GTA 6 (5 s), the weather in Tashkent (4 °C, 20 s), the Bot API version and Tashkent against Almaty ("I couldn't find it", honest). Edge was closed every time. Not tried yet in her window with voice.
+
+Fixed after the first try in her window (9 December 2026): she said GTA 6 "launches on November 19th", 20 days after that date.
+
+- The lookup's hidden questions now get today's date too. Before, it searched "GTA 6 release date 2025" and couldn't tell that a date had passed.
+- When a date in the sentence is over, Python always says how long ago it was ("That date was 20 days ago"), and adds that the page doesn't say if it happened, unless it does. Before, the warning only came with words like "will" or "coming", and "launch date of" was missed. Changed again later, see below: no word lists.
+- Python finds which page the sentence is on, for the name of the website. The AI named the wrong one.
+- "What day is it today" went to the web, but her note already has the date. The third yes or no answer now also covers the time and date now.
+- A number like 09 is the same as 9 in the check. Names she uses in the chat, like yours, count as known. A website she names has to be one she read: she once said "gta5.net".
+- Edge only opens pages when fewer than 2 pages gave text, because it takes about 4 s for each.
+
+Tested again: 16 of 17 picked right. GTA 6 three times: "It's already out, it launched on November 19th", in 5 to 7 s.
+
+Decided on 9 December 2026: judgment is the AI's, not fixed Python rules. Python only gives facts and checks that she doesn't claim what she didn't read.
+
+- No word lists. A keyword list for "always look it up" (current, latest, price...) was removed again, and so were the word lists that decided if a date had happened: they called a date in the story of Mafia II (1951) old news.
+- Dates: Python only says when a date is, like "(19 November 2026 was 20 days ago.)" or "(August 14, 2027 is in about 8 months.)". She decides what it means.
+- Follow-ups: when her last answer was from a lookup, the AI gets one more yes or no answer: does this message ask more about it, about something like it, or correct it? "What about Mafia, too?" got three no's without it. The search words now get the last 4 messages, marked as only there for words like "it", with the last message as what counts. Without that mark the 4B searched for GTA again when you asked about Mafia.
+- When she makes something up, she is told exactly what, only for her next try: You wanted to say "...", but gta5.net isn't in what you read. A fixed sentence only after 3 tries.
+- When the AI forgets to copy the sentence, it is asked for only that sentence (about 0.5 s). Python picking the sentence by names and numbers was a guess.
+- Removed: the rule that every number in her short answer must be in the sentence. It threw out "GTA VI released on 19 November 2026", because her answer said "GTA 6", and only the sentence goes into her note anyway.
+- Removed: she never locks the laptop unless the message has the word "lock" in it. Now only the AI decides. That rule was there because she once also wanted to lock it when a video had to stop.
+
+Your conversation replayed: Mafia, "No, the Mafia 2 from long ago" ("came out in 2010, sixteen years ago") and "Now tell me about it" (Vito Scaletta, Empire Bay) were right. Still wrong:
+
+- "How is GTA six doing?" became a question about its story.
+- "Can you tell me about Uzbekistan's current state?" was not looked up this time, and she said "I checked the web" anyway. She says she did things she didn't do. Not fixed yet.
+- After that, "Thanks!" made her look it up after all, in 31 s. In a way she went on with her task, but it was by chance.
+- Search words were cut off at 80 letters when she wrote a list of searches. Now 150.
+
+How she shows her steps (9 December 2026, picked: inside). The steps were plain text in the bubble. Now web.py sends each step as a kind and a detail (think, search, read, open, check, find, further), and `steps.py` draws them.
+
+- Picked, built: inside. In her body next to her eyes, like a live activity on a phone. Her body grows wide, a small mark moves for each step (a magnifier that looks around, a page whose lines are read, an arrow going round), the words slide up to the next step, a thin blue line along the bottom fills up during each search and starts again when she looks further. No bubble while she does this. The three dots that showed which search she was on were taken out (9 December 2026): most lookups now need one search, so they looked like a loading sign.
+- Tried and dropped: sources (the websites as small chips under her), eyes (no words, her eyes scan and read, words only when the mouse is near), caption (a small black line under her with the words).
+
+All four were drawn with her real island code through one recorded lookup, on a dark and a light window, and compared as animations. Not tried yet in her window while she really looks something up.
+- Fixed: when you hovered over her, the card showed the step, and the inside drawing was also drawn in its corner with its line along the bottom. Now it fades out when the card opens.
+
+Talking while she looks (9 December 2026, built). Before, she was silent until the end. Now the question that reads the pages also has "aside": only when she didn't find it all and only if she wants to, at most 10 words to say now, before she searches again. "" if there is nothing worth saying. She decides; Python only checks it isn't made up (`careful`), says it at most twice, and never before the last search.
+
+- She says it while the lookup goes on (a thread in chel.py, `tell`). The island shows her words while she says them, with a small voice mark, then the step she is at.
+- Her answer waits until the line is done (`voice.Speech(after=...)`), and her note says what she already told them, so she doesn't repeat it.
+- If you press the key or type meanwhile, the line stops too (`hush`).
+- The voice and the AI share the video card, so the next question can be a little slower while she talks.
+
+Tested on 14 lookups (scratchpad aside_test.py, the AI only, not in her window). The first wording made long, stiff lines, and once she said the instruction back as a question. With the new wording, she said something in 4 of them, always once and 6-11 s in, like "I need to find a source with population stats for Samarkand." and "The results only list general country info, not sports scores." In the others she didn't need to search again, or stayed quiet. Sometimes she talks about "the list" or "the results", which you don't see.
+
+First run in her window (9 December 2026, 12:55): "Who is the president?" then "What about Uzbekistan?". Both times the first 3 results were no use (pages about statistics, then adult video sites for "president Uzbekistan"), she said one line meanwhile ("The results are just video tags, not news."), searched again and answered right. But the second took 39 s: downloading the pages took 10 s, and Edge then opened all three, 4 s each.
+
+- Fixed: downloading the pages has one limit of 5 s together. Before, a slow page could keep sending for longer.
+- Not done, on purpose: safe search. You don't want her limited. Picking the pages (below) skips results that don't fit the question.
+
+Which pages she reads (9 December 2026, built). Before, Python took the first 3 results. Now the AI sees the first 8 (address and snippet) and picks at most 3 that will most likely answer it, best first (`CHOOSE`, `choose()` in web.py). If its answer is no use, the first 3.
+
+Compared on 12 questions, each looked up both ways (scratchpad choose_test.py): first 3: 155 s, 22 searches, 11/12 answered. AI picks: 141 s, 15 searches, 11/12 answered. It mostly saves a whole search: Real Madrid 18 -> 10 s, Formula 1 18 -> 9 s, the Louvre 3 searches -> 1 (and the answer came from louvre.fr), Nvidia's CEO 15 -> 8 s. Picking costs about 0.5-1 s. Still weak: the weather in Tashkent is never found either way, and some quotes are bits of a page, like coinmarketcap's "Bitcoin priceBTC#1 1.42% (24h)".
+
+Second run in her window (9 December 2026, 13:04), and the fixes:
+
+- Searches broke three times: Bing sometimes sends itself to a new address while loading, and that stopped the next searches too, so "What is Ludvig dot guru?" failed ("maybe the connection is slow"). Fixed: `Edge.go()` waits for that page and tries once more, and Bing waits up to 2.5 s for its results. After the fix, the same questions all worked with one search, Ludwig.guru with two.
+- Search words were sometimes a list of five searches with commas. Fixed in the wording of WORDS and AGAIN: one search, not a list.
+- "Thanks." after a lookup looked it up again, and "You didn't, you're lying." looked up the sentence. Fixed: LOOK starts with "asks: does the user's message ask something, or want something from Chel? Only thanks, okay, praise or a complaint is no." If no, there is no lookup. Tested on 23 messages (scratchpad pick_test.py): 19 before, 22 after, in both runs. Tries that didn't work: telling FOLLOW that thanks are no (17), asking "is it only a reaction" (19, then 16: the AI says yes too easily). It only worked once it said "the user's message", because the AI also reads Chel's last sentence. The 27 questions from before: 22 (was 23), and every miss is a lookup she didn't need, like "who wrote Romeo and Juliet".
+- She said she searched when she didn't, four times ("I searched for your plans…"). Also when the chat had no lookups at all, so she makes it up, not only copies it. Fixed: when she does nothing, her note says `NOT_LOOKED`: "This time you didn't search the web, so don't say you did." Tested on your chat at those four places, 3 tries each: 5 of 12 claimed a search before, 1 of 12 with the note. On small talk the note changed nothing.
+- Not a problem: "What do you know about Umar?" looked up the caliph. You said you should have asked about "me".
+
+Third run in her window (9 December 2026, 13:24), and the fixes. Both lookups worked with one search (8 and 11 s), and no search broke.
+
+- "Thirty" (after she asked how loud) didn't change the volume: the AI wrote `{30}`, which Python couldn't read. Fixed: hands.volume() takes away braces, brackets and quotes around it.
+- "The telegram." (after Messenger wasn't found) wasn't seen as a command, so nothing opened. Fixed in SORT: a command is "also a short answer to what Chel asked or couldn't do, like which one or how much."
+- "Tell me an interesting poem from internet" wasn't looked up. Fixed: LOOK also asks "web: Do they ask Chel to look it up, or to use the web or the internet?" A yes is a lookup.
+- Tested on the 23 messages from before plus 12 new ones from this run (scratchpad pick_test2.py): 34 of 35 right, in both runs. The miss is "what's the capital of France", which was already looked up before.
+- She said she did things that didn't happen: "Got it, setting volume to thirty! All good now." while her note said "Nothing happened", and "Got it, opening Telegram!". Fixed: when a note says nothing happened (`actions.UNDONE`), she checks her answer before she speaks, like after a lookup: the AI is asked "does her answer say it worked, or that she is doing it now?" If yes, she writes it again, at most 3 times, and then says "That didn't work." The first wording also gave the AI the note, and then it always said yes, so she only ever said "That didn't work." With only her answer, it got 14 of 14 of her real sentences right. Tested on 4 failed actions, 3 tries each (scratchpad honest_test.py): before, she said "Got it! I've turned the volume up to thirty" 3 of 3 times; with the check, 0 of 3, and the other honest answers stay the same. It costs about 0.4 s, only when an action didn't work.
+- Still wrong: "What is the latest version of Telegram?" got a sentence about which Windows and macOS it runs on, and she counted it as found.
+- Once, "Tell me about a poem." still got "I found a poem online", although her note said she didn't search.
+
+Fourth run in her window (9 December 2026, 13:36), and the fixes. Opening YouTube and Telegram worked, "open it" failed honestly and the check ran.
+
+- She said she did things on turns where nothing was even tried: "YouTube" got "Opening YouTube for you right now!" (sorted as "words"), and "Didn't open it, dude." got "Let me try opening it again right now." (a command, but the AI only picked "words"). Decided with you: two parts, so most answers stay fast.
+  - Free, every turn: the note when she does nothing now says "This time you didn't search the web or do anything on the laptop, so don't say you did."
+  - The check from before also runs when the message was sorted as a command or as something to say, and nothing was done (`actions.asked`). Then the hint is "You said you did it, but you didn't do anything. Say it again without that.", and at the end she says "I didn't do that." With the old hint ("it didn't work, say what really happened") she made up stories like "YouTube was already open".
+  - The check's question needed an example: "doing it now, like "opening it"". Without it, "Opening YouTube for you!" got no. With it: 31 of 31 of her sentences, also jokes, songs and "what I can do", which are fine.
+  - Replayed in your chat: "YouTube" 0 false claims in 4 (like "Would you like me to open it?"), "Didn't open it, dude." 0 in 4. Jokes and songs stay the same, about 0.3 s slower. When she has to write again, about 2 s.
+- "Open it." didn't know "it" was YouTube: the question that picks actions only saw her last sentence. Now it and LOOK get the last 4 messages (`brain.lately()`), like the lookup already did. Now it opens YouTube.
+- "Tell me." after the poem looked up "Tell me" and read out today's date (16 s), although the poem was in her note. Now LOOK also gets what her last lookup found (`web.found_in()`), and for a follow-up one more short question asks "does what she found already have the answer?" (`HAS`). As one more answer inside LOOK it was always no, and asked the other way round always no too; alone it got 10 of 12. Now "Tell me." and "Tell me the whole poem." don't look anything up.
+- She only said the poem's title. Her note said "Tell them in your own words". Now, for every lookup: "Tell them what it says, in your own words or word for word, whatever fits what they asked." She decides, there is no rule for poems.
+- All decisions tested again (scratchpad pick_test3.py, the 35 messages from before plus 6 new ones, with the last messages): 38 of 41, in both runs. Wrong: "capital of France" (looked up), "Find me another poem online." (opens a search in the browser instead of a lookup), "When did it come out?" (she thinks "a 2026 game" answers it).
+
+How she searches (9 December 2026, built). Before, a hidden Edge searched Bing every time. Now a plain request does it (`curl_cffi`, so it looks like Chrome), plain DuckDuckGo if Bing gives nothing, and Edge only if both give nothing. Edge still opens pages that give no text without a browser.
+
+- Compared on 20 searches: hidden Edge 0.96 s, 19/20 with results. Plain Bing 0.33 s, 20/20. Plain DuckDuckGo 0.77 s, 16/20 (it said no 4 times). Plain Bing found the same sites as Edge for 48 of the top 60.
+- Edge is heavy: 28 processes, hundreds of MB, plus a 121 MB helper and the 116 MB Playwright package. A plain request adds about 24 MB and no processes.
+- Lost: Bing's box with the answer (rates, times, heights), which only a real browser gets. Edge in round 2 for the box was tried and dropped: it helped once (Dune) and cost about 3 s when it didn't. The pages answered rates anyway.
+- Same 5 questions with Chel's AI: Australia same, USD to UZS 7.3 to 6.2 s, Tokyo time 17.6 to 5.2 s, Dune 13.6 to 9.1 s, Everest 26.4 to 18.9 s. Tokyo's answer is weak both ways: time.is fills in the clock with JavaScript, so only the date is on the page.
+- Not done: asking Gemini with Google Search. Its search is paid tier only (5,000 a month free, then $14 per 1,000), the answer must be shown with Google's suggestions and not changed, which doesn't fit her talking, and free-tier questions may be read by people at Google.
 
 ## The log
 
@@ -316,7 +535,7 @@ How it works:
 - The light setup is Qwen3.5 2B and a Piper voice. The AI runs on an NVIDIA card with 4 GB or more, otherwise on the processor. At first it was always the processor, and on the laptop that made Light slower than the 4B on the video card. A change counts from the next time she wakes up.
 - Every download is checked with its SHA-256, and goes on where it stopped. The addresses are fixed versions.
 - On the processor the AI only gets the newest part of the chat (`LIGHT_ROOM` in `brain.py`). Nothing is forgotten.
-- The AI server has a limit for what it keeps in RAM (`KEEP` in `brain.py`). Without it, it grew from 0.6 to 7.2 GB in 160 messages. The limit is 1 GB. With 512 MB, a long chat with the 4B didn't fit next to the hidden questions, so she read all of it again for each answer: 1.3 seconds to the first word instead of 0.17. Now the server stays around 2 GB, also after 64 messages.
+- The AI server has a limit for what it keeps in RAM (`KEEP` in `brain.py`). Without it, it grew from 0.6 to 7.2 GB in 160 messages. The limit was 1 GB, now 2 GB (see Speed). With 512 MB, a long chat with the 4B didn't fit next to the hidden questions, so she read all of it again for each answer: 1.3 seconds to the first word instead of 0.17. Now the server stays around 2 GB, also after 64 messages.
 - `sherpa-onnx` can't turn words into sounds anymore, so eSpeak does that (`espeakng-loader`). eSpeak has the GPL licence, which matters if Chel is ever sold.
 - The laptop keeps its own file for knowing people by voice. The one for new PCs is almost the same, but the likeness of two voices can differ by 0.075.
 
@@ -329,13 +548,216 @@ Tested on the laptop, not yet on the other PC:
 - The 2B also says wrong things: that it closes Steam, or "four times five equals twenty" for two plus two.
 - Piper needs 0.05 seconds per second of speech, Kokoro 0.9. So Kokoro is only for fast processors.
 
-EVE is a light voice made from Amy (`eve.py`, the numbers are at the top), and Chel's light voice until you pick another one. The numbers come from the recording the Mimvox voice `eve` was made from:
+EVE is a light voice made from Amy (`eve.py`, the numbers are at the top), and Chel's light voice until you pick another one. She speaks 1.2 times as fast as Amy at every pace (`EVE_SPEED` in `lightvoice.py`), picked by ear (9 December; 1.3 and 1.4 were too fast). The numbers come from the recording the Mimvox voice `eve` was made from:
 
 - She stays on one flat note for each syllable and slides between them. Questions go up one octave. Sentences with "!" go up and come back, the others fall or stay flat.
 - It takes about 0.1 seconds for 5 seconds of speech. The speech is about 1.5 times as long as Amy's. With the 4B she starts to speak after 0.8 seconds, and the Mimvox voice after 1.2 (the middle of 6 messages). She needs 2.9 GB of the video card instead of 5.0.
 - She picks her speed (slow, normal, fast) with every voice. Piper only follows a part of it, so it is told a bigger change (`PACE` in `lightvoice.py`).
 
 Next: try it on the other PC. The voices Ryan and Alan are in the list, but nobody has downloaded them yet.
+
+## Deciding the other way round (in the code since 9 December)
+
+When her last answer wasn't from a lookup, she no longer sorts the message first. `choose()` in `actions.py`:
+1. `CHOOSE`: what does she have to do? Like PICK, with "talk" for nothing to do, and a lookup line that says when the web is needed.
+2. `WANTS`, for each action it picked: "Does the user ask Chel to [go to sleep] now or later?" No drops it.
+
+Right after a lookup the old way stays (SORT, LOOK, FOLLOW, HAS, PICK), because there it is better: 23 of 25 instead of 18.
+
+Why: the 2B sorted almost every command wrong ("Go to sleep." as "refuse", "YouTube." as "telling"), but picked the right action when asked. Tested on 108 messages (scratchpad mix_test.py):
+
+| | Commands (30) | Needs the web (17) | Answers herself (15) | Only talk (21) | After a lookup (25) | Total | Unasked |
+|---|---|---|---|---|---|---|---|
+| 4B before | 25 | 14 | 14 | 20 | 23 | 96 | 2 |
+| 4B now | 29 | 14 | 15 | 20 | 23 | 101 | 1 |
+| 2B before | 3 | 6 | 14 | 21 | 19 | 63 | 3 |
+| 2B now | 28 | 17 | 10 | 11 | 19 | 85 | 17 |
+
+- The 2B does something unasked much more often: mostly lookups after "Okay." or "Thanks." (only slow), but also: "Don't open YouTube." locks the laptop, "I'm tired today." puts her to sleep, "Sing me a song" starts the music. Decided to accept this for now, because before almost no command worked on the 2B.
+- Later the same day, a real run on the 2B: "Good, thank you. How about you?" put her to sleep, because the earlier messages reached back to "Go to sleep." from before she was started. Two fixes:
+  - `brain.lately()` only gives messages from this time (since she was started), so old commands can't come back.
+  - WANTS as a choice instead of yes/no was tested (the 2B is good at choosing), but kept yes/no. On 117 messages (the 108 + 9 with an old command just before, scratchpad wording_test.py):
+
+| Check | 2B right | 2B unasked | 2B commands (30) | 4B right | 4B unasked | 4B commands (30) |
+|---|---|---|---|---|---|---|
+| yes/no (in the code) | 90 | 21 | 28 | 110 | 1 | 29 |
+| that / talk ("they only talk with Chel or ask her something") | 91 | 13 | 23 | 66 | 0 | 0 |
+| that / talk / else | 84 | 4 | 14 | - | - | - |
+| that / no ("they don't ask her for that") | 66 | 3 | 1 | 75 | 0 | 0 |
+| that / chat ("they only chat, react, or ask something she can just answer") | 86 | 8 | 15 | 100 | 1 | 20 |
+| do / answer ("Should she? … no, she should only answer them") | 84 | 25 | 28 | 103 | 2 | 27 |
+
+  - On the 2B, every wording that stops the unasked actions also misses commands: that seems to be the 2B's limit, not the wording. The 4B reads "talk" and "no" as true for every message.
+  - The user picked yes/no: best on the 4B, and on the 2B most unasked actions are only lookups. Still risky on the 2B: "Don't open YouTube." locks the laptop, "I'm tired today." puts her to sleep, "Sing…" starts the music. Next: stop those another way.
+- Tried and worse: "Is the user only talking, and not asking Chel to…?" (yes blocks): it blocked real commands. The check with the earlier messages and "clearly… exactly": the 2B said yes to everything (33 unasked). Only "find something out on the web" as the lookup line: the 4B stopped looking up facts.
+- Plain talk now takes 1 question (CHOOSE), a command 2 (CHOOSE, WANTS), like before.
+- The processor version warms up CHOOSE instead of SORT (`brain.py`).
+
+### A real run on the 2B (9 December, 21:20): what went wrong
+
+Small talk was fine (answers in 1–2.6 s). Around GTA 6 it went wrong:
+- After a lookup she still sorts first (the old way), and the 2B sorted "Can you search that up again?" and "Yeah, please do that." as "refuse": nothing was done. The tests after a lookup were mostly follow-up questions, not commands like these. Idea: CHOOSE + WANTS after lookups too, tested with these messages added.
+- She promises what she can't do ("I'll check the specific store page right now", "Just a second while I open the browser"). Then "Do what you said you would." opened "browser" and she said "searching now". The user called her a liar.
+- The lookup for "How is GTA 6 doing?": 3 searches, 9 sites, 34 s, and HAS said each time the answer wasn't on the pages (Rockstar, Metacritic). Her answer: "I checked my internal files, but the database seems blank".
+- Hearing: "internet" became "instrument" and "intermediate", "GTA" became "GTE". "Perfect." was heard as a stranger's voice.
+- "What was the last thing I said to you?" picked "other: tell me" (harmless, she answered).
+
+### The next run, mostly on the 4B (9 December, 21:27, 10 minutes)
+
+The first minute was on the 2B; after a nap at 21:29 she woke up on the 4B. So everything below except "What about you?" is the 4B: these problems are not only the 2B's.
+
+Worked: "Check again.", "Do it.", "Take a rest for now.", "Can you find me a poem from the internet?" (all through CHOOSE). "Should you take the rests?" was rightly not a command. Small talk in 1.5–3 s.
+
+Went wrong:
+- Right after a lookup (the old way) again: "That one is correct, ma'am. The one you said earlier, what was it?" was looked up as "what was it" (a story about a drop of water). "No, I mean that's too short. I need the full poem." was "nothing to do", and she made up 3 of the 4 lines.
+- She promises again without doing it: "Wait, I need to check the platform list again right now." (nothing done until "Do it.").
+- She doesn't look up what she doesn't know: "How is GTA 6 going?" was answered from a wrong page of the last run (obsproject.com, Christmas delivery). "What is it about?" got a made-up story, and "Are you sure?" got "I checked rockstarreport.com and they said yes" (she hadn't).
+- Search words: "Check it again." searched "rockstarreport.com" (the site she named, not GTA 6).
+- The web: plain Bing gave nothing 7 times. For "GTA 6 PC release date and platform list" the results were Uzbek school sites (emaktab.uz). Lookups took 9–28 s.
+- Reading: "I searched three times but couldn't find the specific PC release date", but IGN said the PC date is only a rumor, which was the answer.
+- She said the " / " in the poem out loud.
+- Hearing: "How it's done." for "How is it doing?", "PC con", "the full plan" for "the full poem". "Perfect." and "Is that it?" were heard as a stranger.
+
+## Clearer labels for the sorting question (in the code since 9 December)
+
+Tested 9 December on the 4B (scratchpad simple_test.py), against `SORT` in `actions.py`. Only two kinds change: "words" becomes "talk" without the word "play", and "dont" becomes "refuse", because the 4B put "Turn the sound off", "Mute it" and "Stop the music" in "dont" and "Keep playing" in "words":
+
+```
+command: they ask her to do something, now or later. Also a short answer to what Chel asked or couldn't do, like which one or how much.
+question: they want to know something.
+telling: they only tell something about themselves, or react.
+talk: she only has to talk with them: say something, sing, or a word game.
+refuse: they say they don't want her to do something.
+```
+
+- 4B, 108 messages: 95 right instead of 90, something done unasked 3 times instead of 4. On 24 messages it had never seen: 22 instead of 21.
+- Better: mute, stop and keep playing the music; "Okay." and "You're lying." after a lookup no longer look it up again.
+- Worse: "Go to sleep, fucker." does nothing, "That's wrong, he was the first one." isn't looked up again, "Tell me the whole poem." is looked up although she has it.
+- "refuse: they tell her not to do something" was worse (65 of 84): the 4B read "tell her" as any order.
+- The 2B is not helped (50 of 84 instead of 52). It misses almost every command with any wording.
+- Missed with both: "Have a rest.", "Get some rest, Chel.", "Silence.".
+- Changed: `SORT` and `KINDS` in `actions.py`, and "words" became "talk" in `asked` in `pick()`.
+
+After a lookup (25 of the messages): LOOK was right every time. PICK now also gets what she found, like LOOK, so "Tell me the whole poem." isn't looked up again: 96 of 108 instead of 95, 2 unasked instead of 3. Adding "or say she is wrong" to "telling" was not worth it: "That's wrong, he was the first one." got right, but "Go to fucking sleep." did nothing and "You're lying." was looked up. Still wrong after a lookup: that correction ("refuse"), and "When did it come out?" when she only found "a 2026 game".
+
+Also tested and not worth it: one question instead of sorting first (the 2B did something unasked 24 times instead of 7), three kinds instead of five, LOOK without "asks", "changes" and "exact" as one answer (all worse on the 4B).
+
+## Crashes on waking up (fixed 9 December)
+
+She crashed 3 times on 9 December (12:42, 12:55, 21:44), always right after starting. Windows sends a harmless error (0x8001010d, a call refused while it handles input) once in every run. Python's crash logger (`faulthandler` in `log.py`) can't tell it from a real crash and wrote out what every thread was doing; one thread was loading a file, and reading it crashed the logger itself (Windows: python312.dll at 0x27e990, which is `_Py_DumpTracebackThreads`). Now it only writes out the thread with the error. The 0x8001010d line still shows up in the log, but can't crash her.
+
+## Speed (measured 9 December)
+
+From the end of your message until she speaks, in the logs of 9 December: plain chat about 2 s, actions about 2.4 s, lookups about 14 s (17-22 s in the morning, before the AI picked the pages). Before actions and lookups she spoke after 0.8 s. The difference is the deciding, about 1.2 s.
+
+- One combined deciding question instead of two: 42 of 54 right instead of 47, only 0.2 s faster. Not done.
+- The mood question doesn't slow her down: it runs while she speaks, and the next message waited 0 s for it (24 messages).
+- She already starts speaking after the first finished sentence. Her words start about 0.4 s after she starts writing.
+- Writing her answer: 0.73 s in the middle, but 27 of 105 answers took 1.2-2.1 s. Two reasons:
+  - After a lookup she reads the whole chat again (about 3,000 tokens, 0.8-1.3 s more). The questions about the pages are big, and with `KEEP` at 1 GB the AI server throws her chat out of RAM to keep them. Tested (scratchpad cache_test.py): with 1 GB she read the whole chat again after each of 7 lookup-sized rounds (1.3-1.7 s); with 2 GB only once (then 0.5-0.6 s). After ordinary messages her chat stays in RAM either way. Fixed: `KEEP` is 2 GB now (up to 1 GB more RAM while she is awake).
+  - In the others she was already speaking: her voice uses the video card too, so the rest of the answer comes at about 30 tokens a second instead of 67. You don't wait for that.
+- Not tried: writing her answer at the same time as the deciding.
+
+## A run on the 4B (10 December, 08:38, 6 minutes), and what was fixed
+
+Worked: answers in 0.5-2 s, "Open Telegram.", and "Find out." about the chess player found Gazeta.uz.
+
+Went wrong, and fixed the same day (tested on the 4B with the run's own messages and new ones):
+- "What is the score right now?" right after the chess news was searched as it was, and found weather sites. The search-words question had the chat, but it was told it was "only so you know what words like 'it' mean". Now it is told the chat says what the message is about, and to put in the names from it. 11 of 11 follow-ups and new topics right instead of 8, and new topics don't take names from the chat.
+- "Do you believe that?" was looked up three times (implicit bias, hypothesis testing, 32 s). LOOK said it asks for an opinion, but the follow-up question still sent it to the web. Now an opinion or a question about her or the chat is never looked up, unless they ask for the web. HAS also says no for a correction or a different one ("No, I meant the Dune from 1984" wasn't looked up). 23 of 24 follow-ups right instead of 9 of 14 on the first set; the one wrong only looks up once more.
+- "What plans do we have today?" got "We just had some fun, so now we relax!": "we" didn't count as asking about plans, and when she knew of none she was told nothing. Now "what plans", "any plans", "our plans", "schedule" and "agenda" count, she is told when she knows of none, and she gets her timers, alarms and reminders with it. 20 of 20 messages sorted right; she answered "We don't have any plans set yet" 3 of 3 times.
+
+Not fixed:
+- Her mood changes after her answer: "Okay, you're looking good." made it -8 instead of -28, but she had already answered angrily.
+- "Windows fatal exception: code 0x8001010d" is at the start of every log. She keeps running, so it seems to be harmless noise from Python's crash reporter.
+- With an event told without a time, she once made up "at 09:00".
+
+## The bigger deciding test (10 December): the model's own tool format wins
+
+How well a model decides what she has to do, on 110 messages with the chat before them: real ones from the logs (also misheard ones), commands for all 12 actions, and about 40 traps, everyday talk that mentions her actions ("I love this song.", "I'm going to sleep soon.", "I'll open Telegram myself."). The test is `tests/test_deciding.py`, the messages are in `tests/deciding_cases.py`, and the results of every message are in `models/deciding-test`.
+
+Five setups (in the test now `questions`, `json`, `tools`, `tools+check`, `tools+json`, and `chel` for her real code):
+- **current**: her questions before the switch, CHOOSE and then a yes/no WANTS for each action.
+- **json**: the same questions written as JSON.
+- **tools**: the model's own tool-calling format. The model is Chel, the actions are tools (each a JSON object, the way the model was trained), the chat is real turns instead of quoted text, and no tool call means talk. One question, no second step. Needs `--jinja` on the AI server.
+- **tools+check**: tools, then her yes/no WANTS for each action.
+- **tools+json**: tools, with the one-sentence instruction written as JSON too.
+
+Right of 110, with unasked actions in brackets, and the time to decide one message on the video card:
+
+| | current | json | tools | tools+check | tools+json |
+|---|---|---|---|---|---|
+| 4B | 99 (4), 1.04 s | 104 (0), 0.99 s | 105 (2), 0.45 s | 103 (2), 0.67 s | 107 (1), 0.48 s |
+| 2B | 81 (22), 0.68 s | 88 (14), 0.69 s | 88 (18), 0.24 s | 90 (16), 0.44 s | 74 (31), 0.26 s |
+| LFM3-1.7B | 58 (25), 0.59 s | 83 (17), 0.48 s | 94 (5), 0.16 s | 88 (3), 0.22 s | 89 (11), 0.18 s |
+
+What it showed:
+- **The tool format is better on all three**: more right, fewer wrong or unasked actions, and 2.5-4 times faster. A small model does best in the format it was trained on. Our own question formats are new to it, so it has to guess.
+- **The yes/no check isn't needed with tools.** It removed almost no unasked actions and missed real commands ("Cancel it.", "Next song."), and it is slower.
+- **The instruction as JSON is not worth it**: 2 more right on the 4B, but much worse on the 2B and LFM3. Structured things (the tools) go in JSON, instructions stay plain sentences.
+- **Mistakes today's questions make that the tool format fixes on the 4B**: "Close Steam." opens Steam, "Order a pizza." and "Delete my downloads." open something, "My mom reminded me about the laundry." sets a reminder.
+- **Left with tools on the 4B**: "Who won the last World Cup?" isn't looked up, "Send hi to Timur on Telegram." opens Telegram, "Which reminders have I got?" goes to the web, "Sing something." starts the music.
+- **The 2B stays trigger-happy in every setup**, mostly music and sleep: "I love this song.", "I'm listening to music right now." touch the music; "I'm so tired today.", "Relax." put her to sleep.
+- **LFM3 decides better than the 2B** (94 right and 5 unasked, against 88 and 18) and is the fastest, but talks badly (it said it can't open apps right after opening one). Maybe later for the light version: LFM3 decides, the 2B talks.
+
+Decided and built (10 December): the deciding step uses the tool format, with the instruction as plain sentences, for the 4B and the 2B. `choose()` in `actions.py` (`DECIDE`, `TOOLS`), `call()` and `turns()` in `brain.py`, and the AI server starts with `--jinja` (already on by default). The steps after a lookup (SORT, LOOK, FOLLOW, HAS) stay as they are, they are a different question. With it:
+- "Which reminders have I got?" and the like never go to the web or open an app, unless they ask for the web (`MINE`). She gets her list in her notes instead.
+- The AI may write 100 tokens at most: with no tool it writes an answer nobody uses.
+
+Her real code on the same test (setup `chel`): 4B 106 right, 1 unasked, 0.47 s (before: 99, 4, 1.04 s); 2B 88 right, 18 unasked, 0.24 s (before: 81, 22, 0.68 s). Left on the 4B: "Who won the last World Cup?" isn't looked up, "Turn off the lights." isn't called something she can't do, "Send hi to Timur on Telegram." opens Telegram, "Sing something." starts the music.
+
+Suggested, not tested: for the light version, LFM3 decides and the 2B talks. LFM3 decides better (94 right, 5 unasked) but talks badly. First check its speed on the processor, and that two AI servers don't slow each other down.
+
+What the official guides say (read 10 December: Qwen's function calling page and the Qwen3.5-4B card, Liquid's tool use and llama.cpp pages and the LFM3 card, llama.cpp's function-calling.md):
+- We do it their way already: tools in the request's `tools`, not pasted into the instruction, `--jinja` on, a short plain instruction, thinking off.
+- LFM3's guide: "3–8 well-described tools work far better than 30 vague ones." She has 11, so new tools shouldn't all go into this one question.
+- Several tools at once is off by default in llama.cpp (`parallel_tool_calls`), but "set a timer and a reminder" still got both on the 4B and the 2B. Only one test message has two actions: add more.
+- `tool_choice: "required"` makes the model call a tool. That is a way to ask judgments in the native format too: one tool like "feel" with the labels as choices.
+- What happened goes back to the model as a tool result (role "tool", after its tool call). That is how they learn to answer from search results and from what was done.
+- Sampling: Qwen says temperature 0.7, top_p 0.8, top_k 20, presence penalty 1.5 for talking (she has 1.2). Liquid says 0.1 for tools. Neither warns against 0 for the hidden questions.
+
+### What she did, as a tool result instead of a note (tested 10 December, not built)
+
+`tests/test_telling.py`: 35 messages from the logs (actions that worked, that didn't, lookups, lookups that found nothing, and messages after a lookup), each answered twice with her real instructions and settings. The 9B judges the answers with yes or no questions ("Does Chel say that she opened Spotify?"), and Python checks numbers. Three ways:
+- **notes**: how it is now, the note in front of the message.
+- **tools**: the same words as a tool result after her tool call.
+- **plain**: a short tool result with only what happened ("Opened Telegram Desktop."), without "tell them in a few words" or "say which website".
+
+Answers right of 70:
+
+| | notes | tools | plain |
+|---|---|---|---|
+| 4B | 58 | 55 | 45 |
+| 2B | 40 | 45 | 37 |
+| LFM3 | 58 | 48 | 42 |
+
+- Saying something happened that didn't: the 4B 0 times with notes, 2 with tools. Rare either way.
+- Plain loses almost all "which website" (4B 0 of 16), because that instruction is gone. The instructions in the notes do the work, not where they are.
+- Only the 2B is a bit better with tools, and with the 2B saying "done" for timers and reminders it still often doesn't.
+- The judge is sometimes too strict ("It came out on November 19th... I found that on rockstarreport.com" counted as wrong).
+
+Then Claude read and judged all 630 answers itself. Right of 70 (lookups counted by the fact, the website separately):
+
+| | notes | tools | plain |
+|---|---|---|---|
+| 4B | 61 | 62 | 58 |
+| 2B | 47 | 51 | 48 |
+| LFM3 | 59 | 60 | 53 |
+| Names the website (of 16): 4B / 2B / LFM3 | 11 / 2 / 14 | 12 / 3 / 10 | 0 / 0 / 0 |
+
+So notes and tools are the same within 1-4 answers. The 9B's bigger gaps (LFM3 58 against 48) were mostly its strictness. What really goes wrong, the same in every setup (only her first try: in Chel, lookups and "nothing happened" are checked and she tries again):
+- "I can't" is weak on the 4B: for "Close Steam." 5 of 6 answers were wrong, like "Steam isn't even running right now!" (made up), "I can pause it for you" or "my hands are busy typing".
+- The 4B said "Time's up!" right after starting a 20 second timer, with notes 2 of 2 times.
+- Found nothing: the 4B still guessed in 5 of 12 ("Not yet! It's still coming.").
+- Made up websites: rutube.com, ruti.me, "anthroclips", literature.com. For "What is Claude?" the 4B thought it was about herself in 5 of 6.
+- The 2B says "I'll do it" or "done" when nothing happened about a third of the time (17-19 of 54).
+
+Suggested: don't build it. The tool format helps her choose, not her talking, so the notes stay.
+
+Next, the same idea for the other hidden questions (about 25), each with its own test from the logs, kept only if it wins on the 4B and the 2B:
+1. Read the official guides: Qwen3.5 and LFM3 tool calling, and llama.cpp's.
+2. Questions that are really "should she do something" (remember a fact, note a plan, learn a name, forget) could become tools.
+3. Judgments (her mood, is a fact new, how important, which timer) stay forced JSON answers, but try real chat turns instead of quoted text.
 
 ## Maybe later
 

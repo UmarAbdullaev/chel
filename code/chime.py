@@ -102,8 +102,16 @@ def play(name):
     threading.Thread(target=play_now, args=(name,), daemon=True).start()
 
 
-def play_now(name):
-    """If something does not work, nothing happens: she works without sounds too."""
+def play_through(name):
+    """Play a sound and wait until it is done, like for a timer that rings again and again."""
+    if card := play_now(name, keeping=False):
+        threading.Thread(target=keep, args=(card,), daemon=True).start()
+
+
+def play_now(name, keeping=True):
+    """If something does not work, nothing happens: she works without sounds too.
+
+    keeping: wait here while the sound card stays open. Otherwise it returns the sound card, for keep()."""
     try:
         with wave.open(str(SOUNDS / f"{name}.wav")) as file:
             kind = file.getnchannels(), file.getsampwidth(), file.getframerate()
@@ -114,6 +122,9 @@ def play_now(name):
                 idle.remove(card)
         card = card or Card(*kind)
     except (OSError, EOFError, wave.Error):
-        return
+        return None
     card.play(data)
+    if not keeping:
+        return card
     keep(card)
+    return None

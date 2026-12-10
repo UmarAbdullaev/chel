@@ -24,6 +24,12 @@ SPEAKERS = {"bella": (1, "Bella", "en-us"), "nicole": (2, "Nicole", "en-us"), "s
             "george": (9, "George", "en-gb"), "lewis": (10, "Lewis", "en-gb")}
 PACE = 1.5  # Piper only follows a part of a speed change, so it is told a bigger one
 EVE = "eve", "amy"  # this voice is made from that one, see eve.py. So it needs no file of its own
+EVE_SPEED = 1.2  # how much faster EVE speaks than the voice she is made from, at every pace. Her stretched vowels make her slow
+# Voices with a speaker for each emotion, like fortune-multi: which speakers fit each of her emotions, best first.
+# Speakers are found by name, so a voice without these names stays on its first speaker.
+EMOTION_SPEAKERS = {"happy": ["joy", "happy"], "playful": ["joy", "happy"], "sad": ["sad"], "angry": ["angry"],
+                    "surprised": ["suprised", "surprised"]}  # "suprised" is how fortune-multi spells it
+NORMAL_SPEAKERS = ["normal", "neutral"]
 CLAUSE = re.compile(r"((?:[^.,;:!?…]|[.,:](?=\w))+)([.,;:!?…]*)")  # words, and the marks after them. "3.5" is one word
 
 espeak = None
@@ -100,15 +106,17 @@ class Light:
         voice = EVE[1] if voice == EVE[0] else voice
         kokoro = voice.startswith("kokoro-") and voice.removeprefix("kokoro-") in SPEAKERS
         folder = KOKORO if kokoro else parts.ALL[voice].path if voice in parts.ALL else FOLDER / voice
-        self.speaker, self.language = 0, "en-us"
+        self.speaker, self.language, self.speakers = 0, "en-us", {}
         if kokoro:
             self.speaker, _, self.language = SPEAKERS[voice.removeprefix("kokoro-")]
             file = folder / "model.int8.onnx"
         else:
             file = next(folder.glob("*.onnx"), folder / "missing.onnx")
             try:
-                self.language = json.loads(file.with_name(file.name + ".json").read_text(encoding="utf-8"))["espeak"]["voice"]
-            except (OSError, ValueError, KeyError, TypeError):
+                about = json.loads(file.with_name(file.name + ".json").read_text(encoding="utf-8"))
+                self.language = about["espeak"]["voice"]
+                self.speakers = {str(name).lower(): int(id) for name, id in (about.get("speaker_id_map") or {}).items()}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 pass
         if folder == self.loaded:
             return
@@ -123,27 +131,34 @@ class Light:
             model=sherpa_onnx.OfflineTtsModelConfig(**model, num_threads=THREADS)))
         self.rate, self.loaded, self.kokoro = self.model.sample_rate, folder, kokoro
 
-    def make(self, text, voice, speed, stopped):
-        """Make the speech for one sentence. Returns the sound."""
+    def pick(self, emotion):
+        """The speaker for this emotion, in a voice that has one per emotion. Else the voice's own."""
+        if self.kokoro or not self.speakers:
+            return self.speaker
+        names = EMOTION_SPEAKERS.get(emotion, []) + NORMAL_SPEAKERS
+        return next((self.speakers[name] for name in names if name in self.speakers), self.speaker)
+
+    def make(self, text, voice, speed, stopped, emotion="neutral"):
+        """Make the speech for one sentence, in her emotion if the voice can do it. Returns the sound."""
         self.load(voice)
         if voice != EVE[0]:
-            return self.read(text, speed, stopped)
+            return self.read(text, speed, stopped, self.pick(emotion))
         made = [np.zeros(0, np.float32)]
         for one in eve.sentences(text):
-            sound = self.read(one, speed, stopped)
+            sound = self.read(one, speed * EVE_SPEED, stopped)
             if stopped():
                 break
             made.append(eve.change(sound, self.rate, eve.ending(one)))
         return np.concatenate(made)
 
-    def read(self, text, speed, stopped):
-        """Read the text with the voice that is loaded."""
+    def read(self, text, speed, stopped, speaker=None):
+        """Read the text with the voice that is loaded. speaker: which of its speakers, if not its own."""
         import sherpa_onnx
         read = sounds(text, self.language)
         if not read:
             return np.zeros(0, np.float32)
         how = sherpa_onnx.GenerationConfig()
-        how.sid, how.speed = self.speaker, speed if self.kokoro else speed ** PACE
+        how.sid, how.speed = self.speaker if speaker is None else speaker, speed if self.kokoro else speed ** PACE
         how.phoneme_codepoints = [[ord(one) for one in (read if self.kokoro else unicodedata.normalize("NFD", read))]]
         made = self.model.generate(text, how, lambda *_: 0 if stopped() else 1)
         return np.array(made.samples, np.float32)

@@ -3,6 +3,7 @@ logs/
 __pycache__/
 settings.json
 feelings.json
+alarms.json
 memory*.json
 chat*.json
 *.json.new

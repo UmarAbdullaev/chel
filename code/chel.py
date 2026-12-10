@@ -4,6 +4,7 @@ Start her with "python code/chel.py" to read along, or with "pythonw code/chel.p
 
 import ctypes
 import queue
+import random
 import signal
 import sys
 import textwrap
@@ -15,6 +16,7 @@ from urllib.error import HTTPError
 from PySide6.QtWidgets import QApplication
 
 import actions
+import alarms
 import body
 import brain
 import chime
@@ -29,6 +31,7 @@ import personality
 import presence
 import settings
 import voice
+import web
 from tray import Tray
 from window import Window
 
@@ -41,17 +44,36 @@ READING = 15  # letters per second, when she has no voice and only shows the wor
 
 POKED = "*keeps poking you in the eyes*"  # what she gets to read when you do that, as if you had typed it
 HELLO = "*just started you. Say hello in a few words*"  # the same for when you start the program
-HIDDEN = POKED, HELLO  # you didn't really say these
+BACK = "*just came back. Say something short about it*"  # the same for when she dozed because you went away, and you are back
+WOKE = "*just woke you up from your nap. Say something short about it*"  # the same for when you wake her with the button, the tray or the key
+HIDDEN = POKED, HELLO, BACK, WOKE  # you didn't really say these. Neither what she gets when a timer goes off, see hidden()
+
+# She doesn't always say something when she wakes up. How often she does, by her mood. Upset moods: OTHERWISE.
+BACK_CHANCE = {"happy": 0.6, "normal": 0.4}
+OTHERWISE = 0.15
+LONG_GONE, MORE = 3 * 60, 0.2  # after this many minutes away, she is this much more likely to say something
 
 wishes = queue.Queue()  # what you want: ("say", words) if you typed, ("said", words) if you talked, or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
+# Also ("ring", what she is told) when a timer, alarm or reminder goes off, see alarms.py
 chores = queue.Queue()  # what you changed under People, see company.change(). She does it when she is done talking
 new_voice = threading.Event()  # you picked another voice or personality, so she lets you hear it when she is done talking
 speech = None  # what she is saying
+aside = None  # what she says while she finds something out, as a thread. Her answer waits for it
+asides = []  # every voice.Speech of those, so they can be stopped
+held = None  # the step she is at, shown when she is done saying the aside
+hushed = 0  # goes up when she has to stop what she says meanwhile
 piece = ""  # what is in the bubble when she has no voice
 window = None
 judging = None  # finds out how you treated her, while she talks
 learning = None  # looks for facts about you, while you are quiet
 busy = threading.Event()  # you want something, so looking for facts has to stop
+gone = 0  # how many minutes she slept, or you were away when you came back
+labels = {}  # what the island shows while a timer, alarm or reminder rings, by what she is told
+
+
+def hidden(text):
+    """Did you not really say this? Like a poke, or a timer that went off."""
+    return text in HIDDEN or text in alarms.rang
 
 
 class Interrupted(Exception):
@@ -76,7 +98,7 @@ def loudness():
     """How loud you or she is, from 0 to 1."""
     if window.face.state == "listening":
         return body.listener.level if body.listener else 0
-    return speech.level if speech else 0
+    return speech.level if speech else next((one.level for one in asides if one.level), 0)
 
 
 def words():
@@ -119,7 +141,7 @@ def judge(before, text, emotion, who):
 def start_judging(*about):
     """Do it at the same time, so nothing waits for it."""
     global judging
-    if about[1] not in HIDDEN:  # the window already counted the pokes
+    if not hidden(about[1]):  # the window already counted the pokes
         judging = threading.Thread(target=judge, args=about, daemon=True)
         judging.start()
 
@@ -164,7 +186,13 @@ def note_for(text, typed):
     """Do what they want, and find out what else she should know for this message.
 
     Returns that, and if she has to ask for the name, forget them or sleep."""
-    if text in HIDDEN:
+    if text == BACK:
+        return f"They were away for {how_long(gone)}.", ""
+    if text == WOKE:
+        return f"You slept for {how_long(gone)}.", ""
+    if alarms.note(text):
+        return alarms.note(text), ""
+    if hidden(text):
         return "", ""
     if found := people.FORGET.fullmatch(text):
         only_voice = people.who == settings.values["owner"] and not memory.stranger(people.who) or found[1].lower() == "my voice"
@@ -173,35 +201,92 @@ def note_for(text, typed):
         return "", ""
     memory.later(people.who, brain.last_words(), text, people.voice(), people.run)  # it is saved together with the chat
     did, sleepy = act(text)
+    # "what timers do I have?" was taken as something she can't do. Not for plans words: "add a meeting to my calendar" really is one
+    if did == actions.OTHER and alarms.ASKED.search(text.lower()):
+        did = ""
+    known = " ".join(filter(None, (alarms.running(text) if not did else "", alarms.missed_note())))  # her timers, if you talk about them
     if did:
-        return did, "sleep" if sleepy else ""  # the rest can wait until the next message
+        return " ".join(filter(None, (did, known))), "sleep" if sleepy else ""  # the rest can wait until the next message
+    did = web.NOT_LOOKED  # otherwise she sometimes says she searched, also when the chat has no lookups
     if people.should_ask(typed):
-        return people.ASK, "ask"
-    return memory.remind(people.who, text), ""
+        return " ".join(filter(None, (did, known, people.ASK))), "ask"
+    return " ".join(filter(None, (did, known, memory.remind(people.who, text)))), ""
 
 
 def act(text):
     """Do what you want on the laptop. Returns what she should know about it, and if she has to sleep after her answer."""
     began = time.perf_counter()
     try:
-        some = actions.pick(brain.last_words(), text, brain.question)
+        last = brain.history[-2]["content"] if len(brain.history) > 1 else ""  # the message before her last answer
+        looked = (web.found_in(last) or "-") if web.LOOKED in last else ""  # what her last lookup found
+        some = actions.pick(brain.last_words(), text, brain.question, brain.call, looked, brain.lately(), brain.turns())
     except (OSError, HTTPException, ValueError, KeyError):  # then she only talks
         log.error("finding out what to do")
         return "", False
     debug(f"{', '.join(' '.join(filter(None, one.values())) for one in some) or 'nothing to do'} | {time.perf_counter() - began:.2f}s")
-    return actions.do(some)
+    return actions.do(some, brain.question, step, short=not brain.on_card, earlier=brain.lately(), tell=tell, text=text, who=people.who)
+
+
+def step(kind, detail=""):
+    """Show what she is doing while she finds something out, see steps.KINDS. Stops her if you want something else."""
+    global held
+    check()
+    debug(f"{kind} {detail}".strip())
+    if aside and aside.is_alive():  # her words stay on the island while she says them
+        held = (kind, detail)
+    else:
+        window.tell("step", kind, detail)
+
+
+def tell(words):
+    """Say something while she goes on finding it out, like what she found so far. She doesn't wait for it."""
+    global aside
+    debug(f"says meanwhile: {words}")
+    before, turn = aside, hushed
+
+    def say():
+        global held
+        if before:
+            before.join()
+        if turn != hushed:  # you wanted something else meanwhile
+            return
+        window.tell("step", "say", words)
+        if voice.kind() == "none":  # then the words are only on the island, long enough to read them
+            time.sleep(max(1.5, len(words) / READING))
+        else:
+            speaking = voice.Speech()
+            asides.append(speaking)
+            speaking.finish(words, None, lambda: None)
+        if held and threading.current_thread() is aside:  # what she is doing now
+            window.tell("step", *held)
+            held = None
+
+    aside = threading.Thread(target=say, daemon=True)
+    aside.start()
+
+
+def hush():
+    """Stop what she says meanwhile."""
+    global aside, held, hushed
+    hushed += 1
+    for one in asides:
+        one.stop()
+    asides.clear()
+    aside = held = None
 
 
 def answer(text, typed=True):
     """Show and speak the answer while the AI writes it."""
-    global speech, piece
+    global speech, piece, aside
     stop_learning()
     if typed:
         people.notice()  # otherwise people.hear() already did
+    if not hidden(text):
+        alarms.dismiss()  # you saw the reminder
     company.settle()
     if text == POKED:
         window.tell("annoyed")
-    elif text != HELLO:  # then she still looks around, because she just woke up
+    elif text not in (HELLO, BACK, WOKE) and not hidden(text):  # then she still looks around, because she just woke up
         window.tell("thinking", text)
     print(f"you:  {text}")
     emotion = pace = None
@@ -224,7 +309,7 @@ def answer(text, typed=True):
         if not shown:
             emotion, pace = new_emotion, new_pace
             print(f"{brain.being.lower()}: ({emotion}, {pace}) ", end="")
-            speech.speed = voice.SPEEDS[pace]
+            speech.speed, speech.emotion = voice.SPEEDS[pace], emotion
         print(say[shown:], end="", flush=True)
         shown, told = len(say), say
         speech.hear(say)
@@ -239,14 +324,20 @@ def answer(text, typed=True):
         asked = time.perf_counter()
         if judging:
             judging.join()  # your last message counts first. The AI can only do one thing at a time anyway
-        if text not in HIDDEN and (name := find_name(text, typed)):
+        if not hidden(text) and (name := find_name(text, typed)):
             debug(f"this is {name}")
         before = brain.last_words()
         more, todo = note_for(text, typed)
-        speech = voice.Speech()
+        speech = voice.Speech(after=aside)  # she first finishes what she said meanwhile
+        aside = None  # so it doesn't show her steps again when it is done
         if more:
             debug(more)
-        result = brain.ask(text, show, more, exactly=company.which())
+        careful = (web.careful, web.plainly(more)) if web.LOOKED in more else None  # then she checks what she says first
+        if actions.undone(more):  # she must not say it happened
+            careful = (actions.honest(brain.question), actions.HONESTLY)
+        elif web.NOT_LOOKED in more and actions.asked:  # they wanted something, but she did nothing: she must not say she did
+            careful = (actions.honest(brain.question, tried=False), actions.NOT_DONE)
+        result = brain.ask(text, show, more, exactly=company.which(), careful=careful)
         if result:
             rest = result["say"][speech.used:]
         else:
@@ -275,6 +366,7 @@ def answer(text, typed=True):
         if todo == "sleep":
             wishes.put(("nap", ""))
     except Interrupted:
+        hush()
         said = speech.stop() if speech else ""
         if told == SORRY:
             pass  # that answer is already forgotten
@@ -283,7 +375,7 @@ def answer(text, typed=True):
             if not judged:
                 start_judging(before, text, emotion, people.who)
         else:  # she was still waking up
-            if text not in HIDDEN:
+            if not hidden(text):
                 memory.later(people.who, brain.last_words(), text, people.voice(), people.run)
             brain.hear(text)
         print()
@@ -291,6 +383,7 @@ def answer(text, typed=True):
         window.tell("rest")
     finally:
         piece = ""
+        asides[:] = [one for one in asides if one.player.is_alive()]
         if todo == "forget voice":
             people.forget(people.who)
         elif todo == "forget":
@@ -426,6 +519,7 @@ def sleep(only_until_back=False, why="", short=""):
     only_until_back: also wake up when you are back, unless you are in a fullscreen game or video.
     Pressing the key to talk a few times wakes her like poking does, but she doesn't mind.
     A nap you chose yourself is never ended by anything else, so a game is not disturbed."""
+    global gone
     if not short:  # otherwise she first says what went wrong
         window.tell("nap")
     busy.set()
@@ -437,23 +531,41 @@ def sleep(only_until_back=False, why="", short=""):
     print("(asleep)")
     held = presence.held()  # maybe you still hold it from before
     presses = []  # when you pressed it
+    left = time.time() - presence.away()  # when you last touched anything
+    began = time.time()
     while True:
         while wishes.empty():
             do_chores()
             new_voice.clear()  # she has it when she wakes up
             if only_until_back and presence.away() < 1 and not presence.fullscreen():
-                return "wake", ""
+                gone = (time.time() - left) / 60
+                return "back", ""
             before, held = held, presence.held()
             if held and not before and not presence.fullscreen():
                 now = time.monotonic()
                 presses = [press for press in presses if now - press < PRESS_TIME] + [now]
                 if len(presses) >= PRESSES:
+                    gone = (time.time() - began) / 60
                     return "wake", ""
                 window.tell("peek")
             time.sleep(0.02)  # short, so it sees a quick press
         wish = wishes.get()
         if wish[0] != "nap":
+            gone = (time.time() - began) / 60
             return wish
+
+
+def how_long(minutes):
+    """Minutes in words, for her."""
+    if minutes < 90:
+        return f"{max(1, round(minutes))} minutes"
+    return f"about {round(minutes / 60)} hours"
+
+
+def wants_to_greet():
+    """She woke up. Does she feel like saying something? Not always, and less when she is upset."""
+    chance = BACK_CHANCE.get(feelings.level()[0], OTHERWISE) + (MORE if gone >= LONG_GONE else 0)
+    return random.random() < chance
 
 
 def wake():
@@ -498,30 +610,78 @@ def react_awake(what=POKED):
     react(what)
 
 
+def went_off(one):
+    """The clock in alarms.py: a timer, alarm or reminder is due. Its sound already plays."""
+    text = alarms.told(one, people.someone())
+    labels[text] = alarms.label(one)
+    wishes.put(("ring", text))
+
+
+def ring(text, asleep):
+    """It went off. She waits until you stop the sound, then says it. Returns True if she can't say it, because she has no parts.
+
+    You stop it with the key, by clicking her (window.poke) or by typing. Otherwise it stops after alarms.RING_FOR."""
+    try:
+        if asleep and parts.ready():
+            wake()  # it rings meanwhile, so she is ready sooner
+        window.tell("ringing", labels.pop(text, ""))
+        alarms.wait_for_silence(lambda: presence.held() or not wishes.empty())
+        while presence.held():  # so letting go doesn't start listening
+            time.sleep(0.02)
+        if not parts.ready():
+            return True
+        debug("it went off")
+        if asleep:
+            react_awake(text)
+        else:
+            answer(text)
+        return False
+    finally:
+        alarms.pending.clear()  # now the next one can go off
+
+
 def live():
     """Everything she does, until you quit."""
     wish = "wake", ""
     asleep = new = True  # new: you just started the program
+    slept = "nap"  # how she fell asleep: "nap" or "doze"
     while wish[0] != "quit":
         kind, text = wish
         log.write(f"wish: {kind}")
         try:
             was_asleep = asleep
-            if asleep and kind in ("wake", "say", "poked") and not parts.ready():
+            if kind == "ring":  # after a nap she naps again, so a game is not disturbed for long
+                if ring(text, asleep) or asleep and slept == "nap" or asleep and presence.away() > 60:
+                    asleep = True
+                    wish = sleep(only_until_back=slept == "doze")
+                    continue
+                asleep = False
+                wish = wait()
+                continue
+            if asleep and kind in ("wake", "back", "say", "poked") and not parts.ready():
                 window.tell("parts")
                 wish = sleep(why="I need some parts first. Pick a setup in the components window.", short="I need some parts first.")
                 continue
-            if asleep and kind in ("wake", "say", "poked"):
+            if asleep and kind in ("wake", "back", "say", "poked"):
                 asleep = False
-                hello = new and kind == "wake" and settings.values["hello"] and not presence.fullscreen()
+                if new:
+                    hello = HELLO if kind == "wake" else None
+                else:
+                    hello = {"back": BACK, "wake": WOKE}.get(kind)
+                    if hello and not wants_to_greet():
+                        hello = None
+                    if kind in ("back", "wake"):
+                        debug(f"{'you were away' if kind == 'back' else 'she slept'} {how_long(gone)}, she {'says something' if hello else 'stays quiet'}")
+                if not settings.values["hello"] or presence.fullscreen():
+                    hello = None
                 new = False
                 if hello:
-                    drop_last(HELLO)  # before the AI reads the chat, or it would have to read it again
+                    drop_last(hello)  # before the AI reads the chat, or it would have to read it again
                 wake()
                 if hello:
-                    react_awake(HELLO)
+                    react_awake(hello)
             if kind in ("nap", "doze"):
-                asleep = True
+                asleep, slept = True, kind
                 wish = sleep(only_until_back=kind == "doze")
                 continue
             if kind in ("say", "said"):
@@ -534,7 +694,7 @@ def live():
                 speech.stop()
             print(f"\n(something broke: {type(error).__name__}: {error})")
             log.error(f"doing this: {kind}")
-            asleep = True
+            asleep, slept = True, "nap"
             wish = sleep(why="Something in me stopped working. Wake me to try again.", short="Something broke.")
     window.pressed.emit("bye")
 
@@ -549,18 +709,21 @@ def main():
     log.write(f"settings: {settings.values}")
     feelings.load()
     company.load()
+    alarms.load()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()
     window.loudness, window.words, window.progress = loudness, words, body.progress
     window.change_people = lambda *what: chores.put(what)
     window.try_voice = new_voice.set
+    window.stop_ringing, window.alarm = alarms.stop, alarms.state
     window.typed.connect(lambda text: wishes.put(("say", text)))
     window.pressed.connect(lambda name: app.quit() if name == "bye" else wishes.put((name, "")))
     tray = Tray(window)
     signal.signal(signal.SIGINT, lambda *_: wishes.put(("quit", "")))  # Ctrl+C in the console
     life = threading.Thread(target=live, daemon=True)
     life.start()
+    threading.Thread(target=alarms.watch, args=(went_off,), daemon=True).start()
     try:
         app.exec()
     finally:

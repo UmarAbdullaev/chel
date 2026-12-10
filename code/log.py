@@ -39,7 +39,9 @@ def start():
     except OSError as error:
         print(f"(the log: {error})")
     if file:
-        faulthandler.enable(file)  # also when a model closes her without a Python error
+        # Also when a model closes her without a Python error. Only the thread with the error: Windows sends a harmless 0x8001010d
+        # in every run, and writing out the other threads while one was loading a file crashed her (3 times on 9 December).
+        faulthandler.enable(file, all_threads=False)
         sys.stdout, sys.stderr = Both(sys.stdout), Both(sys.stderr)
 
 

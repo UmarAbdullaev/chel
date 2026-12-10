@@ -15,7 +15,7 @@ SETTINGS = {
     "shy": ("Shy", False, "hide", None),
     "mood": ("Show mood", True, "", None),
     "usage": ("Show GPU, RAM", False, "", None),
-    "hello": ("Says hello", True, "", None),  # when you start her
+    "hello": ("Says hello", True, "", None),  # when you start her, and sometimes when she wakes up
     "size": ("Size", 105, "rest", (80, 140, 5, "%")),
     "grow": ("Grows to talk", 140, "grown", (0, 150, 10, "%")),
     "eyes": ("Eyes", 95, "rest", (70, 130, 5, "%")),

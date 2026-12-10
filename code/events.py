@@ -54,12 +54,14 @@ BEFORE = "The user told you about this: {what}. It is {when}. Answer them, and a
 AFTER = "The user told you about this: {what}. It was {when}. Answer them, and also ask how it went."
 WAITING = "The user told you about this {days} days ago: {what}. Answer them, and also ask if there is any news."
 KNOWN = "The user told you about: {events}."
+NONE_KNOWN = "The user hasn't told you about any plans{}. Don't make any up."  # without it, "what plans do we have today?" got "we just had some fun"
 
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
 NUMBERS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 # You ask what your plans are
-PLANS = re.compile(r"coming up|my (plans?|schedule|week|calendar)|what do i have|do i have (any|some|plans)|have i got|planned|remind me")
+PLANS = re.compile(r"coming up|my (plans?|schedule|week|calendar)|what do (i|we) have|do (i|we) have (any|some|plans|anything)|have (i|we) got|planned|remind me"
+                   r"|\b(what|any|the|our)( \w+)? plans?\b|\bschedule\b|\bagenda\b|\bcalendar\b")
 # These don't tell which event it is
 EMPTY = set("the and for with from about that this his her their our your you are was have has had get got going goes waiting wait waits new day "
             "time what when how who why not now just".split())
@@ -231,6 +233,8 @@ def remind(text, events, back, today):
             if days(one) and (days(one)[0] - today).days <= 1 and part not in one["told"]:
                 one["told"].append(part)
         return KNOWN.format(events="; ".join(f"{one['what']}, {when(one, today)}" for one in fits[:5]))
+    if asked:
+        return NONE_KNOWN.format(" for then" if asked_day else "")
     if not back:
         return ""
     for one in sorted(events, key=lambda one: one["from"] or "9"):

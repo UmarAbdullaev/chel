@@ -1,4 +1,4 @@
-"""What she can do on the laptop: open things, search, the volume, the music and locking.
+"""What she can do on the laptop: open things, the volume, the music and locking.
 
 Everything returns what she did, in words, or ends with a CantError that says why not. It only uses what is in Windows."""
 
@@ -12,10 +12,8 @@ import threading
 import time
 import uuid
 from ctypes import byref, c_float, c_int, c_uint32, c_void_p
-from urllib.parse import quote_plus
 
 STEP = 15  # how much "louder" and "quieter" change the volume, in percent
-SEARCH = "https://www.google.com/search?q="
 
 # Websites she knows. An app with the same name goes first. Others work with their address, like "example.com".
 SITES = {
@@ -111,13 +109,6 @@ def open_it(name):
     return f"opened {found[0]}"
 
 
-def search(words):
-    if not words.strip():
-        raise CantError("they didn't say what to search for")
-    start(SEARCH + quote_plus(words.strip()))
-    return f'opened a web search for "{words.strip()}" in the browser, where they can read the results'
-
-
 def start(what):
     try:
         os.startfile(what)
@@ -182,7 +173,7 @@ def speakers(things):
 
 def volume(what):
     """what: "up", "down", "mute", "unmute" or a number from 0 to 100."""
-    what = what.lower().strip(" %.")
+    what = what.lower().strip(" %.{}[]()\"'")  # the AI sometimes writes {30}
     digits = re.fullmatch(r"(\d{1,3})(?:\s*percent|\s*%)?", what)
     if not digits and what not in ("up", "down", "mute", "unmute"):
         raise CantError("it is not clear how loud they want it")

@@ -8,12 +8,12 @@ powershell -NoProfile -Command "$m = $null; exit [int][Threading.Mutex]::TryOpen
 if errorlevel 1 goto running
 
 echo This deletes everything Chel knows about you and everyone else:
-echo her memories, the chats, the voices she knows, her mood and the logs.
+echo her memories, the chats, the voices she knows, her mood, her timers and the logs.
 echo You can't get it back. Her downloaded parts stay.
 echo.
 choice /c YN /n /m "Delete it? [Y/N] "
 if errorlevel 2 goto nothing
-del /q memory*.json chat*.json voices*.json feelings.json *.json.new 2>nul
+del /q memory*.json chat*.json voices*.json feelings.json alarms.json *.json.new 2>nul
 if exist logs rd /s /q logs
 
 echo.
@@ -21,7 +21,7 @@ choice /c YN /n /m "Also put her settings back to normal (size, place, voice, co
 if not errorlevel 2 del /q settings.json 2>nul
 
 echo.
-for %%f in (memory*.json chat*.json voices*.json feelings.json) do if exist "%%f" goto left
+for %%f in (memory*.json chat*.json voices*.json feelings.json alarms.json) do if exist "%%f" goto left
 if exist logs goto left
 echo Done. The next time you start her, she doesn't know you.
 pause

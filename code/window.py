@@ -24,6 +24,7 @@ import usage
 import voice
 from workshop import Workshop
 from face import Face, clamp
+import steps
 from island import Island, font
 from settings import SETTINGS, values
 
@@ -162,9 +163,12 @@ class Window(QWidget):
         self.words = lambda: ""  # and the words she is saying right now
         self.change_people = lambda *what: None  # and this: see company.change()
         self.try_voice = lambda: None  # and this: let you hear the voice you picked
+        self.stop_ringing = lambda: False  # and these: stop a timer that rings (True if one did),
+        self.alarm = lambda: None  # and what the island shows of timers and reminders, see ticking.py
         self.off = False  # is everything switched off?
         self.dozing = False  # closed her eyes because you are away
         self.note = ""
+        self.step = None  # what she is doing while she finds something out: (kind, detail), see steps.py
         self.progress = lambda: 0  # chel.py replaces this too: how far she is with waking up (0-1)
         self.loading = False  # is she waking up?
         self.just_loaded = False  # shows the full bubble for a moment
@@ -687,6 +691,10 @@ class Window(QWidget):
         if name == "words":
             self.say(text)
             return
+        if name == "step":  # what she is doing while she finds something out. The island shows it, see steps.py
+            self.step = (text, more)
+            self.say(steps.label(text, more))
+            return
         if name == "parts":  # she can't wake up without them
             self.workshop.open()
             return
@@ -702,6 +710,7 @@ class Window(QWidget):
             if not more:  # she is already falling asleep, because "nap" always comes first
                 return
         self.plan, self.note, face.pace = [], "", 1
+        self.step = None
         self.just_loaded = False
         if name != "nap" and name != "off":
             self.off = self.dozing = False
@@ -728,6 +737,10 @@ class Window(QWidget):
             face.state = "rest"
             face.show("neutral")
             self.say(HINT)
+        elif name == "ringing":  # a timer, alarm or reminder went off. The island shows which, see ticking.py
+            face.state = "rest"
+            face.show("surprised")
+            self.say(text)
         elif name == "trouble":
             face.state = "rest"
             face.show("puzzled")
@@ -839,6 +852,8 @@ class Window(QWidget):
         Do it often enough, and she says something about it, or wakes up from her nap."""
         face = self.face
         self.live.poke(x, y)
+        if self.stop_ringing():  # a click only stops the timer
+            return
         free = face.state == "rest" and not self.note  # otherwise you only hear and see it
         self.pokes = [poke for poke in self.pokes if face.time - poke[0] < POKE_TIME] + [(face.time, free)]
         enough = free and sum(counts for _, counts in self.pokes) >= POKES
@@ -1051,7 +1066,7 @@ class Window(QWidget):
             self.mood_sound = ""
         live.update(dt, values["place"] * self.width(), self.width(), size,
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
-                    (mouse.x(), mouse.y()) if self.carried else None, loading)
+                    (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm())
         self.move_panel(dt)
 
         seen = live.looks_like()

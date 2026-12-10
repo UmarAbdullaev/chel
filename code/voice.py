@@ -203,12 +203,15 @@ def stop():
 class Speech:
     """Speaks one answer while the AI is still writing it.
 
-    Two things happen at once: one thread turns finished sentences into sound, the other plays the sound."""
+    Two things happen at once: one thread turns finished sentences into sound, the other plays the sound.
+    after: a thread to wait for before she plays anything, like something she is still saying."""
 
-    def __init__(self):
+    def __init__(self, after=None):
+        self.after = after
         self.engine = engine
         self.voice = ""  # picked at the first sentence, so it doesn't change in the middle of an answer
         self.speed = SPEEDS["normal"]  # changed when she has picked her pace
+        self.emotion = "neutral"  # changed when she has picked how she says it. Light voices with a speaker per emotion use it
         self.used = 0  # how many letters were sent to be spoken
         self.turn = 0  # goes up when she has to drop what she was going to say
         self.problem = None  # what went wrong
@@ -323,7 +326,7 @@ class Speech:
             sentence = SENTENCE.match(text, at)
             end = sentence.end() if sentence else len(text)
             words = text[at:end]
-            sound = self.engine.make(words, self.voice, self.speed, lambda: self.stopped)
+            sound = self.engine.make(words, self.voice, self.speed, lambda: self.stopped, self.emotion)
             if end < len(text):
                 sound = np.append(sound, np.zeros(round(PAUSE * self.engine.rate), np.float32))
             if len(sound) and not self.stopped:
@@ -333,6 +336,8 @@ class Speech:
     def play(self):
         """Play each sound as soon as it is ready."""
         rate = self.engine.rate if self.engine else RATE
+        while self.after and self.after.is_alive() and not self.stopped:
+            self.after.join(0.02)
         try:
             with sounddevice.OutputStream(device=SPEAKER, samplerate=rate, channels=1, dtype="float32",
                                           latency="low") as speaker:
