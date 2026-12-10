@@ -810,7 +810,10 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
 - [ ] alarms COMPARE: which timer they mean.
 
 ### Remembering (memory.py, events.py, people.py, company.py)
-- [ ] memory SORT: is there a fact.
+- [x] memory SORT: is there a fact (10 December). 40 messages, right of 40: 4B 40 instead of 39, 2B 30 instead of 28, LFM3 34 instead of 30.
+  "question: they only ask something ... and tell nothing about themselves", and two examples ("i sold my bike" -> "has no bike", "please talk to me slowly").
+  Before, the 4B saved "has a car" for "I sold my car". The examples are what make it work: without them, with an explanation instead, with 16 of them,
+  with "In "kind", write", with one "other" kind, or as tools, it was worse. The 2B still calls some facts a question ("My sister's name is Malika").
 - [ ] memory COMPARE: is the fact new.
 - [ ] memory FORGET: which fact to forget.
 - [ ] memory RATE: how important.

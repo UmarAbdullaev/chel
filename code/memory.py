@@ -31,11 +31,17 @@ KNOWN = "What you know about the user, for when it is needed. Most answers don't
 ONLY_NAME = re.compile(r"(?:(?:is|was) (?:called|named)|(?:(?:the|their|his|her|user's|real|full|first) )*name is)(?! after\b)(?: \S+){1,3}", re.IGNORECASE)
 
 # The first question: is there a fact in this message?
+# On 40 messages (10 December), right of 40: 4B 40 instead of 39, 2B 30 instead of 28, LFM3 34 instead of 30. "only ... and tell nothing about
+# themselves" in question: the 2B called fewer facts a question ("My sister's name is Malika" still is). The bike and slowly examples:
+# before, the 4B made "I sold my car" into "has a car" and "answer me in short sentences" into "always answers in short sentences".
+# Worse: without the examples (made-up facts like "name: Alex, age: 24"), a short explanation instead of them, 16 examples (the 4B saved
+# "has a dog" for "my dog is a famous astronaut"), "In "kind", write" (the 4B called 9 facts nothing), one "other" for nothing and question,
+# and the tool format (the 4B saved "is the king of England", the 2B lost all 14 facts).
 KINDS = ["nothing", "question", "now", "joke"]  # these have no facts
 SORT = """What kind of message is the user's last message to Chel, their AI assistant?
 
 nothing: greetings, thanks, reactions, opinions about Chel, disagreeing, or anything else.
-question: they ask something or want something done. Also about a person or a place.
+question: they only ask something or want something done, and tell nothing about themselves. Also a question about a person or a place.
 now: how they feel, what they are doing, or what happens today or this week.
 joke: not meant seriously, or it can't be true.
 lasting: they tell something about themselves that is still true in a few months: name, age, home, job, school, family, friends, pets, health, hobbies, likes, dislikes, big plans, or how Chel should always treat them. Also when the rest of the message is about something else.
@@ -69,6 +75,8 @@ Examples:
 "we gave our cat Kit to a friend" -> lasting: "doesn't have the cat Kit anymore"
 "kit died" -> lasting: "Kit died"
 "i turned 30 today" -> lasting: "is 30 years old"
+"i sold my bike, i walk everywhere now" -> lasting: "has no bike", "walks everywhere"
+"please talk to me slowly" -> lasting: "wants Chel to talk slowly"
 "titanic is the best movie of all time" -> lasting: "loves the movie Titanic"
 Chel said: "What do you do?" "nurse" -> lasting: "works as a nurse"
 Chel said: "Any hobbies?" "reading, mostly" -> lasting: "likes reading"
