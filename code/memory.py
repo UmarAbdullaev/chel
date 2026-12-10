@@ -84,11 +84,17 @@ Chel said: "Any hobbies?" "reading, mostly" -> lasting: "likes reading"
 """
 
 # The second one: is it already in the list?
+# With "new: ...", "same: ..." lines, on 40 new facts (10 December): 4B 39 in 0.37s, 2B 24, LFM3 24 and it deleted 9 facts she knew
+# ("has a dog called Rex" replaced "has a cat called Luna"). This way: 4B 39 in 0.28s, 2B 26, LFM3 25 and deleted none, it only keeps
+# both sometimes. The 4B's one mistake either way: "wants to be called boss" replaced "is called Umar". Worse: copying the fact it is
+# about first, two questions (find it, then compare the two: the 4B replaced the sister with the brother).
 COMPARE = """Chel has a list of facts about the user. Now there is a new fact. Compare it with the list.
 
-new: the list says nothing about this yet. Both can be true.
-same: the list already says this.
-replaces: a fact in the list is not true any more because of the new one. Give its number.
+In "answer", write:
+"new" if the list says nothing about this yet, or both can be true,
+"same" if the list already says this,
+"replaces" if a fact in the list is not true any more because of the new one.
+In "number", write the number of that fact, for same and replaces.
 
 Examples, with the list "1. lives in Paris 2. has a dog called Rex 3. likes tea 4. is called Tim":
 "lives in Rome" -> replaces 1

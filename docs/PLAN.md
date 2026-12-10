@@ -814,7 +814,11 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
   "question: they only ask something ... and tell nothing about themselves", and two examples ("i sold my bike" -> "has no bike", "please talk to me slowly").
   Before, the 4B saved "has a car" for "I sold my car". The examples are what make it work: without them, with an explanation instead, with 16 of them,
   with "In "kind", write", with one "other" kind, or as tools, it was worse. The 2B still calls some facts a question ("My sister's name is Malika").
-- [ ] memory COMPARE: is the fact new.
+- [x] memory COMPARE: is the fact new (10 December). "In "answer", write ..." instead of "new: ..." lines, examples the same.
+  40 new facts against lists of 8: 4B 39 either way but 0.28s instead of 0.37s, 2B 26 instead of 24, LFM3 25 instead of 24 and it no longer
+  deletes facts (9 before, like "has a dog called Rex" replacing "has a cat called Luna"). The 4B's one mistake: "wants to be called boss"
+  replaced "is called Umar". Worse or no better: copying the fact it is about first, the answers around "can both be true at the same time",
+  a "Captain" nickname example, and two questions (find the fact, then compare the two: the 4B replaced the sister with the brother).
 - [ ] memory FORGET: which fact to forget.
 - [ ] memory RATE: how important.
 - [ ] events QUESTION: is there an event.
@@ -845,6 +849,8 @@ Things noticed along the way, not built or tested. Each would need its own test 
 - [ ] The light version: LFM3 decides, the 2B talks. LFM3 is good at deciding and bad at talking.
 - [ ] Her saved chat still has LFM3's wrong lines like "I can't open apps", and she copies her own past lines. Clearing her chat would remove them.
 - [ ] Hidden questions get the chat as quoted text ("The user said: ..."). Real chat turns, like deciding has now, might work better for mood and the rest.
+- [ ] memory COMPARE on the light version: the 2B and LFM3 get 24 of 40 and often delete a fact she knew. Two questions (find the fact,
+  then compare only the two) gave the 2B 27 with no fact lost, but made the 4B worse, so it could be only for the 2B.
 - [ ] From the real run on the 2B (10 December): "What time is it then?" was decided as a timer, so she asked "when?". The misheard "Make the mean." changed the timer to 20 seconds: acting on garbage. At 14:15 she said "Yes, it is morning" twice.
 
 ## Maybe later
