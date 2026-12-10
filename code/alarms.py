@@ -54,7 +54,6 @@ NOW = {
     "alarm": "The alarm they set for {clock} rings now. Tell them, in a few words.",
     "remind": 'Earlier they asked you to remind them of this now: "{what}". Remind them now, in a few words.',
 }
-FOR = " It is {name}'s, not theirs."  # when it is someone else's
 
 # Which one to cancel, when Python can't tell.
 COMPARE = """Chel has a list of timers, alarms and reminders. The user wants to cancel one of them. Which number? 0 if none of them fits, "all" if they want all of them cancelled."""
@@ -69,7 +68,7 @@ UNITS = {"s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1, "m": 60, "min":
          "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600, "day": 86400, "days": 86400}
 
 lock = threading.Lock()
-alarms = []  # each: {"kind": "timer", "alarm" or "remind", "what", "long" (seconds, for a timer), "at", "set", "who"}
+alarms = []  # each: {"kind": "timer", "alarm" or "remind", "what", "long" (seconds, for a timer), "at", "set"}
 missed = []  # the ones that were due while she was switched off
 pending = threading.Event()  # one went off, and she hasn't said it yet
 ringing = threading.Event()  # the sound is playing
@@ -241,7 +240,7 @@ def dismiss():
 
 # ---------- Setting and cancelling ----------
 
-def add(kind, what, words, who, text="", change=False):
+def add(kind, what, words, text="", change=False):
     """You want a timer, an alarm or a reminder. kind: "timer" or "remind". what: of what, for a reminder.
     words: your words for the time. text: your whole message, in case the time is only there. Returns her note.
     change: you want to change the timer or alarm you set last, like "make it 20 seconds", instead of one more."""
@@ -261,7 +260,7 @@ def add(kind, what, words, who, text="", change=False):
         if len(alarms) >= MOST:
             return FULL.format(kind=name, most=MOST)
         one = {"kind": kind, "what": what.strip() if kind == "remind" else "", "long": round((at - now).total_seconds()),
-               "at": at.isoformat(), "set": now.isoformat(), "who": who}
+               "at": at.isoformat(), "set": now.isoformat()}
         alarms.append(one)
         alarms.sort(key=lambda one: one["at"])
         save()
@@ -352,7 +351,7 @@ def missed_note():
 def good(one):
     try:
         datetime.fromisoformat(one["at"])
-        return one["kind"] in SET and type(one["what"]) is str and type(one["who"]) is str and type(one["long"]) is int
+        return one["kind"] in SET and type(one["what"]) is str and type(one["long"]) is int
     except (TypeError, KeyError, ValueError):
         return False
 
@@ -446,12 +445,10 @@ def wait_for_silence(stopped):
         ringer.join(2)  # the last ring is still playing
 
 
-def told(one, who_now):
+def told(one):
     """What she gets to read when it goes off, as if they had typed it. note() has the rest."""
     at = datetime.fromisoformat(one["at"])
     note = NOW[one["kind"]].format(long=length(one["long"]), clock=f"{at:%H:%M}", what=one["what"])
-    if one["who"] and one["who"] != who_now and not memory.stranger(one["who"]):
-        note += FOR.format(name=one["who"])
     text = RANG[one["kind"]]
     rang[text] = note
     return text

@@ -15,7 +15,6 @@ SETTINGS = {
     "shy": ("Shy", False, "hide", None),
     "hello": ("Says hello", True, "", None),  # when you start her, and sometimes when she wakes up
     "feelings": ("Has moods", True, "", None),  # off: no mood at all, and no hidden question about how you treated her, see feelings.py
-    "people": ("Knows voices", False, "", None),  # off: everyone is the owner, and the voice model isn't loaded, see people.py
     "size": ("Size", 105, "rest", (80, 140, 5, "%")),
     "grow": ("Grows to talk", 140, "grown", (0, 150, 10, "%")),
     "eyes": ("Eyes", 95, "rest", (70, 130, 5, "%")),
@@ -35,8 +34,7 @@ START["runs on"] = ""  # where the AI runs: "card" or "processor"
 START["speech"] = ""  # what makes her voice: "mimvox", "light" or "none"
 START["ears"] = ""  # the folder of her hearing
 START["mimvox"] = ""  # the folder of Mimvox, if she can't find it herself
-NOBODY = "?"  # the owner, as long as she doesn't know a name
-START["owner"] = NOBODY  # whose laptop it is: the first one who tells her a name. If she doesn't know who types or talks, it is the owner, see people.py
+START["name"] = ""  # your name, as soon as you tell her, see names.py
 
 values = dict(START)
 
@@ -51,8 +49,8 @@ def load():
             value = saved.get(key)
             if type(value) is not type(start):
                 continue
-            if key == "owner":
-                value = value.strip() or start
+            if key == "name":
+                value = value.strip()
             elif key == "place":
                 value = min(1.0, max(0.0, value))
             elif key == "work":

@@ -203,7 +203,7 @@ def look(message, events, ask, shape):
             return []
         events[number - 1] = {**one, "from": first, "to": last, "told": []}
         return [f"event moved: {one['what']}, {short(events[number - 1])}"]
-    events.append({"what": what, "from": first, "to": last, "added": message["time"], "told": [], "voice": message.get("voice", "")})
+    events.append({"what": what, "from": first, "to": last, "added": message["time"], "told": []})
     del events[:-LIMIT]
     return [f"new event: {what}, {short(events[-1])}"]
 

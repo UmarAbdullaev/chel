@@ -36,7 +36,6 @@ PACES = ["slow", "normal", "fast"]  # voice.py says how fast each one is
 
 # Who she is. Keep it short and general: with "like a British butler", an earlier personality only talked about butlers.
 FIRST = "You are Chel, a personal assistant: useful, quick and playful."
-BEING = "Chel"  # her chats are saved under this name, see memory.py
 
 PROMPT = f"""Your words are spoken aloud, so use 1-3 short sentences, with no emojis, lists or *actions*.
 If you don't know something, say so.
@@ -59,76 +58,18 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-chats = {}  # name: their chat, as {BEING: chat}. They are kept while she sleeps, and saved by memory.py
-told = {}  # name: the facts about them that are in her instructions, see learn()
-person, run = "", 0.0  # who she is talking to, and which time that is, see people.py
-history = []  # the chat with them
+told = ""  # your name and the facts about you that are in her instructions, see learn()
+history = []  # the chat with you
 since = 0  # the place in it where this time started
 on_card = True  # does the AI run on the video card?
 
 
 def load():
-    """Remember the chats from before she was closed."""
-    chats.update(memory.load())
-    turn_to(settings.values["owner"])
-
-
-def turn_to(name, when=0.0):
-    """Someone is talking to her. Everyone has their own chat.
-
-    The AI keeps the chats it has read, so this only takes about a second the first time."""
-    global person, run, history, since
-    if (name, when) != (person, run):
-        person, run = name, when
-        history = chats.setdefault(name, {}).setdefault(BEING, [])
-        since = len(history) // 2 * 2  # an even number, so it starts with the user
-        if name not in told:
-            learn()
-
-
-def start_of_run(chat):
-    """The place in this chat where this time started."""
-    return next((at for at, one in enumerate(chat) if run and one["role"] == "user" and one.get("at", 0) >= run), len(chat) // 2 * 2)
-
-
-def move(before, name, everything):
-    """Give the chat with one person to another one: all of it, or only what was said this time."""
-    global since
-    for who, chat in chats.setdefault(before, {}).items():
-        moved = chat[0 if everything else since if chat is history else start_of_run(chat):]
-        del chat[len(chat) - len(moved):]
-        if not everything:  # the hidden notes can say something about the other person
-            moved = [{**one, "content": "\n".join(line for line in one["content"].split("\n") if not line.startswith(feelings.NOTE))}
-                     for one in moved]
-        there = chats.setdefault(name, {}).setdefault(who, [])
-        there[:] = in_order(there + moved)
-    if name == person:
-        since = start_of_run(history)
-    told.pop(name, None)
-    if everything:
-        forget_person(before)
-    memory.save_chats(chats)
-
-
-def in_order(messages):
-    """Put two chats together in the order they were said. An answer stays with its message."""
-    turns = []
-    for one in messages:
-        if one["role"] == "user":
-            turns.append([one])
-        else:
-            turns[-1].append(one)
-    chat = []
-    for turn in sorted(turns, key=lambda turn: turn[0].get("at", 0)):
-        if chat and chat[-1]["role"] == "user":  # she never answered that
-            turn[0] = {**turn[0], "content": chat.pop()["content"] + "\n" + turn[0]["content"]}
-        chat += turn
-    return chat
-
-
-def forget_person(name):
-    chats.pop(name, None)
-    told.pop(name, None)
+    """Remember the chat from before she was closed. It is kept while she sleeps, and saved by memory.py."""
+    global history, since, told
+    history = memory.load()
+    since = len(history) // 2 * 2  # an even number, so it starts with the user
+    told = ""
 
 
 def learn():
@@ -136,7 +77,8 @@ def learn():
 
     After that the AI has to reread the whole chat. So this is only done when it has to do that anyway,
     or when you changed the facts yourself."""
-    told[person] = memory.known(person)
+    global told
+    told = memory.known()
 
 
 def start():
@@ -173,7 +115,6 @@ def start():
     # Windows only accepts this once the model is loaded.
     if on_card:
         ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(int(server._handle)), 0)
-    told.clear()
     learn()
     read()
     if not on_card:  # the processor reads slowly, so it reads the question for your first message now too
@@ -200,14 +141,14 @@ def recent(messages):
 
 def write(messages, max_tokens=400, without=(), exactly=""):
     """Make the AI write the next answer. It comes word by word. without: emotions she can't have now. exactly: see ask()."""
-    if person not in told:
+    if not told:
         learn()
     messages = [{"role": one["role"], "content": one["content"]} for one in (messages if on_card else recent(messages))]  # without the time
     emotion = {"enum": [one for one in EMOTIONS if one not in without]}
     schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
     if exactly:
         schema["properties"]["say"] = {"const": exactly}
-    system = FIRST + "\n" + PROMPT + told.get(person, "")
+    system = FIRST + "\n" + PROMPT + told
     log.write(f"her instructions: {log.once(system)}\nwith {len(messages)} messages, the last one: {messages[-1]['content']}")
     body = {
         "messages": [{"role": "system", "content": system}, *messages],
@@ -336,7 +277,7 @@ def hear(text):
         text = history.pop()["content"] + "\n" + text
     forget()
     history.append({"role": "user", "content": text, "at": time.time()})
-    memory.save_chats(chats)
+    memory.save_chats(history)
 
 
 def ask(text, show, more="", exactly="", careful=None):
@@ -348,9 +289,8 @@ def ask(text, show, more="", exactly="", careful=None):
     She tries again a few times, and after that she says plainly."""
     if memory.edited:
         memory.edited = False
-        told.clear()
         learn()
-    hear(feelings.note(text, more, person))
+    hear(feelings.note(text, more))
     if careful:
         return ask_carefully(show, *careful, exactly)
     answer, began = "", time.perf_counter()
@@ -385,7 +325,7 @@ def ask_carefully(show, check, plainly, exactly):
                         answer += choice["delta"].get("content") or ""
         log.write(f"the AI wrote: {answer} | {time.perf_counter() - began:.2f}s")
         emotion, pace, say = readable(answer)
-        wrong = check(say, "\n".join(one["content"] for one in history) + told.get(person, "")) if say and at < TRIES else ""
+        wrong = check(say, "\n".join(one["content"] for one in history) + told) if say and at < TRIES else ""
         if say and not wrong:
             show(emotion, pace, say)
             break
@@ -400,10 +340,10 @@ def keep(answer):
         result = json.loads(answer)
     except json.JSONDecodeError:  # the answer was too long and got cut off
         history.pop()
-        memory.save_chats(chats)
+        memory.save_chats(history)
         return None
     history.append({"role": "assistant", "content": answer})
-    memory.save_chats(chats)
+    memory.save_chats(history)
     return result
 
 
@@ -414,4 +354,4 @@ def cut_off(emotion, pace, said):
     if said:
         answer = {"emotion": emotion, "pace": pace, "say": said + "..."}
         history.append({"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)})
-    memory.save_chats(chats)
+    memory.save_chats(history)

@@ -35,7 +35,7 @@ SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 
 @dataclass
 class Part:
-    kind: str  # "ai", "runner", "voice", "ears" or "people"
+    kind: str  # "ai", "runner", "voice" or "ears"
     name: str
     about: str
     place: str  # the file or folder in the models folder
@@ -137,9 +137,6 @@ ALL = {
     "parakeet": Part("ears", "Parakeet", "Turns your speech into text.", "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8",
                      [(SHERPA + "asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2", 487134290,
                        "d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09")], "encoder.int8.onnx"),
-    "campplus": Part("people", "CAM++", "Knows who is talking, by their voice.", "campplus/campplus.onnx",
-                     [(SHERPA + "speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx", 28281139,
-                       "e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25")]),
 
     # The ones below were first put in the models folder by hand. Their id is the file or folder name they had then,
     # so what was picked before still works.
@@ -180,8 +177,8 @@ ALL = {
 
 
 # What to download to start with. Both only differ in the AI, and Mimvox is not in it, because it has its own setup.
-LIGHT = ["llama", "qwen-2b", "amy", "parakeet", "campplus"]
-FULL = ["llama", "qwen-4b", "amy", "parakeet", "campplus"]
+LIGHT = ["llama", "qwen-2b", "amy", "parakeet"]
+FULL = ["llama", "qwen-4b", "amy", "parakeet"]
 
 
 # ---------- What is there, and what you picked ----------

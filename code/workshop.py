@@ -230,8 +230,6 @@ class Workshop(QWidget):
         for id, part in parts.ALL.items():
             if part.kind == "ears":
                 self.part_card(id, "ears", part.place, ears)
-            elif part.kind == "people":
-                self.part_card(id)
         for id, (name, _) in ears.items():
             if not any(part.place == id for part in parts.ALL.values()):
                 self.own_card(name, "ears", id, ears)
@@ -298,8 +296,7 @@ class Workshop(QWidget):
                 there = button("Downloaded", lambda: None)
                 there.setEnabled(False)
                 buttons.append(there)
-            # While she is awake, she can have it open. And the voices she knows only fit the part they were learned with.
-            if not (self.awake() and (used or not key)) and part.kind != "people":
+            if not (self.awake() and (used or not key)):  # while she is awake, she can have it open
                 buttons.append(button("Delete", lambda: self.delete(id)))
         card = Card(part.name, part.about, *buttons)
         card.use(used)

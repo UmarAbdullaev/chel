@@ -20,13 +20,13 @@ import alarms
 import body
 import brain
 import chime
-import company
+import ears
 import feelings
 import hands
 import log
 import memory
+import names
 import parts
-import people
 import presence
 import settings
 import voice
@@ -54,7 +54,6 @@ LONG_GONE, MORE = 3 * 60, 0.2  # after this many minutes away, she is this much 
 
 wishes = queue.Queue()  # what you want: ("say", words) if you typed, ("said", words) if you talked, or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
 # Also ("ring", what she is told) when a timer, alarm or reminder goes off, see alarms.py
-chores = queue.Queue()  # what you changed under People, see company.change(). She does it when she is done talking
 new_voice = threading.Event()  # you picked another voice, so she lets you hear it when she is done talking
 speech = None  # what she is saying
 aside = None  # what she says while she finds something out, as a thread. Her answer waits for it
@@ -120,20 +119,19 @@ def complain(problems):
     for problem in problems:
         print(f"({problem})")
     if problems:
-        short = ("I can't hear you." if "listen" in problems[0] else
-                 "I can't tell voices apart." if "apart" in problems[0] else "I have no voice right now.")
+        short = "I can't hear you." if "listen" in problems[0] else "I have no voice right now."
         window.tell("trouble", short,
                     "\n".join(problem[0].upper() + problem[1:] for problem in problems))
 
 
-def judge(before, text, emotion, who):
+def judge(before, text, emotion):
     """Find out how you treated her, and change her mood."""
     try:
         label, how = brain.judge(before, text)
     except (OSError, HTTPException, ValueError, KeyError):  # she fell asleep meanwhile
         log.error("finding out how you treated her")
         return
-    feelings.feel(label, how, laughed=emotion in ("happy", "playful"), words=text, who=who)
+    feelings.feel(label, how, laughed=emotion in ("happy", "playful"), words=text)
     debug(f"you were: {label}{f' ({how})' if label in ('rude', 'kind') else ''} | mood {feelings.mood():.0f}")
 
 
@@ -164,7 +162,7 @@ def learn():
         except (ValueError, KeyError):  # she can't make sense of this one, and trying again would not help
             log.error("looking for facts")
         memory.unchecked.remove(message)
-        memory.save_chats(brain.chats)
+        memory.save_chats(brain.history)
 
 
 def stop_learning():
@@ -174,17 +172,10 @@ def stop_learning():
         learning.join()
 
 
-def do_chores():
-    """Change what you changed under People."""
-    while not chores.empty():
-        stop_learning()
-        company.change(*chores.get())
-
-
 def note_for(text, typed):
     """Do what they want, and find out what else she should know for this message.
 
-    Returns that, and if she has to ask for the name, forget them or sleep."""
+    Returns that, and "sleep" if she should nap after answering, or ""."""
     if text == BACK:
         return f"They were away for {how_long(gone)}.", ""
     if text == WOKE:
@@ -193,12 +184,7 @@ def note_for(text, typed):
         return alarms.note(text), ""
     if hidden(text):
         return "", ""
-    if found := people.FORGET.fullmatch(text):
-        only_voice = people.who == settings.values["owner"] and not memory.stranger(people.who) or found[1].lower() == "my voice"
-        return people.FORGOT_VOICE if only_voice else people.FORGOT, "forget voice" if only_voice else "forget"
-    if company.which():  # she only asks that
-        return "", ""
-    memory.later(people.who, brain.last_words(), text, people.voice(), people.run)  # it is saved together with the chat
+    memory.later(brain.last_words(), text)  # it is saved together with the chat
     did, sleepy = act(text)
     # "what timers do I have?" was taken as something she can't do. Not for plans words: "add a meeting to my calendar" really is one
     if actions.only_cant(did) and alarms.ASKED.search(text.lower()):
@@ -207,9 +193,7 @@ def note_for(text, typed):
     if did:
         return " ".join(filter(None, (did, known))), "sleep" if sleepy else ""  # the rest can wait until the next message
     did = web.NOT_LOOKED  # otherwise she sometimes says she searched, also when the chat has no lookups
-    if people.should_ask(typed):
-        return " ".join(filter(None, (did, known, people.ASK))), "ask"
-    return " ".join(filter(None, (did, known, memory.remind(people.who, text)))), ""
+    return " ".join(filter(None, (did, known, memory.remind(text)))), ""
 
 
 def act(text):
@@ -223,7 +207,7 @@ def act(text):
         log.error("finding out what to do")
         return "", False
     debug(f"{', '.join(' '.join(filter(None, one.values())) for one in some) or 'nothing to do'} | {time.perf_counter() - began:.2f}s")
-    return actions.do(some, brain.question, step, short=not brain.on_card, earlier=brain.lately(), tell=tell, text=text, who=people.who)
+    return actions.do(some, brain.question, step, short=not brain.on_card, earlier=brain.lately(), tell=tell, text=text)
 
 
 def step(kind, detail=""):
@@ -278,11 +262,8 @@ def answer(text, typed=True):
     """Show and speak the answer while the AI writes it."""
     global speech, piece, aside
     stop_learning()
-    if typed:
-        people.notice()  # otherwise people.hear() already did
     if not hidden(text):
         alarms.dismiss()  # you saw the reminder
-    company.settle()
     if text == POKED:
         if feelings.on():  # without moods it doesn't annoy her
             window.tell("annoyed")
@@ -337,7 +318,7 @@ def answer(text, typed=True):
             careful = (actions.honest(brain.question), actions.HONESTLY)
         elif web.NOT_LOOKED in more and actions.asked:  # they wanted something, but she did nothing: she must not say she did
             careful = (actions.honest(brain.question, tried=False), actions.NOT_DONE)
-        result = brain.ask(text, show, more, exactly=company.which(), careful=careful)
+        result = brain.ask(text, show, more, careful=careful)
         if result:
             rest = result["say"][speech.used:]
         else:
@@ -346,10 +327,7 @@ def answer(text, typed=True):
             print(f"... {SORRY}", end="")
         print()
         written = time.perf_counter()
-        if todo == "ask" and people.ASKED.search(told):  # otherwise she asks next time
-            people.did_ask()
-        if not todo.startswith("forget"):
-            start_judging(before, text, emotion, people.who)
+        start_judging(before, text, emotion)
         judged = True
         problem = speech.finish(
             rest,
@@ -373,10 +351,10 @@ def answer(text, typed=True):
         elif speech:
             brain.cut_off(emotion, pace, said)
             if not judged:
-                start_judging(before, text, emotion, people.who)
+                start_judging(before, text, emotion)
         else:  # she was still waking up
             if not hidden(text):
-                memory.later(people.who, brain.last_words(), text, people.voice(), people.run)
+                memory.later(brain.last_words(), text)
             brain.hear(text)
         print()
         debug(f"you interrupted her after: {said or '(nothing)'}")
@@ -384,10 +362,6 @@ def answer(text, typed=True):
     finally:
         piece = ""
         asides[:] = [one for one in asides if one.player.is_alive()]
-        if todo == "forget voice":
-            people.forget(people.who)
-        elif todo == "forget":
-            company.forget(people.who)
 
 
 def try_voice():
@@ -422,7 +396,7 @@ def try_voice():
 def find_name(text, typed):
     """Find out if you say who you are."""
     try:
-        return company.introduce(text, typed)
+        return names.introduce(text, typed)
     except (OSError, HTTPException, ValueError, KeyError):  # then she doesn't know it yet
         log.error("looking for a name")
         return ""
@@ -452,11 +426,9 @@ def listen():
     window.tell("thinking", "...")
     began = time.perf_counter()
     text = body.listener.understand(sound)
-    log.write(f"heard: {text!r} | {people.seconds(sound):.1f}s of sound, loudest {abs(sound).max():.3f} | {time.perf_counter() - began:.2f}s")
+    log.write(f"heard: {text!r} | {len(sound) / ears.RATE:.1f}s of sound, loudest {abs(sound).max():.3f} | {time.perf_counter() - began:.2f}s")
     if text:
         chime.play("understood")
-        who = people.hear(sound)
-        debug(f"voice: {'a stranger' if memory.stranger(who) else who}")
     else:
         silent = body.listener.silent(sound)
         problem = "I heard nothing. Is the mic on?" if silent else "I couldn't hear what you said."
@@ -473,7 +445,6 @@ def wait():
     if body.listener:
         body.listener.forget()
     while wishes.empty():
-        do_chores()
         if waking and not body.waking():
             waking = False
             problems = body.ready(check)
@@ -524,7 +495,6 @@ def sleep(only_until_back=False, why="", short=""):
     began = time.time()
     while True:
         while wishes.empty():
-            do_chores()
             new_voice.clear()  # she has it when she wakes up
             if only_until_back and presence.away() < 1 and not presence.fullscreen():
                 gone = (time.time() - left) / 60
@@ -560,7 +530,6 @@ def wants_to_greet():
 def wake():
     print("Waking up...")
     window.tell("waking")
-    company.settle()
     hands.look()
     body.wake()  # you can already talk or type meanwhile
 
@@ -585,7 +554,7 @@ def react(what=POKED):
     answer(what)
     if brain.history and is_hidden(brain.history[-1], what):  # you interrupted her before she said anything
         brain.history.pop()
-        memory.save_chats(brain.chats)
+        memory.save_chats(brain.history)
 
 
 def react_awake(what=POKED):
@@ -601,7 +570,7 @@ def react_awake(what=POKED):
 
 def went_off(one):
     """The clock in alarms.py: a timer, alarm or reminder is due. Its sound already plays."""
-    text = alarms.told(one, people.someone())
+    text = alarms.told(one)
     labels[text] = alarms.label(one)
     wishes.put(("ring", text))
 
@@ -697,13 +666,12 @@ def main():
     settings.load()
     log.write(f"settings: {settings.values}")
     feelings.load()
-    company.load()
+    brain.load()
     alarms.load()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()
     window.loudness, window.words, window.progress = loudness, words, body.progress
-    window.change_people = lambda *what: chores.put(what)
     window.try_voice = new_voice.set
     window.stop_ringing, window.alarm = alarms.stop, alarms.state
     window.typed.connect(lambda text: wishes.put(("say", text)))

@@ -3,7 +3,6 @@
 Needs: pip install PySide6-Essentials"""
 
 import ctypes
-import threading
 import time
 from ctypes import wintypes
 
@@ -13,11 +12,10 @@ from PySide6.QtWidgets import (QCheckBox, QGraphicsOpacityEffect, QGridLayout, Q
                                QPushButton, QScrollArea, QSlider, QVBoxLayout, QWidget)
 
 import chime
-import company
 import events
 import feelings
 import memory
-import people
+import names
 import presence
 import settings
 import voice
@@ -161,7 +159,6 @@ class Window(QWidget):
         self.live = Island(self.face)
         self.loudness = lambda: 0  # chel.py replaces these two: how loud you or she is (0-1),
         self.words = lambda: ""  # and the words she is saying right now
-        self.change_people = lambda *what: None  # and this: see company.change()
         self.try_voice = lambda: None  # and this: let you hear the voice you picked
         self.stop_ringing = lambda: False  # and these: stop a timer that rings (True if one did),
         self.alarm = lambda: None  # and what the island shows of timers and reminders, see ticking.py
@@ -266,9 +263,7 @@ class Window(QWidget):
         self.voice, self.arrows = self.make_picker(column, "Voice", self.next_voice)
         column.addSpacing(12)
         row = QHBoxLayout(spacing=8)
-        self.people_button = button("People", lambda: self.turn("people"))  # only when she knows voices
-        row.addWidget(self.people_button)
-        row.addWidget(button("Memories", lambda: self.open_memories(settings.values["owner"])))
+        row.addWidget(button("Memories", lambda: self.turn("memories")))
         column.addLayout(row)
         column.addSpacing(8)
         row = QHBoxLayout(spacing=8)
@@ -276,17 +271,14 @@ class Window(QWidget):
         row.addWidget(button("Quit Chel", lambda: self.pressed.emit("quit")))
         column.addLayout(row)
         self.make_memories()
-        self.make_people()
 
         views = QVBoxLayout(self.panel)
         views.setContentsMargins(0, 0, 0, 0)
         views.addWidget(self.talk)
         views.addWidget(self.options)
         views.addWidget(self.memories)
-        views.addWidget(self.people)
         self.options.hide()
         self.memories.hide()
-        self.people.hide()
         self.show_settings()
 
     def make_picker(self, column, name, go):
@@ -302,90 +294,6 @@ class Window(QWidget):
         column.addLayout(row)
         return text, arrows
 
-    # ---------- The page with everyone she knows ----------
-
-    def make_people(self):
-        self.people = QWidget()
-        column = QVBoxLayout(self.people, spacing=8)
-        column.setContentsMargins(0, 0, 0, 0)
-        title = QLabel("People", alignment=Qt.AlignCenter)
-        title.setFont(font(14, QFont.DemiBold))
-        self.undo_people = button("Undo", lambda: self.change_people("undo", ""))
-        top = QHBoxLayout()
-        top.addWidget(button("Back", lambda: self.turn("settings"), "\ue72b"))
-        top.addWidget(title, 1)
-        top.addWidget(self.undo_people)
-        column.addLayout(top)
-        self.people_list = QScrollArea(widgetResizable=True, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff)
-        self.people_list.setFixedHeight(240)
-        self.people_list.viewport().setAutoFillBackground(False)
-        column.addWidget(self.people_list)
-        self.shown_people = None
-
-    def show_people(self):
-        """Fill the list again, if something changed."""
-        now = people.someone()
-        shown = [(name, "talking" if name == now else self.voices_of(name)) for name in company.everyone()], bool(company.undo), settings.values["owner"]
-        if self.shown_people == shown:
-            return
-        self.shown_people = shown
-        self.undo_people.setVisible(shown[1])
-        inside = QWidget(objectName="facts")
-        column = QVBoxLayout(inside, spacing=6)
-        column.setContentsMargins(0, 0, 8, 0)
-        for name, info in shown[0]:
-            column.addLayout(self.person_row(name, info))
-        if len(shown[0]) == 1 and memory.stranger(shown[0][0][0]):
-            column.addWidget(QLabel("She asks for your name when you talk or type to her.", alignment=Qt.AlignCenter, wordWrap=True))
-        elif len(shown[0]) == 1:
-            column.addWidget(QLabel("She asks new people for their name after a few sentences.", alignment=Qt.AlignCenter, wordWrap=True))
-        column.addStretch()
-        self.fill(self.people_list, inside)
-
-    def voices_of(self, name):
-        count = len(people.voices.get(name, []))
-        return f"{count} voice{'s' if count > 1 else ''}" if count else "no voice"
-
-    def person_row(self, name, info):
-        row = QHBoxLayout(spacing=6)
-        text = QLineEdit("" if memory.stranger(name) else name, maxLength=30, placeholderText="No name yet")
-        text.setCursorPosition(0)
-        text.setAccessibleName("Name")
-        text.setProperty("fact", name)
-        text.setToolTip("Change the name. With a name she already knows, the two become one person.")
-        text.installEventFilter(self)
-        text.returnPressed.connect(self.give_focus_back)
-        text.editingFinished.connect(lambda: self.rename(text))
-        row.addWidget(text, 1)
-        about = QLabel(info, alignment=Qt.AlignCenter)
-        about.setFont(font(11))
-        about.setStyleSheet("color: #9a9a9a")
-        about.setFixedWidth(52)
-        about.setToolTip(self.voices_of(name))
-        row.addWidget(about)
-        row.addWidget(button("Memories and voices", lambda: self.open_memories(name), "\ue8fd"))
-        owner = name == settings.values["owner"]
-        if len(company.everyone()) > 1:
-            own = button("This is the owner" if owner else "Make this person the owner", lambda: self.change_people("own", name), "\ue80f")
-            own.setToolTip(own.toolTip() + ". If she can't tell who is typing, it is the owner.")
-            own.setStyleSheet("color: #4ab6ff" if owner else "color: #8a8a8a")
-            row.addWidget(own)
-        delete = button("Forget this person", lambda: self.change_people("delete", name), "\ue74d")
-        if owner:
-            delete.setEnabled(False)
-            delete.setStyleSheet("color: #5a5a5c")
-            delete.setToolTip("This is the owner. You can delete the memories and voices.")
-        row.addWidget(delete)
-        return row
-
-    def rename(self, text):
-        """You are done changing a name."""
-        name, new = text.property("fact"), text.text().strip()
-        if not new or new.startswith("?"):
-            text.setText("" if memory.stranger(name) else name)
-        elif new != name:
-            self.change_people("rename", name, new)
-
     def fill(self, scroll, inside):
         """Put a new list in the place of the old one."""
         at = scroll.verticalScrollBar().value()
@@ -396,11 +304,7 @@ class Window(QWidget):
         inside.adjustSize()
         scroll.verticalScrollBar().setValue(at)
 
-    # ---------- The page with what she knows about someone ----------
-
-    def open_memories(self, name):
-        self.whose, self.came_from = name, self.view
-        self.turn("memories")
+    # ---------- The page with what she knows about you ----------
 
     def make_memories(self):
         self.memories = QWidget()
@@ -410,12 +314,18 @@ class Window(QWidget):
         self.count.setFont(font(14, QFont.DemiBold))
         self.undo = button("Undo", self.undo_delete)
         self.deleted = None
-        self.whose, self.came_from = settings.values["owner"], "settings"  # whose memories they are, and the page you came from
         top = QHBoxLayout()
-        top.addWidget(button("Back", lambda: self.turn(self.came_from), "\ue72b"))
+        top.addWidget(button("Back", lambda: self.turn("settings"), "\ue72b"))
         top.addWidget(self.count, 1)
         top.addWidget(self.undo)
         column.addLayout(top)
+        self.name = QLineEdit(placeholderText="Your name", maxLength=30)
+        self.name.setAccessibleName("Your name")
+        self.name.setToolTip("What she calls you. She also learns it when you tell her.")
+        self.name.installEventFilter(self)
+        self.name.returnPressed.connect(self.give_focus_back)
+        self.name.editingFinished.connect(self.rename)
+        column.addWidget(self.name)
         self.new_fact = QLineEdit(placeholderText="Add a fact, like: plays guitar", maxLength=100)
         self.new_fact.setAccessibleName("Add a fact")
         self.new_fact.installEventFilter(self)
@@ -429,18 +339,16 @@ class Window(QWidget):
 
     def show_memories(self):
         """Fill the list again, if something changed."""
-        if self.whose not in company.everyone():  # it was undone, or they wanted to be forgotten
-            self.turn("people")
-            return
         with memory.lock:
-            one = memory.of(self.whose)
-            facts, old, coming = one["facts"].copy(), one["old"].copy(), one["coming"].copy()
-        voices, undo = list(people.voices.get(self.whose, [])), bool(self.deleted or company.undo)
-        if self.shown == (facts, old, coming, voices, undo):
+            me = memory.me
+            facts, old, coming = me["facts"].copy(), me["old"].copy(), me["coming"].copy()
+        name, undo = names.name(), bool(self.deleted)
+        if not self.name.hasFocus() and self.name.text() != name:
+            self.name.setText(name)  # she learned it meanwhile
+        if self.shown == (facts, old, coming, undo):
             return
-        self.shown = facts, old, coming, voices, undo
-        name = "No name" if memory.stranger(self.whose) else self.whose if len(self.whose) <= 12 else self.whose[:11] + "…"
-        self.count.setText(f"{name} {len(facts)}/{memory.LIMIT}")
+        self.shown = facts, old, coming, undo
+        self.count.setText(f"Memories {len(facts)}/{memory.LIMIT}")
         self.undo.setVisible(undo)
         inside = QWidget(objectName="facts")
         column = QVBoxLayout(inside, spacing=6)
@@ -458,14 +366,15 @@ class Window(QWidget):
             column.addWidget(QLabel("Old ones, she doesn't use these:"))
         for one in reversed(old):
             column.addLayout(self.fact_row(one, True))
-        if voices:
-            column.addWidget(QLabel("Voices:"))
-        for one in voices:
-            column.addLayout(self.small_row(f"{one['seconds']:.0f} seconds of speech", str(one.get("added", ""))[:10], "Voice",
-                                            "Added: " + str(one.get("added", "")),
-                                            lambda one=one: self.change_people("delete voice", self.whose, one["id"])))
         column.addStretch()
         self.fill(self.scroll, inside)
+
+    def rename(self):
+        """You are done changing your name."""
+        new = self.name.text().strip()
+        if new and new != names.name():
+            names.rename(new)
+        self.name.setText(names.name())
 
     def fact_row(self, one, old):
         fact, level = one["fact"], one["important"]
@@ -514,12 +423,12 @@ class Window(QWidget):
         if isinstance(editing := self.focusWidget(), QLineEdit) and editing is not self.new_fact:
             editing.clearFocus()  # saves what you typed
         self.deleted = one
-        memory.change_event(self.whose, one, False)
+        memory.change_event(one, False)
 
     def edit_fact(self, text):
         """You are done changing a fact."""
         fact, new = text.property("fact"), text.text().strip()
-        if new != fact and not memory.change(self.whose, "edit", fact, new):
+        if new != fact and not memory.change("edit", fact, new):
             text.setText(fact)  # it was empty, or she already knows that
 
     def change_fact(self, what, fact, value=None):
@@ -528,42 +437,36 @@ class Window(QWidget):
             if editing.property("fact") == fact and editing.text().strip() != fact:
                 new = editing.text().strip()
                 editing.clearFocus()  # saves what you typed
-                fact = new if memory.find(self.whose, new)[0] is not None else fact
+                fact = new if memory.find(new)[0] is not None else fact
             else:
                 editing.clearFocus()
-        some, at = memory.find(self.whose, fact)
+        some, at = memory.find(fact)
         if what == "delete" and some is not None:
             self.deleted = some[at]
-        memory.change(self.whose, what, fact, value)
+        memory.change(what, fact, value)
 
     def undo_delete(self):
         if self.deleted:
             if "what" in self.deleted:
-                memory.change_event(self.whose, self.deleted, True)
+                memory.change_event(self.deleted, True)
             else:
-                memory.change(self.whose, "add", self.deleted["fact"], self.deleted)
+                memory.change("add", self.deleted["fact"], self.deleted)
             self.deleted = None
-        else:
-            self.change_people("undo", "")
 
     def add_fact(self):
-        if memory.change(self.whose, "add", self.new_fact.text().strip()):
+        if memory.change("add", self.new_fact.text().strip()):
             self.new_fact.clear()
             self.scroll.verticalScrollBar().setValue(0)
 
     def turn(self, view):
         if view != "memories":
             self.deleted = self.shown = None
-        if view in ("talk", "settings") and self.view in ("people", "memories"):
-            self.change_people("keep", "")  # an old Undo would also undo what happened after it
         if view == "settings":
             self.show_voice()  # maybe there are new ones
-        self.shown_people = None
         self.view = view
         self.talk.setVisible(view == "talk")
         self.options.setVisible(view == "settings")
         self.memories.setVisible(view == "memories")
-        self.people.setVisible(view == "people")
         self.panel.adjustSize()
 
     def show_settings(self):
@@ -579,7 +482,6 @@ class Window(QWidget):
             else:
                 control.setChecked(values[key])
             control.blockSignals(False)
-        self.people_button.setVisible(values["people"])
 
     def show_voice(self):
         there = voice.voices()
@@ -603,11 +505,6 @@ class Window(QWidget):
         values[key] = value
         self.demo, self.demo_until = SETTINGS[key][2], self.face.time + 2.2
         settings.save()
-        if key == "people":  # her voice model goes right away, or comes if she is awake
-            if not value:
-                people.stop()
-            elif not self.off:
-                threading.Thread(target=people.start_now, daemon=True).start()
         self.show_settings()
 
     def reset(self):
@@ -645,11 +542,6 @@ class Window(QWidget):
     def say(self, text):
         """Show a text above the input."""
         self.label.setText(text if len(text) <= LONGEST else "..." + text[-LONGEST:].partition(" ")[2])
-
-    def show_placeholder(self):
-        """What the empty input says."""
-        who, owner = people.someone(), settings.values["owner"]
-        self.input.setPlaceholderText("Type to Chel" + ("" if who == owner else " as a stranger" if memory.stranger(who) else f" as {who}"))
 
     def height_of_words(self):
         return max(42, self.label.heightForWidth(308))
@@ -837,7 +729,7 @@ class Window(QWidget):
         if not free:
             return
         if enough:
-            feelings.feel("poke", who=people.someone())
+            feelings.feel("poke")
             self.pokes = []
             self.pressed.emit("poked")
         elif self.off:
@@ -1020,8 +912,6 @@ class Window(QWidget):
                 size = 340, self.options.sizeHint().height() + 28, 32 if floats else 26, 0, 50
             elif self.view == "memories":
                 size = 340, self.memories.sizeHint().height() + 28, 32 if floats else 26, 0, 50
-            elif self.view == "people":
-                size = 340, self.people.sizeHint().height() + 28, 32 if floats else 26, 0, 50
             else:
                 size = 340, (108 if face.napping else 136) + self.height_of_words(), 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
@@ -1070,12 +960,9 @@ class Window(QWidget):
             self.preview.move_on(dt, self.demo if self.face.time < self.demo_until else "")
         elif self.view == "memories":
             self.show_memories()
-        elif self.view == "people":
-            self.show_people()
         else:
             self.label.setFixedHeight(self.height_of_words())
-            self.show_placeholder()
-        panel.setFixedHeight({"settings": self.options, "memories": self.memories, "people": self.people, "talk": self.talk}[self.view].sizeHint().height())
+        panel.setFixedHeight({"settings": self.options, "memories": self.memories, "talk": self.talk}[self.view].sizeHint().height())
         panel.move(round(n["x"] - 154), round(n["y"] + n["h"] - 14 - panel.height()))
         self.fade.setEnabled(seen < .99)
         self.fade.setOpacity(seen)

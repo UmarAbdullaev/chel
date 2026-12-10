@@ -8,7 +8,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 import brain
 import leash
-import people
 import presence
 import settings
 import voice
@@ -34,8 +33,6 @@ def wake():
     except Exception as error:  # typing still works
         problems.append(f"can't listen: {error}")
         return
-    if people.on():  # otherwise she doesn't load it at all
-        loading["people"] = work.submit(people.start)
 
 
 def waking():
@@ -76,8 +73,6 @@ def ready(check):
         if "ears" in loading and (error := loading["ears"].exception()):
             problems.append(f"can't listen: {error}")
             close_ears()
-        if "people" in loading and (error := loading["people"].exception()):
-            problems.append(f"can't tell voices apart: {error}")
         loading.clear()
     found = problems.copy()
     problems.clear()
@@ -101,7 +96,6 @@ def close_ears():
     if listener:
         listener.close()
         listener = None
-    people.stop()
 
 
 def key_held():

@@ -40,8 +40,6 @@ Her eyes show how she feels. Be nice and she cheers up, be rude and she gets ann
 
 She remembers facts about you and things that are coming up, like an interview on Thursday, and asks how it went. You can see and change everything she remembers in her settings.
 
-She can also tell people apart by their voice and keep everyone's memories separate. That is off until you switch it on.
-
 ### Timers, alarms and reminders
 
 <div align="center">

@@ -207,19 +207,19 @@ def choose(text, call, turns=()):
     return some[:MOST]
 
 
-def do(some, ask, step, short=False, earlier="", tell=None, text="", who=""):
+def do(some, ask, step, short=False, earlier="", tell=None, text=""):
     """Do these actions. Returns what she should know about it, and if she has to sleep after her answer.
 
-    text and who: the message and who said it, for timers and reminders.
+    text: the message, for timers and reminders.
     For a lookup: ask() asks the AI, step() shows what she is doing and stops her if you want something else, short and earlier: see web.lookup()."""
     notes, sleepy = [], False
     for one in some:
         action, what = one["action"], one["what"]
         if action in ("timer", "change"):  # change: if none runs, it is a new one
-            notes.append(alarms.add("timer", "", what, who, text, change=action == "change"))
+            notes.append(alarms.add("timer", "", what, text, change=action == "change"))
             continue
         if action == "remind":
-            notes.append(alarms.add("remind", what, one.get("when", ""), who, text))
+            notes.append(alarms.add("remind", what, one.get("when", ""), text))
             continue
         if action == "other":
             notes.append(OTHER.format(what or "do something"))
