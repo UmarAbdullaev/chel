@@ -784,14 +784,17 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
 - [ ] actions LOOK + FOLLOW: does it need the web.
 - [ ] actions HAS: does what she found already answer it.
 - [ ] actions HONEST: does her answer say it worked when it didn't.
-- [ ] web AGAIN: new search words.
+- [x] web AGAIN: new search words. Tested with WORDS on 10 December (27 first searches, 10 after a miss, 4B/2B/LFM3); the year sentence is built:
+  4B 26 of 27 first searches good, 2B 25, LFM3 about 19 (wrong years like "world cup 2022", "Ballon d'Or 2025", sentences, once just "last").
+  Examples in the wording ("like "bitcoin price"") made it worse: the 2B searched "bitcoin price" for "GTA 6", LFM3 left 10 empty.
+  Adding "Don't add a year you aren't sure of: keep words like "last", "next" or "newest" instead." (and "different from the searches already done"
+  after a miss) helped a little: 4B 27 of 27, 2B 26, no "Avatar 4 2026" on the 2B; LFM3 the same. Built: a small gain, not a clear one.
 - [x] web CHOOSE_PAGES: which results to read. Now "about" first: are any of them about the question? If not, the next search engine (10 December).
   Bing often gives results about something else (hypothesis pages for "bitcoin price today", a fashion shop called Next for "next Avatar film",
   an Uzbek school site for "who directed Dune Part Three"). Before, every model read them anyway and searched 3 times for nothing.
   Saved results: good ones picked 14 of 14 on all models, junk caught 3 of 3 (4B and 2B were 0 of 3); LFM3 picked nothing for 11 of 14 good ones before.
   12 real lookups each: found 12 of 12 on the 4B, the 2B and LFM3 (16, 27 and 25 searches). The 2B wrongly skipped good results twice.
   Also: a short quote like "37,724,223" is no longer thrown out for being under 15 letters.
-  Maybe next: Bing gave junk for about a third of the searches today, so DuckDuckGo first could be faster. Not tested.
 - [x] web ANSWER: what the pages say. Without "say" and "source", with "In "quote", copy..." (10 December). 32 real search results, the same for each format
   (models/answer-test/comparison.md): 4B 80 → 46 answer tokens, 1.72s → 1.24s each round, usable quotes 4 → 8, "yes" with no quote (so asked again) 6 → 0.
   LFM3 0.85s → 0.65s, usable quotes 8 → 9. Found in passing: most "couldn't find" lookups had pages without the answer, so the search words,
@@ -817,6 +820,19 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
 - [ ] brain PROMPT: her instructions (show the wording first).
 - [x] Notes: started a timer, can't do it, found nothing (10 December).
 - [ ] The other notes (about 30): did, failed, doze, cancelled, none, which, missed, hello, back, woke, poked, sorry, and the rest.
+
+### Suggestions to review at the end
+Things noticed along the way, not built or tested. Each would need its own test first.
+- [ ] Search with DuckDuckGo first: Bing gave results about something else for about a third of the searches on 10 December, which costs a search each time.
+- [ ] Pages that can't be read: about a quarter of the picked pages gave no text (USA Today, Binance, Forbes, UEFA), so she read 2 pages instead of 3. Maybe pick 4 and read the first 3 that work.
+- [ ] Weak quotes: sometimes a page title ("Denis Villeneuve - Wikipedia", "Tashkent Hourly Weather | AccuWeather") or the wrong line ("Air Quality Unhealthy" for the weather).
+- [ ] Old answers: "When is the next Champions League final?" once quoted the 2026 final, which was over. Her note does say how long ago a date was.
+- [ ] LFM3 search words: it searched "Ballon d'Or 2025" for this year's and "world cup 2022" for the last one, also when told not to add years. Wording didn't fix it, so it is what LFM3 knows. Only matters if LFM3 does lookups.
+- [ ] The year sentence for search words (see web AGAIN above) is built but only a small gain. Watch real runs: the 4B now sometimes adds "2026" ("Denis Villeneuve age 2026").
+- [ ] LFM3 deciding: "close chrome" opens Chrome, "next song" presses play, "order a pizza" gets no tool, follow-up questions after a lookup aren't looked up again. Only matters if LFM3 decides in the light version.
+- [ ] The light version: LFM3 decides, the 2B talks. LFM3 is good at deciding and bad at talking.
+- [ ] Her saved chat still has LFM3's wrong lines like "I can't open apps", and she copies her own past lines. Clearing her chat would remove them.
+- [ ] Hidden questions get the chat as quoted text ("The user said: ..."). Real chat turns, like deciding has now, might work better for mood and the rest.
 
 ## Maybe later
 

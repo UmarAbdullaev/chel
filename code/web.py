@@ -56,8 +56,13 @@ ASIDES = 2  # how many times at most she says something while she looks
 # With "question: ..." lines, LFM3 copied them as its answer 22 of 36 times and searched the web for them. This way 1 of 36; the 4B 0 either way (10 December)
 WORDS = """The user asked Chel, the assistant on their laptop, to find something out.
 In "question", write what they want to know now, from their last message, in full so it makes sense alone: put in the names from the chat that it is about, like who or which match. If it names something new, it is about that.
-In "words", write the words for one search, to type into a search engine. Short, like a person would search. Not a list."""
-AGAIN = """Chel, the assistant on the user's laptop, searched the web, but the results didn't answer the user's question. Write the words for one new search that will find it better. Short, like a person would search. Not a list."""
+In "words", write the words for one search, to type into a search engine. Short, like a person would search. Not a list.
+Don't add a year you aren't sure of: keep words like "last", "next" or "newest" instead."""
+# The year sentence: 4B 26 → 27 of 27 good first searches ("Avatar 6 release date" was wrong), 2B 25 → 26, and the 2B no longer wrote
+# "Avatar 4 release date 2026" after a miss. LFM3 the same: it still writes years it learned, like "world cup 2022". Examples like
+# "bitcoin price" made it worse: the 2B searched "bitcoin price" for "GTA 6" (10 December, 37 cases)
+AGAIN = """Chel, the assistant on the user's laptop, searched the web, but the results didn't answer the user's question. Write the words for one new search that will find it better, different from the searches already done. Short, like a person would search. Not a list.
+Don't add a year you aren't sure of: keep words like "last", "next" or "newest" instead."""
 # With "quote: ...", "say: ..." and "source: ..." lines: 80 answer tokens on the 4B, 1.72s, and "yes" with no quote 4 of 32 times, so it was asked again.
 # This, without say and source: 46 tokens, 1.24s, and twice as many quotes that were on the pages. LFM3: 0.85s -> 0.65s (10 December, 32 real searches)
 ANSWER = """You are Chel, the assistant on the user's laptop. Read the search results for the user's question.
