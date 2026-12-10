@@ -212,7 +212,7 @@ def passing(name):
 
 
 def load():
-    """Read what she remembers. Returns the chats, as name: {personality: chat}."""
+    """Read what she remembers. Returns the chats, as name: {"Chel": chat}."""
     owner, data, chats = settings.values["owner"], read(FACTS), {}
     if "user" in data and owner not in data:  # from before she knew people by voice
         data = {owner: data.pop("user"), **data}

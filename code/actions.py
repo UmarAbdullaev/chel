@@ -11,7 +11,6 @@ import alarms
 import hands
 import log
 import memory
-import personality
 import web
 
 SHORTCUTS = False  # True: Python knows simple messages like "pause" or "open youtube", and a command is done 0.8 seconds sooner
@@ -118,7 +117,7 @@ WEB = re.compile(r"\b(web|internet|online|google|search|look (it )?up)\b")  # un
 
 # ---------- What Python knows without the AI ----------
 
-NAMES = "|".join(re.escape(name.lower()) for name in personality.ALL)
+NAMES = "chel"  # what you can call her
 BEFORE = re.compile(rf"^(?:(?:hey|ok|okay|{NAMES}|please|can you|could you)\b\W*)+")
 AFTER = re.compile(rf"(?:\W+(?:please|now|for me|{NAMES}))*\W*$")
 

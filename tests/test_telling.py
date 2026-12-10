@@ -19,7 +19,6 @@ from pathlib import Path
 CHEL = Path(__file__).parents[1]
 sys.path.insert(0, str(CHEL / "code"))
 import brain  # noqa: E402
-import personality  # noqa: E402
 
 PORT = 8791
 URL = f"http://127.0.0.1:{PORT}"
@@ -240,7 +239,7 @@ def post(body):
 
 def answer(messages, seed):
     """Like brain.write(), without streaming."""
-    system = personality.line(personality.NORMAL) + "\n" + brain.PROMPT
+    system = brain.FIRST + "\n" + brain.PROMPT
     body = {"messages": [{"role": "system", "content": system}, *messages],
             "response_format": {"type": "json_schema", "json_schema": {"name": "reply", "schema": brain.SCHEMA}},
             "temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": brain.FRESH, "repeat_last_n": brain.FRESH_FOR,

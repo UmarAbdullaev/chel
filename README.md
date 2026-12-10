@@ -18,7 +18,6 @@ Her AI, her voice and her hearing all run on your own PC. Nothing you say leaves
 - ⏰ **Timers, alarms and reminders**, said the way you would say them.
 - 🌐 **She looks things up** online.
 - 🖥️ **She does things** on your PC.
-- 🎭 **Three personalities**: Chel, Jarvis and GLaDOS.
 - 🧩 **Pick her parts**: the AI, her voice and her hearing.
 
 ## What she does

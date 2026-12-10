@@ -18,10 +18,8 @@ import events
 import feelings
 import memory
 import people
-import personality
 import presence
 import settings
-import usage
 import voice
 from workshop import Workshop
 from face import Face, clamp
@@ -227,18 +225,6 @@ class Window(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.label)
         column.addLayout(row)
-        self.status = QWidget()  # the line below the input. You can switch its parts off in the settings
-        self.status.setFixedHeight(14)
-        row = QHBoxLayout(self.status, spacing=0)
-        row.setContentsMargins(14, 0, 14, 0)  # as far in as the text in the input
-        self.left, self.right = QLabel(textFormat=Qt.RichText), QLabel(textFormat=Qt.RichText)
-        for one in (self.left, self.right):
-            one.setFont(font(11))
-            one.setStyleSheet("color: #9a9a9a")
-        row.addWidget(self.left)
-        row.addStretch()
-        row.addWidget(self.right)
-        column.addWidget(self.status)
 
         self.options = QWidget()
         column = QVBoxLayout(self.options, spacing=0)
@@ -277,7 +263,6 @@ class Window(QWidget):
         column.addLayout(grid)
         column.addLayout(rows)
         column.addSpacing(4)
-        self.being, _ = self.make_picker(column, "Personality", self.next_personality)
         self.voice, self.arrows = self.make_picker(column, "Voice", self.next_voice)
         column.addSpacing(12)
         row = QHBoxLayout(spacing=8)
@@ -594,12 +579,9 @@ class Window(QWidget):
             else:
                 control.setChecked(values[key])
             control.blockSignals(False)
-        mood = self.controls["mood"][0]  # nothing to show without moods
-        mood.setEnabled(values["feelings"])
         self.people_button.setVisible(values["people"])
 
     def show_voice(self):
-        self.being.setText(personality.chosen())
         there = voice.voices()
         name = there.get(voice.chosen(there), "No voice" if voice.kind() == "none" else "None in Mimvox" if voice.kind() == "mimvox" else "None")
         self.voice.setText(self.voice.fontMetrics().elidedText(name, Qt.ElideRight, 124))
@@ -607,20 +589,12 @@ class Window(QWidget):
         for one in self.arrows:
             one.setEnabled(len(there) > 1)
 
-    def next_personality(self, step):
-        """Go through the personalities. Each one has its own voice."""
-        names = list(personality.ALL)
-        values["personality"] = names[(names.index(personality.chosen()) + step) % len(names)]
-        settings.save()
-        self.try_voice()
-        self.show_voice()
-
     def next_voice(self, step):
         """Go through the voices. After the last one comes the first."""
         there = voice.voices()
         if there:
             ids = list(there)
-            values["light voices" if voice.kind() == "light" else "voices"][personality.chosen()] = ids[(ids.index(voice.chosen(there)) + step) % len(ids)]
+            values["light voices" if voice.kind() == "light" else "voices"]["Chel"] = ids[(ids.index(voice.chosen(there)) + step) % len(ids)]
             settings.save()
             self.try_voice()
         self.show_voice()
@@ -672,20 +646,10 @@ class Window(QWidget):
         """Show a text above the input."""
         self.label.setText(text if len(text) <= LONGEST else "..." + text[-LONGEST:].partition(" ")[2])
 
-    def show_status(self):
-        """Her mood on the left. On the right how much memory she uses, or else what changed her mood last."""
-        self.status.setVisible(values["mood"] and values["feelings"] or values["usage"])
-        strong = "<span style='color: #dcdcdc'>{}</span>".format
-        mood = right = ""
-        if values["mood"] and values["feelings"]:
-            mood = f"{strong(feelings.level()[0].capitalize())} {round(feelings.mood())}"
-            right = feelings.last_change()
-        if values["usage"]:
-            right = "&nbsp;&nbsp;&nbsp;".join(f"{name} {strong(f'{used:.1f}')} GB" for name, used in usage.get())
+    def show_placeholder(self):
+        """What the empty input says."""
         who, owner = people.someone(), settings.values["owner"]
-        self.input.setPlaceholderText(f"Type to {personality.chosen()}" + ("" if who == owner else " as a stranger" if memory.stranger(who) else f" as {who}"))
-        self.left.setText(mood)
-        self.right.setText(right)
+        self.input.setPlaceholderText("Type to Chel" + ("" if who == owner else " as a stranger" if memory.stranger(who) else f" as {who}"))
 
     def height_of_words(self):
         return max(42, self.label.heightForWidth(308))
@@ -1059,8 +1023,7 @@ class Window(QWidget):
             elif self.view == "people":
                 size = 340, self.people.sizeHint().height() + 28, 32 if floats else 26, 0, 50
             else:
-                status = 24 if values["mood"] and values["feelings"] or values["usage"] else 0  # the line below the input
-                size = 340, (108 if face.napping else 136) + self.height_of_words() + status, 32 if floats else 26, 30, 28 if face.napping else 50
+                size = 340, (108 if face.napping else 136) + self.height_of_words(), 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False
             chime.play("dropped")
@@ -1111,7 +1074,7 @@ class Window(QWidget):
             self.show_people()
         else:
             self.label.setFixedHeight(self.height_of_words())
-            self.show_status()
+            self.show_placeholder()
         panel.setFixedHeight({"settings": self.options, "memories": self.memories, "people": self.people, "talk": self.talk}[self.view].sizeHint().height())
         panel.move(round(n["x"] - 154), round(n["y"] + n["h"] - 14 - panel.height()))
         self.fade.setEnabled(seen < .99)

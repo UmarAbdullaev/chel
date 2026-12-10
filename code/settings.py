@@ -13,8 +13,6 @@ SETTINGS = {
     "bubble": ("Bubble", True, "listening", None),
     "light": ("Edge light", True, "listening", None),
     "shy": ("Shy", False, "hide", None),
-    "mood": ("Show mood", True, "", None),
-    "usage": ("Show GPU, RAM", False, "", None),
     "hello": ("Says hello", True, "", None),  # when you start her, and sometimes when she wakes up
     "feelings": ("Has moods", True, "", None),  # off: no mood at all, and no hidden question about how you treated her, see feelings.py
     "people": ("Knows voices", False, "", None),  # off: everyone is the owner, and the voice model isn't loaded, see people.py
@@ -27,8 +25,7 @@ START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it
 
-START["personality"] = "Chel"  # who she is, see personality.py
-START["voices"] = {}  # the voices you picked, as personality: its id in Mimvox
+START["voices"] = {}  # the voice you picked, as "Chel": its id in Mimvox
 START["light voices"] = {}  # the same for the light voices
 
 # The parts you picked in her components window, see parts.py. "" = she picks the best one that is there.
@@ -78,5 +75,5 @@ def save():
 
 def reset():
     """Go back to the normal settings. She stays where you dragged her, and keeps her parts."""
-    values.update({key: START[key] for key in (*SETTINGS, "personality")}, voices={}, **{"light voices": {}})
+    values.update({key: START[key] for key in SETTINGS}, voices={}, **{"light voices": {}})
     save()

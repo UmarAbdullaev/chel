@@ -19,7 +19,6 @@ import numpy as np
 
 import log
 import memory
-import personality
 import settings
 
 MODEL = Path(__file__).parents[1] / "models" / "campplus" / "campplus.onnx"
@@ -117,7 +116,7 @@ NAMED_SMALL = re.compile(INTRO + BETWEEN + r"\w+(?: \w+)?\W*$")  # for who types
 CORRECTS = re.compile(r"\b(my (real |actual )?name|not|no|nope|actually|joking|kidding|lied|wrong)\b", re.IGNORECASE)
 FIXES = re.compile(r"\b(no|nope|not|wrong|meant|mean|said|spelled|spell|misheard|actually)\b", re.IGNORECASE)  # worth that question
 SPELLED = re.compile(r"\b(?:[A-Z]{1,3}[ .,-]+)+[A-Z]{1,2}\b")  # "U M A R". Her ears also write "UM A R"
-HERS = [name.lower() for name in personality.ALL]  # what you can call her
+HERS = ["chel"]  # what you can call her
 NO_NAMES = {*"a an the my your his her our me you i not no yes yeah user".split(), *HERS}
 FORGET = re.compile(rf"\W*(?:(?:hey|ok|okay|{'|'.join(map(re.escape, HERS))}|please|just|can you|could you|i want you to)\W+)*(?:forget|delete) "
                     rf"(me|my voice|(?:everything|all) (?:you know )?about me)(?:\W+(?:please|{'|'.join(map(re.escape, HERS))}|now))*\W*", re.IGNORECASE)

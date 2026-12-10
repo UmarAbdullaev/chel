@@ -4,7 +4,6 @@ from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-import personality
 
 SIZES = 16, 20, 24, 32, 48, 64, 256  # Windows picks the one that fits
 QUIT_AFTER = 8  # seconds. If she is stuck and doesn't stop by herself, she is closed anyway
@@ -56,7 +55,7 @@ class Tray(QSystemTrayIcon):
         off = self.window.off
         self.setIcon(self.asleep if off else self.awake)
         self.nap.setText("Wake up" if off else "Nap")
-        self.setToolTip(personality.chosen() + (" is napping" if off else ""))
+        self.setToolTip("Chel" + (" is napping" if off else ""))
 
     def quit(self):
         self.window.pressed.emit("quit")

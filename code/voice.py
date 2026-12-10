@@ -21,7 +21,7 @@ import leash
 import log
 import lightvoice
 import parts
-import personality
+import settings
 
 FOLDER = Path(__file__).parents[1] / "models" / "voice"  # her own folder, so Mimvox's window can be open at the same time
 # She copies the voice she uses from Mimvox, again each time she wakes up. This is what she doesn't copy. "rvc" is what Mimvox learned from training a voice. With it, the first sentence takes over a
@@ -34,6 +34,8 @@ PAUSE = 0.2  # seconds of silence between two pieces of speech, the same as Mimv
 SPEAKER = "Microsoft Sound Mapper - Output"  # the one chosen in Windows
 RATE = 44100  # sound samples per second, what Mimvox makes. The light voices say it themselves
 LOUD = 0.15  # when she is this loud, the island shows it at full size
+NORMAL_VOICES = {"mimvox": "chel-regular", "light": "eve"}  # hers until you pick another one, see parts.py
+HELLO = "Hi, this is how I sound now."  # what she says when you pick a voice
 BLOCKS = 50  # the sound is played in bits of 0.02 seconds, so she can stop at any moment
 
 # A finished sentence. A very short one ("Sure!") is joined with the next, and "Dr." does not end one.
@@ -69,11 +71,16 @@ def mimvox_voices():
     return dict(sorted(found.items(), key=lambda one: one[1].casefold()))
 
 
+def picked(light=False):
+    """The id of the voice you picked, or None. Saved under her name, like it was when there were more personalities."""
+    one = settings.values["light voices" if light else "voices"].get("Chel")
+    return one if type(one) is str else None
+
+
 def chosen(there, of=""):
-    """The id of the voice you picked. If it is gone, it is the normal one of this personality, or else Chel's, or any other."""
+    """The id of the voice you picked. If it is gone, it is her normal one, or else any other."""
     light = (of or kind()) == "light"
-    for one in (personality.voice(light), personality.normal_voice(personality.chosen(), light),
-                personality.normal_voice(personality.NORMAL, light), *there):
+    for one in (picked(light), NORMAL_VOICES["light" if light else "mimvox"], *there):
         if one in there:
             return one
     return ""

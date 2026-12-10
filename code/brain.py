@@ -14,7 +14,6 @@ import leash
 import log
 import memory
 import parts
-import personality
 import settings
 
 PORT = 8777
@@ -35,7 +34,10 @@ FRESH_FOR = 600  # how far back that looks, in tokens (pieces of words). Your me
 EMOTIONS = ["neutral", "happy", "playful", "sarcastic", "sad", "angry", "surprised"]
 PACES = ["slow", "normal", "fast"]  # voice.py says how fast each one is
 
-# The first line is above this, see personality.py.
+# Who she is. Keep it short and general: with "like a British butler", an earlier personality only talked about butlers.
+FIRST = "You are Chel, a personal assistant: useful, quick and playful."
+BEING = "Chel"  # her chats are saved under this name, see memory.py
+
 PROMPT = f"""Your words are spoken aloud, so use 1-3 short sentences, with no emojis, lists or *actions*.
 If you don't know something, say so.
 On the computer you can only open apps, websites and folders, search the web, change the volume, pause or skip music, and lock it. You can't see the screen or do anything else, so don't offer to.
@@ -57,10 +59,9 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-chats = {}  # name: their chats, as personality: chat. They are kept while she sleeps, and saved by memory.py
+chats = {}  # name: their chat, as {BEING: chat}. They are kept while she sleeps, and saved by memory.py
 told = {}  # name: the facts about them that are in her instructions, see learn()
 person, run = "", 0.0  # who she is talking to, and which time that is, see people.py
-being = personality.NORMAL  # who she is in this chat
 history = []  # the chat with them
 since = 0  # the place in it where this time started
 on_card = True  # does the AI run on the video card?
@@ -73,15 +74,14 @@ def load():
 
 
 def turn_to(name, when=0.0):
-    """Someone is talking to her, or you picked another personality. Everyone has their own chat with each of them.
+    """Someone is talking to her. Everyone has their own chat.
 
     The AI keeps the chats it has read, so this only takes about a second the first time."""
-    global person, run, being, history, since
-    if (name, when, personality.chosen()) != (person, run, being):
-        same = (name, when) == (person, run)
-        person, run, being = name, when, personality.chosen()
-        history = chats.setdefault(name, {}).setdefault(being, [])
-        since = start_of_run(history) if same else len(history) // 2 * 2  # an even number, so it starts with the user
+    global person, run, history, since
+    if (name, when) != (person, run):
+        person, run = name, when
+        history = chats.setdefault(name, {}).setdefault(BEING, [])
+        since = len(history) // 2 * 2  # an even number, so it starts with the user
         if name not in told:
             learn()
 
@@ -207,7 +207,7 @@ def write(messages, max_tokens=400, without=(), exactly=""):
     schema = {**SCHEMA, "properties": {**SCHEMA["properties"], "emotion": emotion}}
     if exactly:
         schema["properties"]["say"] = {"const": exactly}
-    system = personality.line(being) + "\n" + PROMPT + told.get(person, "")
+    system = FIRST + "\n" + PROMPT + told.get(person, "")
     log.write(f"her instructions: {log.once(system)}\nwith {len(messages)} messages, the last one: {messages[-1]['content']}")
     body = {
         "messages": [{"role": "system", "content": system}, *messages],
@@ -245,10 +245,7 @@ def judge(before, text):
 
 
 def question(rules, text, schema, tokens=200):
-    """Ask the AI something hidden, that has nothing to do with the chat. Returns its answer, which fits the schema.
-
-    The questions are written for Chel, so they get the name of who she is now."""
-    rules, text = rules.replace("Chel", being), re.sub("^Chel said", f"{being} said", text)
+    """Ask the AI something hidden, that has nothing to do with the chat. Returns its answer, which fits the schema."""
     began = time.perf_counter()
     with send({
         "messages": [{"role": "system", "content": rules}, {"role": "user", "content": text}],
@@ -264,7 +261,7 @@ def question(rules, text, schema, tokens=200):
 def call(rules, turns, tools, tokens=200):
     """Ask the AI something hidden in its own tool-calling format. turns: the chat as (role, words), role "user" or "assistant".
     Returns the tools it calls, as [(name, {what it filled in})]. An empty list: it calls none."""
-    rules, messages = rules.replace("Chel", being), []
+    messages = []
     for role, words in turns:
         if messages and messages[-1]["role"] == role:  # some chat formats only allow turns one after the other
             messages[-1]["content"] += "\n" + words
@@ -301,7 +298,7 @@ def turns(messages=4):
 
 def lately(messages=4):
     """The same as text."""
-    return "".join(f'The user said: "{words}"\n' if role == "user" else f'{being} said: "{words}"\n' for role, words in turns(messages))
+    return "".join(f'The user said: "{words}"\n' if role == "user" else f'Chel said: "{words}"\n' for role, words in turns(messages))
 
 
 def last_words():

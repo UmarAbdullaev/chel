@@ -83,7 +83,6 @@ STRANGER = "someone you don't know"
 
 lock = threading.Lock()  # the window and her brain both use this
 saved = {"mood": 0.0, "time": 0.0, "last": {}, "why": "", "who": ""}  # her mood, when that was, when each thing happened last, why she is upset (always set when she is), and who did that
-changed = None  # what changed her mood last, and how much
 
 
 def load():
@@ -121,7 +120,6 @@ def feel(what, how="clearly", laughed=False, words="", who=""):
         return
     if what not in EFFECTS:
         return
-    global changed
     with lock:
         now = mood()
         goal, strength = EFFECTS[what]
@@ -145,7 +143,6 @@ def feel(what, how="clearly", laughed=False, words="", who=""):
         if what == "sorry" and "said sorry" not in saved["why"].rpartition('"')[2]:
             saved["why"] += SORRY if who == saved["who"] else SORRY_TOO.format(called(who))
         saved["mood"] = now + (goal - now) * strength / 100
-        changed = what, saved["mood"] - now
         saved["time"] = saved["last"][what] = time.time()
         try:
             FILE.write_text(json.dumps(saved, indent=2), encoding="utf-8")
@@ -162,13 +159,6 @@ def level(now=None):
 def upset(now):
     """Is she annoyed or hurt with this mood?"""
     return level(now)[0] not in ("happy", "normal")
-
-
-def last_change():
-    """What changed her mood last, for the window. Empty if nothing did since you started her."""
-    if not changed:
-        return ""
-    return f"{changed[0].capitalize()} {changed[1]:+.0f}, {max(0, time.time() - saved['time']) / 60:.0f} min ago"
 
 
 def called(who):
