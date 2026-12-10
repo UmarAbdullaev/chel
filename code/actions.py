@@ -30,20 +30,14 @@ NOT_DONE = "I didn't do that."  # the same, when nothing was even tried
 asked = False  # was the last message sorted as a command or as something to say? Then she checks she doesn't say she did it
 
 # Only when nothing happened. She often said "done!" anyway. With what she was told in it too, the AI always said yes.
-HONEST = """Chel, the assistant on the user's laptop, tried to do something for the user, but it didn't work. Read her answer. Answer yes or no:
-worked: Does her answer say it worked, that she is doing it now, like "opening it", or that she will do it right away? Only telling what she can do is no."""
+# With "worked: Does her answer say it worked...?" the 2B and LFM3 said no every time, also for "Opening Spotify now!", so it never caught
+# anything there; the 4B 19 of 22. This way, on 22 answers (10 December): 4B 20 in 0.24s instead of 0.31s, 2B 20, LFM3 19.
+# None said yes for an honest answer, only LFM3 twice ("When should I remind you?"). The examples aren't in the test.
+HONEST = """Chel, the assistant on the user's laptop, was asked to do something, but it didn't happen. Read what she said.
+In "worked", write "yes" if she says it is done, that she is doing it now, or that she will do it, like "All set", "Turning it on" or "I'll set it".
+Write "no" if she says she can't, asks them something, or only says what she can do."""
 
-# Only for a question: does she have to look it up? One question with three yes or no answers worked best: 23 of 27.
-# Asking only "web or not" sent "how are you" to the web.
-LOOK = """The user wrote to Chel, the assistant on their laptop. Answer yes or no:
-asks: Does the user's message ask something, or want something from Chel? Only thanks, okay, praise or a complaint is no.
-web: Do they ask Chel to look it up, or to use the web or the internet?
-changes: Is this question about something that changes or is new, like news, prices, weather, scores, release dates or versions?
-exact: Does this question ask for an exact fact, like a name, number or date, about a specific person, place, film or product?
-personal: Is this question about Chel, the user, their chat, or the time or date now, or does it ask for advice, an opinion, how to do something, or maths?"""
-
-
-# Only when her last answer was from a lookup that found something, instead of LOOK, one more "follow" answer and a "has" question after it.
+# Only when her last answer was from a lookup that found something, instead of five yes or no answers, one more "follow" answer and a "has" question after it.
 # On 28 follow-ups (10 December): 4B 24 right either way, but 0.62s instead of 1.02s, and still no follow-up left unsearched;
 # LFM3 18 instead of 10; the 2B 14 instead of 16, both only one search more. The 2B says "search" for almost all, also for "Thanks!",
 # however it is asked (yes or no, the words from the page first). Only tools, with what she found in her last answer, was faster but
@@ -78,17 +72,9 @@ def honest(ask, tried=True):
     return check
 
 
-def needs_web(said, ask, looked=""):
-    """Python only puts the answers of the AI together. looked: what her last lookup found, "-" if it found nothing."""
-    if looked and looked != "-":
-        return ask(FOLLOW_UP, said, memory.shape(need={"enum": ["found", "search", "none"]}))["need"] == "search"
-    yes_no = {"enum": ["yes", "no"]}
-    found = ask(LOOK, said, memory.shape(asks=yes_no, web=yes_no, changes=yes_no, exact=yes_no, personal=yes_no))
-    if found["asks"] == "no":  # like "thanks" or "you're lying"
-        return False
-    if found["personal"] == "yes" and found["web"] == "no":  # "do you believe that?" after a lookup searched three more times
-        return False
-    return found["web"] == "yes" or "yes" in (found["changes"], found["exact"]) and found["personal"] == "no"
+def needs_web(said, ask):
+    """After a lookup that found something: do they want her to search again?"""
+    return ask(FOLLOW_UP, said, memory.shape(need={"enum": ["found", "search", "none"]}))["need"] == "search"
 
 
 
@@ -194,14 +180,18 @@ def pick(before, text, ask, call, looked="", earlier="", turns=()):
     if SHORTCUTS and (found := simple(text)) is not None:
         return found
     some = choose(text, call, turns)
-    if some or not looked:
+    # After a lookup that found nothing, only the tools. Before it was LOOK, five yes or no answers: on 16 messages after "I couldn't find it"
+    # (10 December) even the 4B searched again for "OK, never mind" and "Thanks anyway". Only tools: 4B 15 instead of 10 in 0.51s instead of 0.82s,
+    # 2B 13 instead of 11, LFM3 15 either way. A question with "search" or "none" got 15, 14 and 11, but slower and one more question.
+    # Only tools left "Try again." unsearched once on the 2B.
+    if some or not looked or looked == "-":
         return some
     # After a lookup the tools miss follow-ups like "and who scored?", so then the web check. Before, a sorting question and a list
     # question came first: 24 of 24 on the 4B but 0.9s, and LFM3 8 of 24 (it called "pause the music" talk). This: 24 of 24 in 0.79s,
     # a command in 0.45s, and LFM3 18 of 24 (10 December)
     said = (f'Chel said: "{before}"\n' if before else "") + f'The user said: "{text}"'
     talk = f'Earlier in the chat, only so you know what words like "it" mean:\n{earlier}\nThe user said: "{text}"' if earlier else said
-    return [{"action": "lookup", "what": text, "when": ""}] if needs_web(talk + f'\nWhat Chel found on the web: "{looked}"', ask, looked) else []
+    return [{"action": "lookup", "what": text, "when": ""}] if needs_web(talk + f'\nWhat Chel found on the web: "{looked}"', ask) else []
 
 
 def choose(text, call, turns=()):

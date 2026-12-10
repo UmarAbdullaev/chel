@@ -784,9 +784,13 @@ LFM3 copying its own instructions into text fields (10 December, 4 tries each, r
 - [x] actions LOOK + FOLLOW + HAS: after a lookup, one question instead (FOLLOW_UP, 10 December): "found", "search" or "none".
   28 follow-ups after 5 lookups: 4B 24 right either way but 0.62s instead of 1.02s, no real follow-up left unsearched; LFM3 18 instead of 10; 2B 14 instead of 16 (only extra searches).
   The 2B says "search" for almost all, also "Thanks!", however it is asked. Tools alone with the page in her last answer: faster, but missed "who was their coach?", "and tomorrow?" on all three.
-  LOOK stays for when nothing was found.
+  After a lookup that found nothing, only the tools (LOOK is gone): 16 messages after "I couldn't find it", LOOK searched again even on the 4B
+  for "OK, never mind" and "Thanks anyway". Tools only: 4B 15 instead of 10 (0.51s instead of 0.82s), 2B 13 instead of 11, LFM3 15 either way.
+  A "search" or "none" question got 15, 14 and 11; tools only won overall, but the 2B once didn't search for "Try again.".
 - [ ] After a lookup the tool step searches for things she already found ("Who scored?", "Is it on PC?"): it only sees her short answer. Giving it the page too fixed those on the 4B (25 of 28) but was slower (1.22s).
-- [ ] actions HONEST: does her answer say it worked when it didn't.
+- [x] actions HONEST: does her answer say it worked when it didn't (10 December). "In "worked", write "yes" if..." instead of a "worked:" line.
+  22 answers: 4B 20 instead of 19 (0.24s instead of 0.31s), 2B 20 instead of 12, LFM3 19 instead of 11: before, the 2B and LFM3 never caught a claim.
+  Still missed: "Locked! See you soon." on all three. False alarms: only LFM3, twice.
 - [x] web AGAIN: new search words. Tested with WORDS on 10 December (27 first searches, 10 after a miss, 4B/2B/LFM3); the year sentence is built:
   4B 26 of 27 first searches good, 2B 25, LFM3 about 19 (wrong years like "world cup 2022", "Ballon d'Or 2025", sentences, once just "last").
   Examples in the wording ("like "bitcoin price"") made it worse: the 2B searched "bitcoin price" for "GTA 6", LFM3 left 10 empty.
