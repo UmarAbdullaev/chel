@@ -202,7 +202,7 @@ def note_for(text, typed):
     memory.later(people.who, brain.last_words(), text, people.voice(), people.run)  # it is saved together with the chat
     did, sleepy = act(text)
     # "what timers do I have?" was taken as something she can't do. Not for plans words: "add a meeting to my calendar" really is one
-    if did == actions.OTHER and alarms.ASKED.search(text.lower()):
+    if actions.only_cant(did) and alarms.ASKED.search(text.lower()):
         did = ""
     known = " ".join(filter(None, (alarms.running(text) if not did else "", alarms.missed_note())))  # her timers, if you talk about them
     if did:

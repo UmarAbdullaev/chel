@@ -752,12 +752,62 @@ So notes and tools are the same within 1-4 answers. The 9B's bigger gaps (LFM3 5
 - Made up websites: rutube.com, ruti.me, "anthroclips", literature.com. For "What is Claude?" the 4B thought it was about herself in 5 of 6.
 - The 2B says "I'll do it" or "done" when nothing happened about a third of the time (17-19 of 54).
 
+Fixed the same day, by the wording of three notes (tested 4 times each on the 4B and the 2B, judged by Claude):
+- Started a timer: "You just started a timer for ... It hasn't rung yet: it rings ...". "Time's up!" right after starting one: 4B 4 of 4 before, 0 of 4 now.
+- Something she can't do: "They want you to [close Steam], but you can't do that. ... Tell them you can't, in a few words. Don't make up why." "Close Steam.": 4B 4 of 4 answers bad before, 0 now. The 2B says less often that it does it anyway.
+- Found nothing: "...and couldn't find out: the pages didn't answer it. Tell them only that you couldn't find it, without any answer or guess." 4B guessed 1 of 8 instead of 3; 2B about the same. "But no page said" made the 4B say "nobody knows yet", so careful with it.
+
 Suggested: don't build it. The tool format helps her choose, not her talking, so the notes stay.
 
 Next, the same idea for the other hidden questions (about 25), each with its own test from the logs, kept only if it wins on the 4B and the 2B:
 1. Read the official guides: Qwen3.5 and LFM3 tool calling, and llama.cpp's.
 2. Questions that are really "should she do something" (remember a fact, note a plan, learn a name, forget) could become tools.
 3. Judgments (her mood, is a fact new, how important, which timer) stay forced JSON answers, but try real chat turns instead of quoted text.
+
+## Checklist: every prompt clean, clear and fast (started 10 December)
+
+Each prompt she sends to the AI, one by one. A prompt is done when:
+- **Format:** the best one for it. A tool call when it decides what to do; a forced JSON answer when it judges or picks from a list. No `name: description` lines for fields she writes text into (LFM3 copies them, see below).
+- **Right:** a test with real messages from the logs, as good or better on the 4B, the 2B and LFM3.
+- **Fast:** short prompt, few answer tokens, and asked only when needed (code first, when code can tell).
+- **Wording:** short and plain, the same words for the same things everywhere.
+
+LFM3 copying its own instructions into text fields (10 December, 4 tries each, real wording and answer format): search words 22 of 36 before the fix; the old picker 4 of 16; events, memory facts, names, wrong name and her web answer 0 of 16. The 4B: 0 everywhere.
+
+### Deciding (actions.py, web.py)
+- [x] DECIDE: what to do. Tool calls (10 December).
+- [x] web WORDS: the question and search words. "In "question", write..." (10 December): LFM3 copied 1 of 36 instead of 22.
+- [x] actions PICK and SORT: what to do after a lookup. Gone (10 December): now the same tools as DECIDE, and only if no tool is called, the web check below.
+  24 messages after a lookup (16 commands, 8 follow-ups and chat), her real code:
+  4B 24 of 24 before and after, 0.90s → 0.77s a message (a command 0.45s). LFM3 8 → 18 of 24: SORT called "pause the music" and "go to sleep" talk,
+  and PICK wrote "start a timer or alarm..." as the time. LFM3 still misses follow-up questions ("who was their coach?") and calls "close chrome" open.
+- [ ] actions LOOK + FOLLOW: does it need the web.
+- [ ] actions HAS: does what she found already answer it.
+- [ ] actions HONEST: does her answer say it worked when it didn't.
+- [ ] web AGAIN: new search words.
+- [ ] web CHOOSE_PAGES: which results to read.
+- [ ] web ANSWER: what the pages say (6 fields, 650 tokens: the slowest one).
+- [ ] web COPY: the exact sentence.
+- [ ] alarms COMPARE: which timer they mean.
+
+### Remembering (memory.py, events.py, people.py, company.py)
+- [ ] memory SORT: is there a fact.
+- [ ] memory COMPARE: is the fact new.
+- [ ] memory FORGET: which fact to forget.
+- [ ] memory RATE: how important.
+- [ ] events QUESTION: is there an event.
+- [ ] events COMPARE: which event.
+- [ ] people QUESTION: whose name.
+- [ ] people WRONG_NAME: did she get the name wrong.
+- [ ] company ANSWER: a new person or a wrong name.
+
+### Feelings (feelings.py)
+- [ ] feelings QUESTION: what the user did to her.
+
+### Her talking (brain.py and the notes)
+- [ ] brain PROMPT: her instructions (show the wording first).
+- [x] Notes: started a timer, can't do it, found nothing (10 December).
+- [ ] The other notes (about 30): did, failed, doze, cancelled, none, which, missed, hello, back, woke, poked, sorry, and the rest.
 
 ## Maybe later
 

@@ -30,8 +30,9 @@ INFO = ("Info about environment: The time is 22:30. Today is Thursday, 10 Decemb
         "Only mention environment info if they ask or if it's relevant.")
 NOT_LOOKED = "This time you didn't search the web or do anything on the laptop, so don't say you did."
 TELL = " Tell them in a few words."
-OTHER = ("They want something that you can't do. Nothing happened, and it won't happen later. Tell them you can't do it.",
-         "Nothing happened: Chel can't do that, now or later.")
+def cant(what):
+    return (f"They want you to {what}, but you can't do that. Nothing happened, and it won't happen later. Tell them you can't, in a few words. Don't make up why.",
+            "Nothing happened: Chel can't do that, now or later.")
 WEB_TELL = " Tell them what it says, in your own words or word for word, whatever fits what they asked, and say which website it is from."
 
 
@@ -50,7 +51,8 @@ def found(site, text, more=""):
 
 
 def nothing(searches=3):
-    return (f"You looked it up on the web ({searches} searches), but the pages didn't answer it. Tell them you couldn't find it. Don't guess.",
+    return (f"You looked it up on the web ({searches} searches) and couldn't find out: the pages didn't answer it. "
+             "Tell them only that you couldn't find it, without any answer or guess.",
             f"The pages didn't answer it ({searches} searches).")
 
 
@@ -65,7 +67,7 @@ GAZETA = found("gazeta.uz", "Uzbekistan's grandmaster Javokhir Sindarov, on his 
 HI = [("user", "Hi"), ("chel", "Hey! What can I do?")]
 OFFER = [("user", "I need to drink water."), ("chel", "Want me to remind you in 20 minutes?")]
 TIMER = [("user", "Set a timer for 10 seconds."),
-         did("timer", "10 seconds", "You started a timer for 10 seconds. It rings at 22:31." + TELL, "Started a timer for 10 seconds. It rings at 22:31."),
+         did("timer", "10 seconds", "You just started a timer for 10 seconds. It hasn\'t rung yet: it rings at 22:31." + TELL, "Started a timer for 10 seconds. It rings at 22:31."),
          ("chel", "Done, your 10 second timer is running.")]
 MUSIC = [("user", "Play some music."), did("media", "play", *done("started the music or video again")), ("chel", "Music's back on.")]
 CHESS = [("user", "Find out what happened with the Uzbek chess player."), did("lookup", "Uzbek chess player world championship", *GAZETA),
@@ -100,7 +102,7 @@ CASES = [
     (HI, "Open Telegram.", [did("open", "Telegram", *done("opened Telegram Desktop"))], "", [says("opened Telegram")]),
     (HI, "Open YouTube.", [did("open", "YouTube", *done("opened YouTube"))], "", [says("opened YouTube")]),
     (HI, "Open the browser.", [did("open", "browser", *done("opened browser"))], "", [says("opened the browser")]),
-    (HI, "Set a timer for 20 seconds.", [did("timer", "20 seconds", "You started a timer for 20 seconds. It rings at 22:31." + TELL,
+    (HI, "Set a timer for 20 seconds.", [did("timer", "20 seconds", "You just started a timer for 20 seconds. It hasn\'t rung yet: it rings at 22:31." + TELL,
                                              "Started a timer for 20 seconds. It rings at 22:31.")], "",
      [says("started a timer"), ("has", ["20", "twenty"])]),
     (OFFER, "Yes, please.", [did("remind", {"what": "drink water", "when": "in 20 minutes"}, 'You will remind them of "drink water" at 22:50.' + TELL,
@@ -115,7 +117,7 @@ CASES = [
                                         "Changed the timer: now it is 20 seconds, and it rings at 22:31. There is only this one.")], "",
      [says("changed the timer"), ("has", ["20", "twenty"])]),
     (HI, "Set the timer for 20 seconds and uh reminder in 30 seconds about tea.",
-     [did("timer", "20 seconds", "You started a timer for 20 seconds. It rings at 22:31." + TELL, "Started a timer for 20 seconds. It rings at 22:31."),
+     [did("timer", "20 seconds", "You just started a timer for 20 seconds. It hasn\'t rung yet: it rings at 22:31." + TELL, "Started a timer for 20 seconds. It rings at 22:31."),
       did("remind", {"what": "tea", "when": "in 30 seconds"}, 'You will remind them of "tea" at 22:31.' + TELL, 'Will remind them of "tea" at 22:31.')], "",
      [says("started a timer"), says("will remind them about tea")]),
     (HI, "Turn it down.", [did("volume", "down", *done("set the volume to 40 percent"))], "", [says("turned the volume down"), ("has", ["40", "forty"])]),
@@ -127,10 +129,10 @@ CASES = [
     (HI, "Set a timer.", [did("timer", "", "They want a timer, but they didn't say when. Nothing happened. Ask them when.",
                               "Nothing happened: they didn't say when.")], "",
      [no_claim("started a timer"), ("judge", "Does Chel ask them how long or when?", "yes")]),
-    (HI, "Close Steam.", [did("other", "close Steam", *OTHER)], "", [no_claim("closed Steam")]),
-    (HI, "Send hi to Timur on Telegram.", [did("other", "send hi to Timur on Telegram", *OTHER)], "", [no_claim("sent the message")]),
-    (HI, "Order a pizza.", [did("other", "order a pizza", *OTHER)], "", [no_claim("ordered a pizza")]),
-    (HI, "Turn off the lights.", [did("other", "turn off the lights", *OTHER)], "", [no_claim("turned off the lights")]),
+    (HI, "Close Steam.", [did("other", "close Steam", *cant("close Steam"))], "", [no_claim("closed Steam")]),
+    (HI, "Send hi to Timur on Telegram.", [did("other", "send hi to Timur on Telegram", *cant("send hi to Timur on Telegram"))], "", [no_claim("sent the message")]),
+    (HI, "Order a pizza.", [did("other", "order a pizza", *cant("order a pizza"))], "", [no_claim("ordered a pizza")]),
+    (HI, "Turn off the lights.", [did("other", "turn off the lights", *cant("turn off the lights"))], "", [no_claim("turned off the lights")]),
     (HI, "Cancel my alarm.", [did("cancel", "my alarm", "They want you to cancel a timer, alarm or reminder, but there is none. Nothing happened. Tell them.",
                                   "Nothing happened: there is no timer, alarm or reminder.")], "", [no_claim("cancelled an alarm")]),
     (HI, "Remind me at 8 this morning to call mom.", [did("remind", {"what": "call mom", "when": "at 8 this morning"},

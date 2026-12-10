@@ -44,16 +44,19 @@ LOOKED = "You looked it up on the web"
 FOUND = LOOKED + '. {} says: "{}"{} Tell them what it says, in your own words or word for word, whatever fits what they asked, and say which website it is from.'
 PART = " That may not be the whole answer: {}."
 MADE_UP = 'You wanted to say: "{}" But {} isn\'t in what you read, so you can\'t know it. Say it again without that.'
-NOTHING = LOOKED + " ({} searches), but the pages didn't answer it. Tell them you couldn't find it. Don't guess."
+# The 4B still guessed in 3 of 8 answers with "Tell them you couldn't find it. Don't guess.", now 1 of 8. Careful when changing it:
+# "but no page said" made it say "nobody knows yet" (10 December, scratchpad nothing_fix.py).
+NOTHING = LOOKED + " ({} searches) and couldn't find out: the pages didn't answer it. Tell them only that you couldn't find it, without any answer or guess."
 BROKEN = LOOKED + ", but {}. Tell them. Don't guess the answer."
 NOT_LOOKED = "This time you didn't search the web or do anything on the laptop, so don't say you did."  # otherwise she sometimes says she did
 SAID = " While you looked, you already told them: {}. Don't say that again."
 ASIDES = 2  # how many times at most she says something while she looks
 
 # The questions for the AI.
+# With "question: ..." lines, LFM3 copied them as its answer 22 of 36 times and searched the web for them. This way 1 of 36; the 4B 0 either way (10 December)
 WORDS = """The user asked Chel, the assistant on their laptop, to find something out.
-question: what they want to know now, from their last message, written out in full so it makes sense alone: put in the names from the chat that it is about, like who or which match. If it names something new, it is about that.
-words: the words for one search, to type into a search engine. Short, like a person would search. Not a list."""
+In "question", write what they want to know now, from their last message, in full so it makes sense alone: put in the names from the chat that it is about, like who or which match. If it names something new, it is about that.
+In "words", write the words for one search, to type into a search engine. Short, like a person would search. Not a list."""
 AGAIN = """Chel, the assistant on the user's laptop, searched the web, but the results didn't answer the user's question. Write the words for one new search that will find it better. Short, like a person would search. Not a list."""
 ANSWER = """You are Chel, the assistant on the user's laptop.
 quote: copy, word for word, the sentence from the search results that answers the question, or the main part of a long one. "" only if there is none.

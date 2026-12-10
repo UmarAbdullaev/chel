@@ -20,7 +20,10 @@ SHORTCUTS = False  # True: Python knows simple messages like "pause" or "open yo
 DID = "You just {}. Tell them in a few words."
 FAILED = "They want you to {}, but {}. Nothing happened. Tell them."
 DOZE = "They want you to sleep, so you will fall asleep right after this answer. Say bye in a few words."
-OTHER = "They want something that you can't do. Nothing happened, and it won't happen later. Tell them you can't do it."
+# With "They want something that you can't do", the 4B made up why for "Close Steam." 4 of 4 times ("Steam isn't even running right now!").
+# This way 0 of 4, and the 2B said less often that it does it anyway (10 December, scratchpad notes_fix.py).
+OTHER = "They want you to {}, but you can't do that. Nothing happened, and it won't happen later. Tell them you can't, in a few words. Don't make up why."
+ONLY_OTHER = re.compile(re.escape(OTHER).replace(re.escape("{}"), ".*"), re.DOTALL)  # see only_cant()
 UNDONE = ("Nothing happened",)  # in the notes above: then she checks she doesn't say it happened, see honest()
 HONESTLY = "That didn't work."  # what she says if she keeps saying it happened
 NOT_DONE = "I didn't do that."  # the same, when nothing was even tried
@@ -50,6 +53,11 @@ follow: Chel just looked something up on the web for them. Does this message ask
 # On 24 follow-ups: 23 right instead of 22, and the one wrong ("what is the next line?") only looks up once more.
 HAS = """Chel looked something up on the web. Read what she found and the user's new message. Answer yes or no:
 has: Does what she found already have the answer to their new message? If they correct her or mean a different one, or it doesn't say what they ask, no."""
+
+
+def only_cant(note):
+    """Is this note only that they want something she can't do?"""
+    return bool(ONLY_OTHER.fullmatch(note))
 
 
 def undone(note):
@@ -84,32 +92,6 @@ def needs_web(said, ask, looked="", text=""):
     return found["web"] == "yes" or "yes" in (found["changes"], found["exact"]) and found["personal"] == "no"
 
 
-# The first question.
-KINDS = ["command", "question", "telling", "talk", "refuse"]
-SORT = """What kind of message is the user's last message to Chel, the assistant on their laptop?
-
-command: they ask her to do something, now or later. Also a short answer to what Chel asked or couldn't do, like which one or how much.
-question: they want to know something.
-telling: they only tell something about themselves, or react.
-talk: she only has to talk with them: say something, sing, or a word game.
-refuse: they say they don't want her to do something."""
-
-# The second question, only for a command.
-ACTIONS = ["open", "lookup", "volume", "media", "timer", "change", "remind", "cancel", "lock", "doze", "words", "other"]
-PICK = """The user gives Chel, the assistant on their laptop, a command. What does she have to do?
-
-open: open an app, website or folder. what: its name.
-lookup: find something out on the web and tell them. what: what to find out.
-volume: how loud the laptop is. what: "up", "down", "mute", "unmute" or a number from 0 to 100.
-media: the music or video that is playing. what: "play", "pause", "next" or "previous". Going on is "play".
-timer: start a timer or alarm. what: how long or what time, in their words.
-change: change the timer or alarm that runs, like "make it 20 seconds". what: the new time, in their words.
-remind: remind them of something. what: of what. when: when, in their words.
-cancel: stop a timer, alarm or reminder. what: which one.
-lock: lock the laptop.
-doze: Chel herself goes to sleep or rests.
-words: she only has to say something, sing, play a word game, or tell what she can do.
-other: anything else, like closing apps, changing files, sending messages, restarting, buying, or things in the house."""
 
 # When her last answer wasn't from a lookup, the AI decides in its own tool-calling format: it is Chel, the actions are tools
 # (in JSON, the way it was trained), the chat is real turns, and no tool means she only talks. One question, nothing after it.
@@ -212,21 +194,15 @@ def pick(before, text, ask, call, looked="", earlier="", turns=()):
     asked = False
     if SHORTCUTS and (found := simple(text)) is not None:
         return found
-    if not looked:
-        return choose(text, call, turns)
+    some = choose(text, call, turns)
+    if some or not looked:
+        return some
+    # After a lookup the tools miss follow-ups like "and who scored?", so then the web check. Before, a sorting question and a list
+    # question came first: 24 of 24 on the 4B but 0.9s, and LFM3 8 of 24 (it called "pause the music" talk). This: 24 of 24 in 0.79s,
+    # a command in 0.45s, and LFM3 18 of 24 (10 December)
     said = (f'Chel said: "{before}"\n' if before else "") + f'The user said: "{text}"'
-    kind = ask(SORT, said, memory.shape(kind={"enum": KINDS}))["kind"]
-    asked = kind in ("command", "talk")
     talk = f'Earlier in the chat, only so you know what words like "it" mean:\n{earlier}\nThe user said: "{text}"' if earlier else said
-    if kind == "question" or kind == "telling" and looked:
-        found = f'\nWhat Chel found on the web: "{looked}"' if looked else ""
-        return [{"action": "lookup", "what": text, "when": ""}] if needs_web(talk + found, ask, looked, text) else []
-    if kind != "command":
-        return []
-    one = memory.shape(action={"enum": ACTIONS}, what={"type": "string", "maxLength": 100}, when={"type": "string", "maxLength": 60})
-    found = f'\nWhat Chel found on the web: "{looked}"' if looked and looked != "-" else ""  # so "tell me the whole poem" isn't looked up again
-    some = ask(PICK, talk + found, memory.shape(actions={"type": "array", "minItems": 1, "maxItems": 3, "items": one}))["actions"]
-    return [one for one in some if one["action"] != "words"]
+    return [{"action": "lookup", "what": text, "when": ""}] if needs_web(talk + f'\nWhat Chel found on the web: "{looked}"', ask, looked, text) else []
 
 
 def choose(text, call, turns=()):
@@ -258,7 +234,7 @@ def do(some, ask, step, short=False, earlier="", tell=None, text="", who=""):
             notes.append(alarms.add("remind", what, one.get("when", ""), who, text))
             continue
         if action == "other":
-            notes.append(OTHER)
+            notes.append(OTHER.format(what or "do something"))
             continue
         try:
             if action == "cancel":

@@ -26,7 +26,8 @@ PARTS = {"morning": 9, "afternoon": 15, "evening": 19, "tonight": 20}  # o'clock
 
 # What she gets to read with your message.
 SET = {
-    "timer": "You started a timer for {long}. It rings {clock}. Tell them in a few words.",
+    # "It hasn't rung yet": without it the 4B said "Time's up!" 4 of 4 times right after starting one, now 0 of 4
+    "timer": "You just started a timer for {long}. It hasn't rung yet: it rings {clock}. Tell them in a few words.",
     "alarm": "You set an alarm {clock}. Tell them in a few words.",
     "remind": 'You will remind them of "{what}" {clock}. Tell them in a few words.',
 }
