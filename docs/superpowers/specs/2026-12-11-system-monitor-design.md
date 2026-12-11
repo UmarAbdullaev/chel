@@ -107,7 +107,7 @@ One thread, like `music.py` and `claude.py`. It sleeps between reads; the window
 - CPU: 90% or more. Memory: 90% or more. Both at once: the higher one.
 - It shows a chart icon and the words in amber, with the busiest app for that one: `CPU 94% · Chrome`, `Memory 92% · Chrome`.
 - Lasting, like the calendar (not a one-off). It never brings her out while she is shy and never makes a sound.
-- The order in the row: timer, Claude, calendar, system, music, alerts.
+- It goes **first** in the row (Umar's call, after the review): a running timer keeps its own place, then the warning, then Claude, calendar, music, alerts. With at most three things, the warning always shows; the third lasting thing waits meanwhile.
 - The lines (90%) and the two reads are constants at the top of `system.py`, easy to change.
 
 ### What she knows (`feelings.note`): the builder's call
