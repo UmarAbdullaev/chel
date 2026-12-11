@@ -175,13 +175,13 @@ def line(wall, projects=PROJECTS):
     for s in recent(wall):
         name = f'"{" ".join(s.name.split())}"' + (f" (in {s.folder})" if s.folder else "")
         if s.status == "busy":
-            said.append(f"{name} is working.")
+            said.append(f"{name} is still working on it right now.")
         elif s.status == "waiting":
             said.append(f"{name} waits for them to answer a question.")
         else:
             reply = last_reply(s, projects).replace('"', "'")
             said.append(f"{name} finished {minutes(wall - s.since)} ago" + (f", Claude's last reply: \"{reply}\"" if reply else "."))
-    return "Claude Code: " + " ".join(said) if said else ""
+    return "Claude Code, their AI coder, in each chat: " + " ".join(said) if said else ""
 
 
 QUIET = 30 * 60  # seconds: a session that is idle for longer leaves the Claude tab (Umar, 11 December)

@@ -153,7 +153,7 @@ try:
 finally:
     claude.now = real_now
 assert "\n" not in said
-assert said == ('Claude Code: "Plan item" (in chel) is working. "Barber queue" (in divanda) finished 5 minutes ago, '
+assert said == ('Claude Code, their AI coder, in each chat: "Plan item" (in chel) is still working on it right now. "Barber queue" (in divanda) finished 5 minutes ago, '
                 'Claude\'s last reply: "Fixed the queue. Bookings now work."'), said
 claude.now = lambda: []
 try:
