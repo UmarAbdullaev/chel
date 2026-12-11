@@ -1,7 +1,8 @@
 """The window she lives in: always on top, see-through, and only she herself can be clicked.
 
-How she acts is in acting.py. What you see when she opens is a view: now only talk.py. A new tool on the island is
-a new view: a widget with wanted_height(napping) and move_on(dt), and a line in make_panel().
+How she acts is in acting.py. When she opens you see the tabs (tabs.py, only with more than one), the open tab, and the
+row to talk to her (talk.py). A tab is a widget with wanted_height(napping) and move_on(dt): the Chel tab is in talk.py,
+the Music tab in music_view.py. A new tool is a new tab: its file, a line in make_panel(), and when it shows in tabs_now().
 
 Needs: pip install PySide6-Essentials"""
 
@@ -21,8 +22,10 @@ from acting import Acting
 from face import Face, clamp
 from island import Island, font
 from settings import values
+from music_view import MusicView
 from settings_window import SettingsWindow
-from talk import Talk
+from tabs import HIGH as TABS_HIGH, Tabs
+from talk import Bottom, Talk
 
 CLOSED, OPEN = 90, 620  # how high the window is
 OPEN_AFTER = .22  # seconds the mouse has to be on her until she opens
@@ -30,6 +33,9 @@ CLOSE_AFTER = .06  # the same for closing
 STAY_OPEN = 8  # seconds she stays open after you clicked "Open" on her icon next to the clock, until the mouse is on her
 CLOSE_EYES = 10 * 60  # seconds without you until she closes her eyes. Only for show: chel.py switches everything off later
 MIDDLE = 100  # let go of her this close to the middle of the screen (in pixels), and she goes exactly there
+AROUND = 136  # how much higher she opens than the open tab: her eyes, the row to talk to her and the edges
+AROUND_NAPPING = 108  # the same while she naps: her eyes are smaller
+GAP = 10  # pixels between the tabs, the open tab and the row to talk to her
 
 user = ctypes.WinDLL("user32")
 user.GetForegroundWindow.restype = wintypes.HWND
@@ -116,17 +122,33 @@ class Window(Acting, QWidget):
         self.panel.setGraphicsEffect(self.fade)
         self.panel.hide()
 
-        self.talk = Talk()
-        self.talk.typed.connect(self.typed.emit)
-        self.talk.napping.connect(self.press_nap)
-        self.talk.gear.connect(self.open_settings)
-        self.talk.input.installEventFilter(self)
-        self.views = {"talk": self.talk}  # what she shows when she opens. Only one for now
-        self.view = "talk"
-        views = QVBoxLayout(self.panel)
-        views.setContentsMargins(0, 0, 0, 0)
-        for one in self.views.values():
-            views.addWidget(one)
+        self.talk, self.music = Talk(), MusicView()
+        self.views = {"talk": self.talk, "music": self.music}  # the tabs, in this order
+        self.view = "talk"  # the open one. It stays open for the next time she opens
+        self.tabs = Tabs(self.views)
+        self.tabs.picked.connect(self.show_tab)
+        self.bottom = Bottom()
+        self.bottom.typed.connect(self.typed.emit)
+        self.bottom.napping.connect(self.press_nap)
+        self.bottom.gear.connect(self.open_settings)
+        self.bottom.input.installEventFilter(self)
+        column = QVBoxLayout(self.panel, spacing=GAP)
+        column.setContentsMargins(0, 0, 0, 0)
+        for one in (self.tabs, *self.views.values(), self.bottom):
+            column.addWidget(one)
+        self.show_tab("talk")
+
+    def tabs_now(self):
+        """The tabs to show now: the Chel tab, and Music while something is in a player."""
+        return ["talk"] + (["music"] if self.music.there() else [])
+
+    def show_tab(self, name):
+        names = self.tabs_now()
+        self.view = name if name in names else "talk"
+        for one, view in self.views.items():
+            view.setVisible(one == self.view)
+        self.tabs.show_these(names, self.view)
+        self.tabs.setVisible(len(names) > 1)
 
     def come_out(self):
         """Open her without the mouse on her. She waits a moment for it."""
@@ -318,9 +340,14 @@ class Window(Acting, QWidget):
         if "x" in live.now and self.isVisible():
             self.check_hover(now)
         size = None
+        names = self.tabs_now()
+        if self.view not in names or self.tabs.isVisible() != (len(names) > 1):
+            self.show_tab(self.view)  # its player closed, or a player opened
         if self.open:
             floats = values["floating"]
-            size = 340, self.views[self.view].wanted_height(face.napping), 32 if floats else 26, 30, 28 if face.napping else 50
+            high = (AROUND_NAPPING if face.napping else AROUND) + self.views[self.view].wanted_height(face.napping)
+            high += TABS_HIGH + GAP if len(names) > 1 else 0
+            size = 340, high, 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False
             chime.play("dropped")
@@ -363,9 +390,8 @@ class Window(Acting, QWidget):
         if seen < .02:
             panel.hide()
             return
-        view = self.views[self.view]
-        view.move_on(dt)
-        panel.setFixedHeight(view.sizeHint().height())
+        self.views[self.view].move_on(dt)
+        panel.setFixedHeight(panel.layout().sizeHint().height())
         panel.move(round(n["x"] - 154), round(n["y"] + n["h"] - 14 - panel.height()))
         self.fade.setEnabled(seen < .99)
         self.fade.setOpacity(seen)

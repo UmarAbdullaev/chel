@@ -1,8 +1,8 @@
 """How she acts on what happens: what chel.py tells her, your clicks on her, falling asleep and waking up.
 
 Window (window.py) is made of this and of the window itself. It uses these of the window: face, live, plan, note, step,
-off, dozing, loading, just_loaded, did, pokes, felt, mood_sound, sound_at, timer, talk, pressed, stop_ringing,
-open_settings and settings_window."""
+off, dozing, loading, just_loaded, did, pokes, felt, mood_sound, sound_at, timer, talk, bottom, pressed, stop_ringing,
+show_tab, open_settings and settings_window."""
 
 import chime
 import feelings
@@ -48,7 +48,7 @@ class Acting:
             return
         if name == "off":  # everything is really switched off now
             self.off = True
-            self.talk.asleep(True)
+            self.bottom.asleep(True)
             self.talk.say(text or "Napping. Everything is switched off.")
             if not more:  # she is already falling asleep, because "nap" always comes first
                 return
@@ -57,10 +57,12 @@ class Acting:
         self.just_loaded = False
         if name != "nap" and name != "off":
             self.off = self.dozing = False
-            self.talk.asleep(False)
+            self.bottom.asleep(False)
             if name != "waking":
                 face.napping = False
         if name in ("listening", "thinking", "speaking"):
+            if name != "speaking":
+                self.show_tab("talk")  # so you see what you said, and her answer
             face.state = name
             face.show(text if name == "speaking" else name)
             if name == "listening":

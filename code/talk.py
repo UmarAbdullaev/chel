@@ -1,16 +1,15 @@
-"""The talk view: what you see when she opens. What she says or does, the input to type to her, Nap and the gear.
+"""What you see of her when she opens, besides the tool tabs: her words (the Chel tab), and the row at the bottom of every tab
+to talk to her: the input, Nap and the gear.
 
-Every view in her (now only this one) is a widget with wanted_height() and move_on(), see window.py."""
+Every tab is a widget with wanted_height(napping) and move_on(dt), see window.py."""
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 HINT = "Hold right Ctrl and talk, or type."
 LONGEST = 400  # letters of her answer that fit. Of a longer one you see the end
-WIDE = 308  # how wide the view is, in pixels
+WIDE = 308  # how wide the tabs are, in pixels
 LOWEST = 42  # the place for her words is at least this high
-AROUND = 136  # how much higher she opens than her words: her eyes, the input and the edges
-AROUND_NAPPING = 108  # the same while she naps: her eyes are smaller
 
 
 def button(text, do, icon=""):
@@ -26,6 +25,32 @@ def button(text, do, icon=""):
 
 
 class Talk(QWidget):
+    """The Chel tab: what she says or does."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedWidth(WIDE)
+        self.label = QLabel(HINT, alignment=Qt.AlignHCenter | Qt.AlignTop, wordWrap=True, textFormat=Qt.PlainText)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(self.label)
+
+    def say(self, text):
+        """Show a text above the input."""
+        self.label.setText(text if len(text) <= LONGEST else "..." + text[-LONGEST:].partition(" ")[2])
+
+    def height_of_words(self):
+        return max(LOWEST, self.label.heightForWidth(WIDE))
+
+    def wanted_height(self, napping):
+        return self.height_of_words()
+
+    def move_on(self, dt):
+        self.label.setFixedHeight(self.height_of_words())
+
+
+class Bottom(QWidget):
+    """The row under every tab: the input to type to her, Nap and the gear."""
     typed = Signal(str)  # you typed something to her
     napping = Signal()  # you pressed Nap, or Wake up
     gear = Signal()  # you want her settings
@@ -33,18 +58,14 @@ class Talk(QWidget):
     def __init__(self):
         super().__init__()
         self.setFixedWidth(WIDE)
-        self.label = QLabel(HINT, alignment=Qt.AlignHCenter | Qt.AlignTop, wordWrap=True, textFormat=Qt.PlainText)
         self.input = QLineEdit(placeholderText="Type to Chel", maxLength=2000)
         self.input.setAccessibleName("Type to Chel")
         self.input.returnPressed.connect(self.send)
         self.nap = button("Nap", self.napping.emit)
-        row = QHBoxLayout(spacing=8)
+        row = QHBoxLayout(self, spacing=8)
+        row.setContentsMargins(0, 0, 0, 0)
         for one in (self.input, self.nap, button("Settings", self.gear.emit, "")):
             row.addWidget(one)
-        column = QVBoxLayout(self, spacing=10)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.addWidget(self.label)
-        column.addLayout(row)
 
     def send(self):
         text = self.input.text().strip()
@@ -52,20 +73,6 @@ class Talk(QWidget):
         if text:
             self.typed.emit(text)
 
-    def say(self, text):
-        """Show a text above the input."""
-        self.label.setText(text if len(text) <= LONGEST else "..." + text[-LONGEST:].partition(" ")[2])
-
     def asleep(self, off):
         """Nap becomes Wake up while everything is switched off."""
         self.nap.setText("Wake up" if off else "Nap")
-
-    def height_of_words(self):
-        return max(LOWEST, self.label.heightForWidth(WIDE))
-
-    def wanted_height(self, napping):
-        """How high she opens for this view."""
-        return (AROUND_NAPPING if napping else AROUND) + self.height_of_words()
-
-    def move_on(self, dt):
-        self.label.setFixedHeight(self.height_of_words())

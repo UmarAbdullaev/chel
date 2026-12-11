@@ -25,7 +25,7 @@ FOLDER = Path(tempfile.mkdtemp(prefix="chel-windows-"))
 settings.FILE, feelings.FILE = FOLDER / "settings.json", FOLDER / "feelings.json"
 memory.FACTS, memory.CHAT = FOLDER / "memory.json", FOLDER / "chat.json"
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLineEdit  # noqa: E402
 
@@ -99,7 +99,7 @@ def memories_edit():
 def island_has_only_talk():
     island = Window()
     assert not hasattr(island, "options") and not hasattr(island, "memories")
-    gear = [one for one in island.talk.findChildren(type(island.talk.nap)) if one.toolTip() == "Settings"]
+    gear = [one for one in island.bottom.findChildren(type(island.bottom.nap)) if one.toolTip() == "Settings"]
     assert len(gear) == 1, "no gear on the island"
     gear[0].click()
     assert island.settings_window.isVisible()
@@ -172,20 +172,69 @@ def moments():
     told("nap")
     assert shown() == "Going to sleep" and island.face.napping
     told("off", "Napping.", "")
-    assert island.off and island.talk.nap.text() == "Wake up" and shown() == "Napping."
+    assert island.off and island.bottom.nap.text() == "Wake up" and shown() == "Napping."
     island.moment("peek", "", "")
     assert island.face.look == "peeking"
     later()
     assert island.face.look == "asleep"
     island.moment("waking", "", "")
-    assert island.face.state == "waking" and island.loading and not island.off and island.talk.nap.text() == "Nap"
+    assert island.face.state == "waking" and island.loading and not island.off and island.bottom.nap.text() == "Nap"
     assert shown() == "Waking up. You can already talk or type."
     told("awake")
     assert island.face.state == "rest" and not island.loading and shown() == hint
     island.settings_window.close()
 
 
-for test in (pages, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments):
+def music_tab():
+    """The Music tab, with a fake song instead of Windows' player."""
+    import time
+    import music
+    playing = music.Song(app="Spotify", title="Blinding Lights", artist="The Weeknd", playing=True, position=64, length=200,
+                         read_at=time.monotonic(), cover=b"", changed_at=time.monotonic())
+    song = [None]
+    real_now, real_control, real_jump = music.now, music.control, music.jump
+    wished = []
+    music.now = lambda: song[0]
+    music.control = lambda what: wished.append(what)
+    music.jump = lambda seconds: wished.append(("jump", seconds))
+    try:
+        island = Window()
+        island.tick()
+        assert island.tabs_now() == ["talk"] and not island.tabs.isVisibleTo(island.panel)  # nothing plays: as before
+
+        song[0] = playing
+        island.tick()
+        assert island.tabs_now() == ["talk", "music"] and island.tabs.isVisibleTo(island.panel)
+        island.show_tab("music")
+        island.music.move_on(0)
+        view = island.music
+        assert view.title.text() == "Blinding Lights" and view.artist.text() == "The Weeknd · Spotify", view.artist.text()
+        assert view.at.text() == "1:04" and view.left.text() == "-2:16", (view.at.text(), view.left.text())
+        assert view.buttons["play"].toolTip() == "Pause"
+        view.buttons["play"].click()
+        view.buttons["next"].click()
+        assert wished == ["toggle", "next"], wished
+        view.resize(view.sizeHint())
+        view.seek.resize(200, 18)
+        QTest.mouseClick(view.seek, Qt.LeftButton, pos=QPoint(50, 9))
+        assert wished[-1] == ("jump", 50.0), wished  # a quarter of 200 seconds
+
+        island.moment("listening", "", "")  # she listens: you see the Chel tab
+        assert island.view == "talk"
+        island.show_tab("music")
+        island.moment("speaking", "happy", "")  # but not when she only speaks, like when a timer rang
+        assert island.view == "music"
+        island.moment("rest", "", "")
+
+        song[0] = None  # the player closed
+        island.tick()
+        assert island.view == "talk" and not island.tabs.isVisibleTo(island.panel)
+        island.settings_window.close()
+    finally:
+        music.now, music.control, music.jump = real_now, real_control, real_jump
+
+
+for test in (pages, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab):
     test()
     print(f"{test.__name__}: passed")
 
