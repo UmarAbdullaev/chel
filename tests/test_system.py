@@ -85,11 +85,17 @@ for asked in ("why is my pc so slow", "How much RAM do you use?", "what's using 
 for other in ("hi", "tell me a joke", "play some music", "what time is it", "remember my mum's birthday"):
     assert not system.asked(other), other
 assert system.line(None) == ""
-assert system.line(reading()) == ("PC: CPU 34%, memory 19.5 of 32 GB (61%), GPU 12%, GPU memory 3.2 of 8 GB. "
-                                  "Busiest: Chrome (25% CPU, 1.5 GB). Chel uses 2.2 GB RAM and 1.3 GB GPU."), system.line(reading())
+# The wording that the 2B answered best with (0/12 before, 6/12 with it; the 4B 12 sensible answers of 12), 11 December
+assert system.line(reading()) == (
+    "His PC right now, from the system monitor: the CPU is 34% busy; memory 19.5 of 32 GB used (61%); the GPU is 12% busy, "
+    "its memory 3.2 of 8 GB. The busiest app is Chrome (25% CPU, 1.5 GB). You (Chel) use 2.2 GB of RAM and 1.3 GB of GPU "
+    "memory. Answer with these numbers."), system.line(reading())
 plain = system.line(reading(gpu=None, gpu_memory=None, gpu_total=None, chel_gpu=None, apps=[]))
-assert plain == "PC: CPU 34%, memory 19.5 of 32 GB (61%). Chel uses 2.2 GB RAM.", plain
-assert system.line(reading(awake=False, chel_ram=0.3, chel_gpu=None)).endswith("Chel uses 0.3 GB RAM, her AI is asleep.")
+assert plain == ("His PC right now, from the system monitor: the CPU is 34% busy; memory 19.5 of 32 GB used (61%). "
+                 "You (Chel) use 2.2 GB of RAM. Answer with these numbers."), plain
+only_memory = system.line(reading(gpu=None))
+assert "the GPU memory is 3.2 of 8 GB used." in only_memory, only_memory
+assert "You (Chel) use 0.3 GB of RAM; your AI is asleep." in system.line(reading(awake=False, chel_ram=0.3, chel_gpu=None))
 
 # Her note gets the line only when you ask about the PC, and only while the System switch is on
 import feelings  # noqa: E402
@@ -98,13 +104,13 @@ real_now = system.now
 system.now = lambda: reading()
 try:
     settings.values["system"] = True
-    assert "PC: CPU 34%" in feelings.note("why is my pc so slow"), feelings.note("why is my pc so slow")
-    assert "PC:" not in feelings.note("hi")
+    assert "His PC right now" in feelings.note("why is my pc so slow"), feelings.note("why is my pc so slow")
+    assert "His PC" not in feelings.note("hi")
     settings.values["system"] = False
-    assert "PC:" not in feelings.note("why is my pc so slow")
+    assert "His PC" not in feelings.note("why is my pc so slow")
     settings.values["system"] = True
     system.now = lambda: None
-    assert "PC:" not in feelings.note("why is my pc so slow")  # nothing read yet: no line
+    assert "His PC" not in feelings.note("why is my pc so slow")  # nothing read yet: no line
 finally:
     system.now = real_now
 

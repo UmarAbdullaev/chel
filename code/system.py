@@ -149,24 +149,28 @@ def asked(text):
 
 
 def line(reading):
-    """The line for her note, or ""."""
+    """The line for her note, or "". Worded so the 2B uses the numbers (11 December: 0/12 with a short "PC: CPU 34%, ...",
+    6/12 with this; the 4B answered all 12 sensibly with it)."""
     if not reading:
         return ""
-    parts = [] if reading.cpu is None else [f"CPU {reading.cpu:.0f}%"]
+    parts = [] if reading.cpu is None else [f"the CPU is {reading.cpu:.0f}% busy"]
     if reading.memory_total:
-        parts.append(f"memory {reading.memory:.1f} of {reading.memory_total:.0f} GB ({reading.memory / reading.memory_total * 100:.0f}%)")
+        parts.append(f"memory {reading.memory:.1f} of {reading.memory_total:.0f} GB used ({reading.memory / reading.memory_total * 100:.0f}%)")
+    card = reading.gpu_memory is not None and reading.gpu_total
     if reading.gpu is not None:
-        parts.append(f"GPU {reading.gpu:.0f}%")
-    if reading.gpu_memory is not None and reading.gpu_total:
-        parts.append(f"GPU memory {reading.gpu_memory:.1f} of {reading.gpu_total:.0f} GB")
-    said = "PC: " + ", ".join(parts) + "."
+        parts.append(f"the GPU is {reading.gpu:.0f}% busy" + (f", its memory {reading.gpu_memory:.1f} of {reading.gpu_total:.0f} GB" if card else ""))
+    elif card:
+        parts.append(f"the GPU memory is {reading.gpu_memory:.1f} of {reading.gpu_total:.0f} GB used")
+    said = "His PC right now, from the system monitor: " + "; ".join(parts) + "."
     if reading.apps:
         one = reading.apps[0]
-        said += f" Busiest: {one.name} ({one.cpu:.0f}% CPU, {one.memory:.1f} GB)."
-    said += f" Chel uses {reading.chel_ram:.1f} GB RAM"
+        said += f" The busiest app is {one.name} ({one.cpu:.0f}% CPU, {one.memory:.1f} GB)."
+    said += f" You (Chel) use {reading.chel_ram:.1f} GB of RAM"
     if not reading.awake:
-        return said + ", her AI is asleep."
-    return said + (f" and {reading.chel_gpu:.1f} GB GPU." if reading.chel_gpu is not None else ".")
+        said += "; your AI is asleep."
+    else:
+        said += f" and {reading.chel_gpu:.1f} GB of GPU memory." if reading.chel_gpu is not None else "."
+    return said + " Answer with these numbers."
 
 
 # Windows

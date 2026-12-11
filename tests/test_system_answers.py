@@ -20,8 +20,9 @@ HERE = CHEL / "models" / "system-test"
 HERE.mkdir(parents=True, exist_ok=True)
 SEEDS = [1, 2]
 INFO = telling.INFO
-LINE = ("PC: CPU 34%, memory 19.5 of 32 GB (61%), GPU 12%, GPU memory 3.2 of 8 GB. Busiest: Chrome (12% CPU, 4.1 GB). "
-        "Chel uses 2.2 GB RAM and 1.3 GB GPU.")
+LINE = ("His PC right now, from the system monitor: the CPU is 34% busy; memory 19.5 of 32 GB used (61%); the GPU is 12% "
+        "busy, its memory 3.2 of 8 GB. The busiest app is Chrome (12% CPU, 4.1 GB). You (Chel) use 2.2 GB of RAM and 1.3 GB "
+        "of GPU memory. Answer with these numbers.")
 SYSTEM_WORDS = ["cpu", "chrome", "gpu", "memory", "ram", "34%", "19.5"]  # none of these when you didn't ask
 
 CASES = [
