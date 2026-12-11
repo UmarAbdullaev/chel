@@ -12,13 +12,13 @@ SETTINGS = {
     "floating": ("Floating", True, "rest", None),
     "bubble": ("Bubble", True, "listening", None),
     "light": ("Edge light", True, "listening", None),
-    "shy": ("Shy", False, "hide", None),
     "hello": ("Says hello", True, "", None),  # when you start her, and sometimes when she wakes up
     "feelings": ("Has moods", True, "", None),  # off: no mood at all, and no hidden question about how you treated her, see feelings.py
     "size": ("Size", 105, "rest", (80, 140, 5, "%")),
     "grow": ("Grows to talk", 140, "grown", (0, 150, 10, "%")),
     "eyes": ("Eyes", 95, "rest", (70, 130, 5, "%")),
-    "stay": ("Stays out for", 8, "", (2, 30, 1, " s")),  # only used when she is shy
+    # Shy: she hides behind the edge this many seconds after the mouse leaves her. The lowest step means never, saved as 0
+    "hides": ("Hides after", 0, "hide", (1, 30, 1, " s")),
 }
 START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
@@ -36,6 +36,9 @@ START["ears"] = ""  # the folder of her hearing
 START["mimvox"] = ""  # the folder of Mimvox, if she can't find it herself
 START["name"] = ""  # your name, as soon as you tell her, see names.py
 
+OLD_STAY = 8  # "Stays out for" before 11 December, when it was its own setting next to "Shy"
+NEVER = 2  # "Hides after" below this means she doesn't hide
+
 values = dict(START)
 
 
@@ -45,6 +48,8 @@ def load():
         saved = json.loads(FILE.read_text(encoding="utf-8"))
         if "voice" in saved:  # from before she had personalities
             saved.setdefault("voices", {"Chel": saved["voice"]})
+        if "hides" not in saved and "shy" in saved:  # from before "Shy" and "Stays out for" were one setting
+            saved["hides"] = saved.get("stay", OLD_STAY) if saved["shy"] is True else 0
         for key, start in START.items():
             value = saved.get(key)
             if type(value) is not type(start):
@@ -58,9 +63,18 @@ def load():
                     continue
             elif key in SETTINGS and (slider := SETTINGS[key][3]):
                 value = min(slider[1], max(slider[0], value))
+                if key == "hides" and value < NEVER:
+                    value = 0
             values[key] = value
     except (OSError, ValueError, AttributeError):
         pass
+
+
+def shown(key):
+    """The text next to a slider."""
+    if key == "hides" and not values[key]:
+        return "Never"
+    return f"{values[key]}{SETTINGS[key][3][3]}"
 
 
 def save():

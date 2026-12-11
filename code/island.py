@@ -165,7 +165,7 @@ class Island:
                 y += 3
 
         # Shy: she hides behind the edge with half her eyes showing, until your mouse is near or something happens
-        stay = values["stay"]
+        stay = values["hides"] or STAY_MOUSE  # only counts when she is shy
         if open_size or active or note or held or face.look == "peeking" or self.timing:
             self.out_until = t + stay
         else:
@@ -178,7 +178,7 @@ class Island:
             self.out_until = min(self.out_until, max(self.slept_at + STAY_NAP, self.last_near + STAY_MOUSE))
         else:
             self.slept_at = None
-        if values["shy"] and not open_size and mode in PEEK and (trying == "hide" or t > self.out_until and trying != "rest"):
+        if values["hides"] and not open_size and mode in PEEK and (trying == "hide" or t > self.out_until and trying != "rest"):
             if body and not floats:
                 h = PEEK[mode]
                 r = min(r, h * .75)

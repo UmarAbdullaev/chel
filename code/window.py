@@ -239,7 +239,7 @@ class Window(QWidget):
         column.addSpacing(8)
         grid, rows = QGridLayout(horizontalSpacing=16, verticalSpacing=0), QGridLayout(horizontalSpacing=10, verticalSpacing=0)
         rows.setColumnMinimumWidth(0, 94)
-        rows.setColumnMinimumWidth(2, 42)
+        rows.setColumnMinimumWidth(2, 48)  # room for "Never"
         self.controls = {}
         for key, (name, _, _, slider) in SETTINGS.items():
             if slider:
@@ -473,12 +473,9 @@ class Window(QWidget):
         for key, (control, label, number) in self.controls.items():
             control.blockSignals(True)
             if label:
-                low, _, step, unit = SETTINGS[key][3]
-                control.setValue((values[key] - low) // step)
-                number.setText(f"{values[key]}{unit}")
-                on = key != "stay" or values["shy"]
-                control.setEnabled(on)
-                label.setStyleSheet("" if on else "color: #8a8a8a")
+                low, _, step, _ = SETTINGS[key][3]
+                control.setValue(max(0, (values[key] - low) // step))
+                number.setText(settings.shown(key))
             else:
                 control.setChecked(values[key])
             control.blockSignals(False)
@@ -502,7 +499,7 @@ class Window(QWidget):
         self.show_voice()
 
     def change(self, key, value):
-        values[key] = value
+        values[key] = 0 if key == "hides" and value < settings.NEVER else value
         self.demo, self.demo_until = SETTINGS[key][2], self.face.time + 2.2
         settings.save()
         self.show_settings()
