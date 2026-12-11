@@ -4,41 +4,45 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 import events
+import looks
 import memory
 import names
 from island import font
-from looks import button, text
+from looks import Card, Group, Row, button, page, text
 
+LINE = 260  # how wide the boxes for your name and a new fact are
 EVERY = 500  # milliseconds between two looks at what she knows, only while the page is shown. She learns while you look
 
 
 class MemoriesPage(QWidget):
     def __init__(self):
         super().__init__()
-        column = QVBoxLayout(self, spacing=8)
-        column.setContentsMargins(24, 20, 24, 24)
-        top = QHBoxLayout()
-        self.count = text(big=20)
+        top = QWidget()
+        column = page("Memories", top)
+        column.setContentsMargins(looks.SIDES, 28, looks.SIDES, 0)
+        self.count = top.note  # how many she knows, next to the title
         self.undo = button("Undo", self.undo_delete)
         self.deleted = None
-        top.addWidget(self.count, 1)
-        top.addWidget(self.undo)
-        column.addLayout(top)
-        column.addSpacing(6)
+        column.itemAt(0).layout().addWidget(self.undo)
         self.name = QLineEdit(placeholderText="Your name", maxLength=30)
         self.name.setAccessibleName("Your name")
-        self.name.setToolTip("What she calls you. She also learns it when you tell her.")
         self.name.installEventFilter(self)
         self.name.returnPressed.connect(self.name.clearFocus)
         self.name.editingFinished.connect(self.rename)
-        column.addWidget(self.name)
-        self.new_fact = QLineEdit(placeholderText="Add a fact, like: plays guitar", maxLength=100)
+        self.new_fact = QLineEdit(placeholderText="Like: plays guitar", maxLength=100)
         self.new_fact.setAccessibleName("Add a fact")
         self.new_fact.installEventFilter(self)
         self.new_fact.returnPressed.connect(self.add_fact)
-        column.addWidget(self.new_fact)
+        for one in (self.name, self.new_fact):
+            one.setFixedWidth(LINE)
+        column.addSpacing(12)
+        column.addWidget(Card(Row("Your name", "What she calls you. She also learns it when you tell her.", self.name, "\ue77b"),
+                              Row("Add a fact", "Press Enter to add it.", self.new_fact, "\ue710")))
         self.scroll = QScrollArea(widgetResizable=True, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff)
-        column.addWidget(self.scroll, 1)
+        whole = QVBoxLayout(self, spacing=0)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.addWidget(top)
+        whole.addWidget(self.scroll, 1)
         self.shown = None  # the facts in the list
         self.timer = QTimer(self, interval=EVERY)
         self.timer.timeout.connect(self.show_memories)
@@ -72,24 +76,19 @@ class MemoriesPage(QWidget):
         if self.shown == (facts, old, coming, undo):
             return
         self.shown = facts, old, coming, undo
-        self.count.setText(f"Memories {len(facts)}/{memory.LIMIT}")
+        self.count.setText(f"{len(facts)} of {memory.LIMIT}")
         self.undo.setVisible(undo)
         inside = QWidget(objectName="inside")
-        column = QVBoxLayout(inside, spacing=6)
-        column.setContentsMargins(0, 4, 8, 0)
+        column = QVBoxLayout(inside, spacing=looks.GROUP_GAP)
+        column.setContentsMargins(looks.SIDES, looks.GROUP_GAP, looks.SIDES, 36)
         if coming:
-            column.addWidget(QLabel("Coming up:"))
-            for one in sorted(coming, key=lambda one: one["from"] or "9"):
-                column.addLayout(self.event_row(one))
-            column.addWidget(QLabel("Facts:"))
-        if not facts:
-            column.addWidget(QLabel("She doesn't know any facts yet.", alignment=Qt.AlignCenter))
-        for one in reversed(facts):
-            column.addLayout(self.fact_row(one, False))
+            column.addWidget(Group("Coming up", Card(*[self.event_row(one) for one in sorted(coming, key=lambda one: one["from"] or "9")])))
+        column.addWidget(Group("Facts", Card(*[self.fact_row(one, False) for one in reversed(facts)])
+                               if facts else Card(Row("She doesn't know any facts yet.", "Tell her about yourself, or add one above."))))
         if old:
-            column.addWidget(QLabel("Old ones, she doesn't use these:"))
-        for one in reversed(old):
-            column.addLayout(self.fact_row(one, True))
+            old_ones = Group("Old ones", Card(*[self.fact_row(one, True) for one in reversed(old)]))
+            old_ones.column.insertWidget(1, text("She doesn't use these.", "second"))
+            column.addWidget(old_ones)
         column.addStretch()
         self.fill(inside)
 
@@ -112,8 +111,8 @@ class MemoriesPage(QWidget):
 
     def fact_row(self, one, old):
         fact, level = one["fact"], one["important"]
-        row = QHBoxLayout(spacing=6)
-        line = QLineEdit(fact, maxLength=max(100, len(fact)))
+        made, row = self.row()
+        line = QLineEdit(fact, maxLength=max(100, len(fact)), objectName="plain")
         line.setCursorPosition(0)
         line.setAccessibleName("Fact")
         line.setProperty("fact", fact)
@@ -124,31 +123,37 @@ class MemoriesPage(QWidget):
         line.editingFinished.connect(lambda: self.edit_fact(line))
         row.addWidget(line, 1)
         if old:
-            row.addWidget(button("Use it again", lambda: self.change_fact("back", fact), icon=""))
+            row.addWidget(button("Use it again", lambda: self.change_fact("back", fact), icon="\ue7a7"))
         else:
             after = memory.LEVELS[(memory.LEVELS.index(level) + 1) % len(memory.LEVELS)]
             rating = button(level, lambda: self.change_fact("rate", fact, after))
             rating.setObjectName("level")
             rating.setToolTip("How important it is. When the list is full, low ones go first.")
             row.addWidget(rating)
-        row.addWidget(button("Delete", lambda: self.change_fact("delete", fact), icon=""))
-        return row
+        row.addWidget(button("Delete", lambda: self.change_fact("delete", fact), icon="\ue74d"))
+        return made
+
+    def row(self):
+        """A row in a card, for a fact or an event."""
+        made = QWidget()
+        row = QHBoxLayout(made, spacing=6)
+        row.setContentsMargins(8, 8, looks.INSIDE, 8)
+        return made, row
 
     def event_row(self, one):
         """Something coming up: you can only read or delete it."""
-        row = QHBoxLayout(spacing=6)
-        line = QLineEdit(one["what"], readOnly=True, focusPolicy=Qt.NoFocus)
+        made, row = self.row()
+        line = QLineEdit(one["what"], readOnly=True, focusPolicy=Qt.NoFocus, objectName="plain")
         line.setCursorPosition(0)
         line.setAccessibleName("Event")
         line.setToolTip(f"{one['what']}\nYou told her: {one['added']}")
         row.addWidget(line, 1)
-        day = QLabel(events.short(one), alignment=Qt.AlignCenter)
-        day.setFont(font(11))
-        day.setStyleSheet("color: #9a9a9a")
+        day = QLabel(events.short(one), alignment=Qt.AlignCenter, objectName="second")
+        day.setFont(font(12))
         day.setFixedWidth(62)
         row.addWidget(day)
-        row.addWidget(button("Delete", lambda: self.delete_event(one), icon=""))
-        return row
+        row.addWidget(button("Delete", lambda: self.delete_event(one), icon="\ue74d"))
+        return made
 
     def delete_event(self, one):
         if isinstance(editing := self.focusWidget(), QLineEdit) and editing is not self.new_fact:

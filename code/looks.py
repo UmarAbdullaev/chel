@@ -58,13 +58,19 @@ QPushButton:disabled {{ background: transparent; border-color: transparent; colo
 QPushButton#main {{ background: {ACCENT}; border-color: {ACCENT}; color: {ON_ACCENT}; }}
 QPushButton#main:hover {{ background: {ACCENT_HOVER}; }}
 QPushButton#main:disabled {{ background: transparent; border-color: transparent; color: {FAINT}; }}
+QPushButton#picked:disabled {{ background: {CONTROL}; border: 1px solid {ACCENT}; color: {TEXT}; }}
 QPushButton#icon {{ min-width: 32px; max-width: 32px; padding: 0; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
                     font-size: 12px; }}
 QPushButton#level {{ min-width: 44px; max-width: 44px; padding: 0; color: {FAINT}; font-size: 11px; }}
+QLineEdit, QPushButton {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 13px; }}
 QLineEdit {{ min-height: 32px; border: 1px solid {CONTROL_EDGE}; border-bottom-color: {FAINT}; border-radius: {SMALL_ROUND}px;
              padding: 0 10px; background: {CONTROL}; color: {TEXT}; placeholder-text-color: {FAINT};
              selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
 QLineEdit:focus {{ background: {BACK}; border-bottom: 2px solid {ACCENT}; }}
+QLineEdit#plain {{ background: transparent; border-color: transparent; }}
+QLineEdit#plain:hover {{ background: {CONTROL}; border-color: {CONTROL_EDGE}; }}
+QLineEdit#plain:focus {{ background: {BACK}; border-color: {CONTROL_EDGE}; border-bottom: 2px solid {ACCENT}; }}
+QLineEdit#plain:read-only {{ background: transparent; border-color: transparent; }}
 QListWidget {{ background: {BACK}; border: 0; outline: 0; padding-top: 4px; }}
 QListWidget::item {{ color: {TEXT}; border-radius: {SMALL_ROUND}px; padding: 0 10px; margin: 2px 8px; min-height: 36px; }}
 QListWidget::item:hover {{ background: {CARD}; }}
@@ -164,9 +170,6 @@ class Switch(QAbstractButton):
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(.75, .75, w + 2.5, h + 2.5), (h + 2.5) / 2, (h + 2.5) / 2)
         p.end()
-
-
-Check = Switch  # the old name, until every page uses Switch
 
 
 class Row(QWidget):

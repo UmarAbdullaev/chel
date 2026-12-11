@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
+import looks
 import parts
 import settings
 import startup
@@ -44,9 +45,11 @@ class ComponentsPage(QWidget):
         self.updates = []
 
         top = QVBoxLayout()
-        top.setContentsMargins(24, 20, 24, 12)
-        top.addWidget(text("Components", big=20))
-        self.hint = text("", "faint")
+        top.setContentsMargins(looks.SIDES, 28, looks.SIDES, 12)
+        heading = text("Components", big=looks.TITLE)
+        heading.setWordWrap(False)
+        top.addWidget(heading)
+        self.hint = text("", "second")
         self.restart = button("Wake her now", self.again.emit, main=True)
         row = QHBoxLayout(spacing=12)
         row.addWidget(self.hint, 1)
@@ -104,8 +107,8 @@ class ComponentsPage(QWidget):
         self.updates = []
         inside = QWidget()
         inside.setObjectName("inside")
-        self.column = QVBoxLayout(inside, spacing=8)
-        self.column.setContentsMargins(24, 4, 24, 24)
+        self.column = QVBoxLayout(inside, spacing=looks.GAP)
+        self.column.setContentsMargins(looks.SIDES, 0, looks.SIDES, 36)
 
         self.title("Setup")
         for id in SETUPS:
@@ -147,7 +150,7 @@ class ComponentsPage(QWidget):
             if not any(part.place == id for part in parts.ALL.values()):
                 self.own_card(name, "ears", id, ears)
 
-        self.column.addSpacing(8)
+        self.column.addSpacing(looks.GROUP_GAP)
         self.column.addWidget(button("Open the models folder", self.open_folder), 0, Qt.AlignLeft)
         self.column.addStretch()
         self.scroll.setWidget(inside)
@@ -155,11 +158,12 @@ class ComponentsPage(QWidget):
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(at))
 
     def title(self, name, about=""):
-        if self.column.count():
-            self.column.addSpacing(14)
-        self.column.addWidget(text(name, big=15))
+        """A group's title, like on the Chel page."""
+        self.column.addSpacing(looks.GROUP_GAP if self.column.count() else 8)
+        self.column.addWidget(text(name, big=looks.HEADER))
         if about:
-            self.column.addWidget(text(about, "faint"))
+            self.column.addWidget(text(about, "second"))
+        self.column.addSpacing(6)
 
     def setup_card(self, id):
         name, about, needed, picks = SETUPS[id]
@@ -168,7 +172,7 @@ class ComponentsPage(QWidget):
         if self.wanted == id:
             do = button("Stop", self.stop_setup)
         elif used:
-            do = button("In use", lambda: None, main=True)
+            do = button("In use", lambda: None)
             do.setEnabled(False)
         else:
             do = button(f"Get it ({size(sum(parts.ALL[one].size for one in missing))})" if missing else "Use", lambda: self.start_setup(id), main=True)
@@ -201,7 +205,9 @@ class ComponentsPage(QWidget):
         elif not part.there():
             buttons.append(button(f"Get it ({size(part.size)})", lambda: self.get(id)))
         else:
-            if key:
+            if not (self.awake() and (used or not key)):  # while she is awake, she can have it open
+                buttons.append(button("Delete", lambda: self.delete(id)))
+            if key:  # last, so "In use" is in the same place on every card
                 pick = button("In use" if used else "Use", lambda: self.pick(key, value))
                 pick.setEnabled(not used)
                 buttons.append(pick)
@@ -209,8 +215,6 @@ class ComponentsPage(QWidget):
                 there = button("Downloaded", lambda: None)
                 there.setEnabled(False)
                 buttons.append(there)
-            if not (self.awake() and (used or not key)):  # while she is awake, she can have it open
-                buttons.append(button("Delete", lambda: self.delete(id)))
         card = Card(part.name, part.about, *buttons)
         card.use(used)
         self.column.addWidget(card)
@@ -250,8 +254,10 @@ class ComponentsPage(QWidget):
         """A row of buttons, for a setting with a few choices."""
         buttons = []
         for value, words in options.items():
-            one = button(words, lambda value=value: self.pick(key, value), main=values[key] == value)
-            one.setEnabled(values[key] != value)
+            one = button(words, lambda value=value: self.pick(key, value))
+            if values[key] == value:
+                one.setObjectName("picked")  # an accent edge, see looks.STYLE
+                one.setEnabled(False)
             buttons.append(one)
         self.column.addWidget(Card(name, about, *buttons))
 

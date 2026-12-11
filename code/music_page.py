@@ -1,25 +1,23 @@
 """The Music page of her settings window: whether she shows and knows what plays. music.py reads it, music_view.py shows it."""
 
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QWidget
 
 import settings
-from looks import Check, text
+from looks import Card, Row, Switch, page
 from settings import SETTINGS, values
+
+ABOUT = ("The song from any player, like Spotify or a browser: a Music tab when she opens, small bars next to her eyes, "
+         "and she knows it when you ask \"what's this song?\".")
 
 
 class MusicPage(QWidget):
     def __init__(self):
         super().__init__()
-        column = QVBoxLayout(self, spacing=6)
-        column.setContentsMargins(24, 20, 24, 24)
-        column.addWidget(text("Music", big=20))
-        column.addSpacing(8)
-        self.show_it = Check(SETTINGS["music"][0])
-        self.show_it.setAccessibleName(SETTINGS["music"][0])
+        column = page("Music", self)
+        self.show_it = Switch(SETTINGS["music"][0])
         self.show_it.toggled.connect(self.change)
-        column.addWidget(self.show_it)
-        column.addWidget(text("The song from any player, like Spotify or a browser: a Music tab when she opens, small bars "
-                              "next to her eyes, and she knows it when you ask \"what's this song?\".", "faint"))
+        column.addSpacing(12)
+        column.addWidget(Card(Row(SETTINGS["music"][0], ABOUT, self.show_it, "\ue8d6")))
         column.addStretch()
 
     def showEvent(self, event):
