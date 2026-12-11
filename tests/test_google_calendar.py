@@ -153,6 +153,9 @@ assert gc.line("what do I have today?", now) == "Google Calendar: today all day 
 assert gc.line("what are my plans?", now) == ("Google Calendar: today all day Trip, 15:00 Standup, 23:00 Late call; "
                                               "tomorrow all day Trip, until 01:00 Late call."), gc.line("what are my plans?", now)
 assert gc.line("how are you", now) == ""
+assert gc.line("am I free at 3?", now).startswith("Google Calendar: today")
+assert gc.line("when is my next meeting?", now).startswith("Google Calendar: today")
+assert gc.line("tell me a joke", now) == ""
 friday = gc.line("what's on my calendar on Friday the 18th?", now)
 assert friday.startswith("Google Calendar: on Friday 18 December 09:00 Very long invite") and friday.endswith("….") \
     and len(friday) < 120, friday

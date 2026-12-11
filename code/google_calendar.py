@@ -5,6 +5,7 @@ google_signin.py does the sign-in. Titles and places of events never go into her
 docs/superpowers/specs/2026-12-11-calendar-design.md."""
 
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -29,6 +30,8 @@ SOON = 15 * 60  # seconds before an event that it shows next to her eyes
 NOW_FOR = 5 * 60  # seconds after it started that it still shows, with "now"
 MOST = 8  # events in her note, then "and 3 more"
 LONGEST = 60  # letters of a title in her note and the tab, then "…"
+# More ways to ask about his calendar than events.PLANS knows: "Am I free at 3?", "When is my meeting?"
+ASKS = re.compile(r"\b(am i (free|busy)|calendar|meetings?|appointments?|events?)\b")
 
 
 @dataclass
@@ -291,7 +294,8 @@ def day_words(day, now):
 def line(text, now):
     """The line about his Google Calendar in her note, when the message is about his plans. "" otherwise.
     Her own reminders come from alarms.running(), so they aren't here."""
-    if not (google_signin.signed_in() or events) or not told.PLANS.search(text.lower()):
+    lower = text.lower()
+    if not (google_signin.signed_in() or events) or not (told.PLANS.search(lower) or ASKS.search(lower)):
         return ""
     asked = told.find_day(text, now.date())
     days = [now.date(), now.date() + timedelta(1)]
