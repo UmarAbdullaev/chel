@@ -11,6 +11,7 @@ tests give it made-up files."""
 
 import ctypes
 import json
+import re
 import threading
 import time
 from ctypes import wintypes
@@ -34,6 +35,8 @@ class Session:
     status: str  # "busy", "idle" or "waiting"
     since: float  # seconds since 1970, when its status changed
     desktop: bool  # in the Claude app, not in a terminal
+    cwd: str = ""  # its whole folder
+    session_id: str = ""  # Claude Code's name for the session: its record is projects/<folder>/<session_id>.jsonl
 
 
 sessions = []  # in the order of the tab
@@ -85,7 +88,8 @@ def read(folder, alive=alive):
             continue
         place = Path(str(data.get("cwd") or "")).name
         found.append(Session(pid, str(data.get("name") or "").strip() or place or "a session", place, status,
-                             since, data.get("entrypoint") == "claude-desktop"))
+                             since, data.get("entrypoint") == "claude-desktop", str(data.get("cwd") or ""),
+                             str(data.get("sessionId") or "")))
     return found
 
 
@@ -116,6 +120,68 @@ def take(found, t):
 def now():
     """The open sessions: waiting ones first, then working ones, then the rest, the newest first."""
     return sessions
+
+
+PROJECTS = Path.home() / ".claude" / "projects"  # where Claude Code keeps each session's record
+REPLY = 700  # letters of Claude's last reply she gets, the rest is "…"
+TAIL = 1 << 20  # bytes read from the end of a record: they can be many MB, the last reply is near the end
+ABOUT = re.compile(r"\b(claude|sessions?)\b", re.IGNORECASE)
+
+
+def last_reply(s, projects=PROJECTS):
+    """Claude's last words to you in this session, on one line and cut to REPLY letters. "" if they can't be found.
+
+    Only read when you ask her about Claude, see line(). Umar wants her to know it (11 December); it stays on this PC."""
+    if not (s.cwd and s.session_id):
+        return ""
+    record = projects / re.sub(r"[^A-Za-z0-9]", "-", s.cwd) / f"{s.session_id}.jsonl"
+    try:
+        with open(record, "rb") as opened:
+            opened.seek(max(0, record.stat().st_size - TAIL))
+            lines = opened.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    for raw in reversed(lines):
+        try:
+            entry = json.loads(raw)
+            if entry.get("type") != "assistant":
+                continue
+            parts = entry["message"]["content"]
+            words = " ".join(part.get("text", "") for part in parts if isinstance(part, dict) and part.get("type") == "text")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        words = " ".join(words.split())
+        if words:
+            return words if len(words) <= REPLY else words[:REPLY].rsplit(" ", 1)[0] + "…"
+    return ""
+
+
+def asked(text):
+    """Is your message about Claude Code?"""
+    return bool(ABOUT.search(text))
+
+
+def minutes(seconds):
+    gone = max(1, round(seconds / 60))
+    if gone < 90:
+        return f"{gone} minute{'s' if gone != 1 else ''}"
+    return f"about {round(gone / 60)} hours"
+
+
+def line(wall, projects=PROJECTS):
+    """The line about Claude Code in her note, see feelings.note(): what each session does, and for the ones that
+    finished, Claude's last reply. "" without sessions. wall: time.time()."""
+    said = []
+    for s in recent(wall):
+        name = f'"{" ".join(s.name.split())}"' + (f" (in {s.folder})" if s.folder else "")
+        if s.status == "busy":
+            said.append(f"{name} is working.")
+        elif s.status == "waiting":
+            said.append(f"{name} waits for them to answer a question.")
+        else:
+            reply = last_reply(s, projects).replace('"', "'")
+            said.append(f"{name} finished {minutes(wall - s.since)} ago" + (f", Claude's last reply: \"{reply}\"" if reply else "."))
+    return "Claude Code: " + " ".join(said) if said else ""
 
 
 QUIET = 30 * 60  # seconds: a session that is idle for longer leaves the Claude tab (Umar, 11 December)

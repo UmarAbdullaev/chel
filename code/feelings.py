@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import alerts
+import claude
 import music
 import settings
 
@@ -173,4 +174,6 @@ def note(text, more=""):
         info += f" {song} {music.ONLY_ASKED}"
     if alerts.asked(text) and (battery := alerts.line(alerts.now())):
         info += f" {battery}"
+    if settings.values["claude"] and claude.asked(text) and (sessions := claude.line(time.time())):
+        info += f" {sessions}"
     return f"({info}{more and ' ' + more})\n{text}"

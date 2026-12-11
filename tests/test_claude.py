@@ -115,4 +115,60 @@ assert [s.name for s in got if s.pid != 1] == [], got
 got = claude.read(odd, alive=lambda pid: True)
 assert sorted(s.pid for s in got) == [1, 10 ** 30], got  # only the one with the odd time is skipped
 
+# Claude's last reply, from Claude Code's own record of the session (11 December: Umar wants her to know it)
+import time as reply_time
+projects = Path(odd_temp.mkdtemp(prefix="chel-claude-projects-"))
+(odd / "5.json").write_text(json.dumps({"pid": 5, "status": "idle", "name": "Barber queue", "cwd": "C:/Work/divanda",
+                                        "sessionId": "abc-1", "statusUpdatedAt": 1000}), encoding="utf-8")
+five = next(one for one in claude.read(odd, alive=lambda pid: True) if one.pid == 5)
+assert (five.cwd, five.session_id, five.folder) == ("C:/Work/divanda", "abc-1", "divanda"), five
+record = projects / "C--Work-divanda"
+record.mkdir()
+entries = [{"type": "user", "message": {"role": "user", "content": "fix the queue"}},
+           {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Looking."}]}},
+           {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "thinking", "thinking": "hm"},
+                                                                               {"type": "tool_use", "name": "Edit"}]}},
+           {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}},
+           {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Fixed the queue.\n\nBookings  now\nwork."}]}},
+           {"type": "last-prompt"}, "not json"]
+(record / "abc-1.jsonl").write_text("\n".join(e if isinstance(e, str) else json.dumps(e) for e in entries), encoding="utf-8")
+assert claude.last_reply(five, projects) == "Fixed the queue. Bookings now work.", claude.last_reply(five, projects)
+long = {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "word " * 1000}]}}
+(record / "abc-1.jsonl").write_text(json.dumps(long), encoding="utf-8")
+cut = claude.last_reply(five, projects)
+assert len(cut) <= claude.REPLY + 1 and cut.endswith("…"), len(cut)
+gone = claude.Session(6, "Gone", "x", "idle", 0, True, "C:/nowhere", "zzz")
+assert claude.last_reply(gone, projects) == ""
+
+# When you ask about Claude, her note says what each session does, and the last reply of the ones that finished
+assert claude.asked("Is Claude done?") and claude.asked("what did the session say") and not claude.asked("how are you")
+(record / "abc-1.jsonl").write_text("\n".join(e if isinstance(e, str) else json.dumps(e) for e in entries), encoding="utf-8")
+wall = reply_time.time()
+done_one = claude.Session(5, "Barber queue", "divanda", "idle", wall - 300, True, "C:/Work/divanda", "abc-1")
+busy_one = claude.Session(7, "Plan item", "chel", "busy", wall - 60, True, "C:/x", "q")
+real_now = claude.now
+claude.now = lambda: [busy_one, done_one]
+try:
+    said = claude.line(wall, projects)
+finally:
+    claude.now = real_now
+assert "\n" not in said
+assert said == ('Claude Code: "Plan item" (in chel) is working. "Barber queue" (in divanda) finished 5 minutes ago, '
+                'Claude\'s last reply: "Fixed the queue. Bookings now work."'), said
+claude.now = lambda: []
+try:
+    assert claude.line(wall, projects) == ""
+finally:
+    claude.now = real_now
+
+# Her note: the Claude line only when you ask about Claude, and only with the Claude Code switch on
+import feelings  # noqa: E402
+import settings  # noqa: E402
+claude.line = lambda wall, projects=claude.PROJECTS: 'Claude Code: "Plan item" (in chel) is working.'
+assert 'Claude Code: "Plan item"' in feelings.note("Is Claude done yet?")
+assert "Claude Code" not in feelings.note("How are you?")
+settings.values["claude"] = False
+assert "Claude Code" not in feelings.note("Is Claude done yet?")
+settings.values["claude"] = True
+
 print("claude: all good")
