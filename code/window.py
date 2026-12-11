@@ -8,6 +8,7 @@ Needs: pip install PySide6-Essentials"""
 
 import ctypes
 import time
+from datetime import datetime
 from ctypes import wintypes
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QW
 import alerts
 import chime
 import claude
+import google_calendar
 import feelings
 import music
 import presence
@@ -25,6 +27,7 @@ from acting import Acting
 from face import Face, clamp
 from island import Island, font
 from settings import values
+from calendar_view import CalendarView
 from claude_view import ClaudeView
 from music_view import MusicView
 from settings_window import SettingsWindow
@@ -138,8 +141,9 @@ class Window(Acting, QWidget):
         self.panel.setGraphicsEffect(self.fade)
         self.panel.hide()
 
-        self.talk, self.music, self.claude = Talk(), MusicView(), ClaudeView()
-        self.views = {"talk": self.talk, "music": self.music, "claude": self.claude}  # the tabs, in this order
+        self.talk, self.music, self.claude, self.calendar = Talk(), MusicView(), ClaudeView(), CalendarView()
+        self.views = {"talk": self.talk, "music": self.music, "claude": self.claude,
+                      "calendar": self.calendar}  # the tabs, in this order
         self.view = "talk"  # the open one. It stays open for the next time she opens
         self.tabs = Tabs(self.views)
         self.tabs.picked.connect(self.show_tab)
@@ -155,9 +159,11 @@ class Window(Acting, QWidget):
         self.show_tab("talk")
 
     def tabs_now(self):
-        """The tabs to show now: the Chel tab, Music while something is in a player, Claude while a session is open."""
+        """The tabs to show now: the Chel tab, Music while something is in a player, Claude while a session is open,
+        and the Calendar always while its switch is on."""
         return (["talk"] + (["music"] if self.music.there() else [])
-                + (["claude"] if values["claude"] and self.claude.there() else []))
+                + (["claude"] if values["claude"] and self.claude.there() else [])
+                + (["calendar"] if values["calendar"] else []))
 
     def show_tab(self, name):
         names = self.tabs_now()
@@ -391,7 +397,8 @@ class Window(Acting, QWidget):
         live.update(dt, values["place"] * self.width(), self.width(), size,
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
                     (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm(), self.song(),
-                    alert=self.alert, claude=claude.look(time.monotonic()) if values["claude"] else None)
+                    alert=self.alert, claude=claude.look(time.monotonic()) if values["claude"] else None,
+                    soon=google_calendar.soon(datetime.now()) if values["calendar"] and values["calendar beside"] else None)
         self.move_panel(dt)
 
         seen = live.looks_like()

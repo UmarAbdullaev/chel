@@ -6,10 +6,12 @@ It is saved in feelings.json. Delete that file while she is closed to start fres
 import json
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import alerts
 import claude
+import google_calendar
 import music
 import settings
 
@@ -176,4 +178,6 @@ def note(text, more=""):
         info += f" {battery}"
     if settings.values["claude"] and claude.asked(text) and (sessions := claude.line(time.time())):
         info += f" {sessions}"
+    if settings.values["calendar"] and (planned := google_calendar.line(text, datetime.now())):
+        info += f" {planned}"
     return f"({info}{more and ' ' + more})\n{text}"

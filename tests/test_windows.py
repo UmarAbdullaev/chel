@@ -28,6 +28,12 @@ memory.FACTS, memory.CHAT = FOLDER / "memory.json", FOLDER / "chat.json"
 import claude  # noqa: E402
 claude.FOLDER = FOLDER / "claude" / "sessions"  # never the real Claude Code sessions
 claude.FOLDER.mkdir(parents=True)
+import google_calendar  # noqa: E402
+import google_signin  # noqa: E402
+google_calendar.FILE = FOLDER / "calendar.json"
+google_signin.CLIENT = FOLDER / "google_client.json"
+google_signin.signed_in = lambda: False  # never his real Google sign-in
+settings.values["calendar"] = False  # the older tests expect only the Chel tab; the calendar tests switch it on
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
@@ -57,8 +63,8 @@ def pages():
             p.end()
             light = sum(image.pixelColor(x, y).lightness() > 170 for x in range(60, 220) for y in range(40))
             assert light > 20, (made.list.item(at).text(), selected, light)
-    assert list(made.pages) == ["chel", "memories", "music", "alerts", "claude", "components"], list(made.pages)
-    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Claude Code", "Components"]
+    assert list(made.pages) == ["chel", "memories", "music", "alerts", "claude", "calendar", "components"], list(made.pages)
+    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Claude Code", "Calendar", "Components"]
     assert "music" not in made.chel.controls  # it is on the Music page
     made.open()
     assert made.page() == "chel"
@@ -95,6 +101,7 @@ def reset():
     made.chel.reset()
     assert settings.values["size"] == settings.START["size"] and settings.values["body"] is True
     assert settings.values["place"] == .2 and settings.values["ai"] == "qwen-4b"
+    settings.values["calendar"] = False  # reset switched it back on; the tests after this expect only the Chel tab
     made.close()
 
 
@@ -604,7 +611,133 @@ def chel_page_look():
     made.close()
 
 
-for test in (beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def calendar_tab():
+    """The Calendar tab: the clock line, the month, his Google events and her reminders (11 December)."""
+    from datetime import date, datetime, timedelta
+    import alarms
+    from calendar_view import CalendarView
+    E = google_calendar.Event
+    now = datetime(2026, 12, 11, 14, 32)
+    real = google_calendar.events, google_calendar.read_at, google_calendar.want, google_signin.signed_in, alarms.alarms
+    wanted = []
+    try:
+        settings.values["calendar"] = True
+        island = Window()
+        assert island.tabs_now() == ["talk", "calendar"] and island.tabs.isVisibleTo(island.panel)
+        settings.values["calendar"] = False
+        assert island.tabs_now() == ["talk"]
+        settings.values["calendar"] = True
+        google_signin.signed_in = lambda: True
+        google_calendar.want = wanted.append
+        google_calendar.read_at = now.timestamp() - 60
+        google_calendar.events = [
+            E("Morning", datetime(2026, 12, 11, 9), datetime(2026, 12, 11, 10), False, "", "#039be5"),
+            E("Standup", datetime(2026, 12, 11, 15), datetime(2026, 12, 11, 15, 30), False, "Room 4", "#039be5"),
+            E("Trip", datetime(2026, 12, 12), datetime(2026, 12, 14), True, "", "#7986cb"),
+            E("Dentist", datetime(2026, 12, 12, 10), datetime(2026, 12, 12, 11), False, "", "#039be5")]
+        alarms.alarms = [{"kind": "remind", "what": "call mum", "long": 0, "at": "2026-12-11T18:00:00", "set": ""},
+                         {"kind": "timer", "what": "", "long": 60, "at": "2026-12-11T14:40:00", "set": ""}]
+        view = CalendarView(clock=lambda: now)
+        assert view.there()
+        assert view.clock.text() == "14:32  Friday 11 December · Week 50", view.clock.text()
+        days = view.days()
+        assert len(days) == 42 and days[0][0] == date(2026, 11, 30) and days[0][3]  # Monday first, November faint
+        today = [one for one in days if one[1]]
+        assert [one[0] for one in today] == [date(2026, 12, 11)]
+        busy = {one[0] for one in days if one[2]}
+        assert {date(2026, 12, 11), date(2026, 12, 12), date(2026, 12, 13)} <= busy and date(2026, 12, 14) not in busy
+        assert view.lines() == [("15:00", "Standup", False), ("18:00", "call mum", True),
+                                ("all day", "Trip", False), ("10:00", "Dentist", False)], view.lines()  # 9:00 is over, no timer
+        assert view.note.isHidden() and view.more.isHidden()
+        view.pick(date(2026, 12, 12))
+        assert view.picked == date(2026, 12, 12) and [title for _, title, _ in view.lines()] == ["Trip", "Dentist"]
+        view.pick(date(2026, 12, 12))
+        assert view.picked is None and len(view.lines()) == 4
+        view.next()
+        view.next()
+        assert view.month == date(2027, 2, 1) and wanted[-1] == date(2027, 2, 1)
+        view.previous()
+        view.previous()
+        google_calendar.events += [E(f"Thing {n}", datetime(2026, 12, 11, 16, n), datetime(2026, 12, 11, 17), False, "", "")
+                                   for n in range(5)]
+        view.move_on(0)
+        assert len(view.lines()) == 6 and view.more.text() == "+3 more" and not view.more.isHidden(), view.more.text()
+        google_calendar.read_at = now.timestamp() - 40 * 60
+        view.move_on(0)
+        assert view.note.text() == "As of 13:52" and not view.note.isHidden(), view.note.text()
+        google_signin.signed_in = lambda: False
+        google_calendar.events = []
+        view.move_on(0)
+        assert view.lines() == [("18:00", "call mum", True)] and view.note.text() == "Connect Google Calendar in settings"
+        view.resize(view.sizeHint())
+        assert view.grab().width() == 308
+    finally:
+        (google_calendar.events, google_calendar.read_at, google_calendar.want, google_signin.signed_in,
+         alarms.alarms) = real
+        settings.values["calendar"] = False
+
+
+def calendar_page():
+    """The Calendar page: two switches, the client file, the Google sign-in (with a made-up Google)."""
+    import looks
+    real = (google_signin.client, google_signin.take_client_file, google_signin.sign_in, google_signin.sign_out,
+            google_signin.signed_in, google_calendar.mine)
+    state = {"client": False, "signed": False, "calls": []}
+    google_signin.client = lambda: {"client_id": "x"} if state["client"] else None
+    google_signin.signed_in = lambda: state["signed"]
+    google_signin.sign_out = lambda: (state["calls"].append("out"), state.update(signed=False))
+    settings.values["calendar"] = True
+    try:
+        made = SettingsWindow(Face())
+        page = made.calendar
+        assert set(page.switches) == {"calendar", "calendar beside"} and len(page.findChildren(looks.Switch)) == 2
+        assert all(one.isChecked() for one in page.switches.values())
+        assert not page.sign.isEnabled() and "choose the Google client file" in page.who.text(), page.who.text()
+        state["client"] = True
+        page.refresh()
+        assert page.sign.isEnabled() and page.sign.text() == "Sign in with Google" and page.who.text() == "Not signed in."
+        google_calendar.mine = "umar@example.com"
+        page.signed("")  # what the sign-in thread sends when it worked
+        state["signed"] = True
+        page.refresh()
+        assert page.who.text() == "Signed in as umar@example.com" and page.sign.text() == "Sign out"
+        page.sign.click()
+        assert state["calls"] == ["out"] and page.sign.text() == "Sign in with Google"
+        page.signed("denied")
+        assert page.who.text() == "Couldn't sign in: denied.", page.who.text()
+        page.switches["calendar beside"].click()
+        assert settings.values["calendar beside"] is False
+        page.switches["calendar beside"].click()
+        made.close()
+    finally:
+        (google_signin.client, google_signin.take_client_file, google_signin.sign_in, google_signin.sign_out,
+         google_signin.signed_in, google_calendar.mine) = real
+        settings.values["calendar"] = False
+
+
+def island_calendar():
+    """His next event next to her eyes: "Standup · 8 min", before the music, after a running timer."""
+    from island import Island
+
+    def wide(soon=None, song=None, alarm=None):
+        face = Face()
+        face.napping = False
+        island = Island(face)
+        for _ in range(100):
+            face.time += .02
+            island.update(.02, 500, 1000, soon=soon, song=song, alarm=alarm)
+        return island
+
+    alone = wide(("Standup", "8 min"))
+    assert alone.beside and alone.calendaring in alone.row.chosen and "Standup · 8 min" in alone.row.text()
+    both = wide(("Standup", "8 min"), song=(True, "Blinding Lights · The Weeknd", 1))
+    assert both.row.chosen.index(both.calendaring) < both.row.chosen.index(both.playing), both.row.chosen
+    assert not wide().calendaring.shown()
+    long = wide(("A very long meeting title that goes on and on and on and on", "now"))
+    assert long.calendaring.width() < 220
+
+
+for test in (calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")

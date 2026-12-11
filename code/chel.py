@@ -22,6 +22,7 @@ import body
 import brain
 import chime
 import claude
+import google_calendar
 import ears
 import feelings
 import hands
@@ -734,6 +735,8 @@ def main():
     music.start()
     alerts.start()
     claude.start(announce)
+    google_calendar.load()
+    google_calendar.start()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()
