@@ -45,6 +45,10 @@ CHANGED = {
 NONE = "They want you to cancel a timer, alarm or reminder, but there is none. Nothing happened. Tell them."
 WHICH = "They want you to cancel a timer, alarm or reminder, but you don't know which one. Nothing happened. Ask them which: {all}."
 RUNNING = "Your timers, alarms and reminders now: {all}."
+# Asked "How long is left on my timer?" with "a timer for 10 minutes, rings at 00:02 (in 10 minutes)", she said "one minute left",
+# "it's been ten minutes, so it has finished" or "10 more seconds": 53 of 64 right (4B and LFM3, with and without a chat).
+# With the time left first, and this after it: 125 of 128 (11 December, scratchpad timeleft.py). Only when there are any.
+TELL = " Tell them what they asked with these times, don't work it out yourself."
 MISSED = "While you were switched off, you missed this: {all}. Tell them."
 # When one goes off: what she gets to read as if they had typed it, like chel.HELLO, and the note with it.
 # With everything in the first one, she said "the timer went off by itself!" and "Laundry reminder set!".
@@ -189,12 +193,15 @@ def at_words(at, now):
     return f"{day}at {at:%H:%M}"
 
 
-def about(one, now):
-    """One of them in words, for her."""
+def about(one, now, left_first=False):
+    """One of them in words, for her. left_first: a timer by the time left, for "how long is left?". Otherwise by its length,
+    so she can tell which one "the 10 minute timer" is."""
     at = datetime.fromisoformat(one["at"])
     seconds = max(0, (at - now).total_seconds())
     step = 1 if seconds < 120 else 60 if seconds < 6 * 3600 else 3600  # "in 8 hours", not "in 8 hours, 53 minutes and 37 seconds"
     left = length(round(seconds / step) * step)
+    if one["kind"] == "timer" and left_first:
+        return f"a timer with {left} left, it rings {at_words(at, now)}"
     if one["kind"] == "timer":
         return f"a timer for {length(one['long'])}, rings {at_words(at, now)} (in {left})"
     if one["kind"] == "alarm":
@@ -282,8 +289,9 @@ def cancel(what, ask, shape):
     if not some:
         return NONE
     words = digits(what)
-    if re.search(r"\b(?:all|every|everything)\b", words):
-        chosen = some
+    if re.search(r"\b(?:all|every|everything)\b", words):  # "all the timers" is only the timers
+        named = {kind for kind, word in (("timer", "timer"), ("alarm", "alarm"), ("remind", "reminder")) if word in words}
+        chosen = [one for one in some if not named or one["kind"] in named]
     else:
         chosen = fitting(some, words, now)
         if len(chosen) != 1:
@@ -331,7 +339,7 @@ def running(text):
         return ""
     now = datetime.now()
     with lock:
-        return RUNNING.format(all="; ".join(about(one, now) for one in alarms) or "none")
+        return RUNNING.format(all="; ".join(about(one, now, left_first=True) for one in alarms) or "none") + (TELL if alarms else "")
 
 
 def missed_note():
