@@ -11,7 +11,7 @@ from alerting import ICON, TEXT, icon_font
 from ticking import font
 
 WIDEST = 160  # the longest the words get, the rest is "…"
-CALENDAR = ""  # Segoe Fluent Icons: a calendar
+CALENDAR = "\ue787"  # Segoe Fluent Icons: a calendar
 
 
 class Look:

@@ -25,7 +25,7 @@ CELL_HIGH = 26  # pixels, one day in the month
 LINE_HIGH = 34  # pixels, one thing in the list
 TEXT, FAINT, FAINTER = QColor("#ffffff"), QColor("#8e8e93"), QColor("#48484a")
 ACCENT = QColor("#0a84ff")
-BELL = ""  # Segoe Fluent Icons: her reminders
+BELL = "\uea8f"  # Segoe Fluent Icons: her reminders
 HEADS = "MTWTFSS"
 
 

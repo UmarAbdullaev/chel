@@ -709,9 +709,13 @@ def calendar_page():
         page = made.calendar
         assert set(page.switches) == {"calendar", "calendar beside"} and len(page.findChildren(looks.Switch)) == 2
         assert all(one.isChecked() for one in page.switches.values())
-        assert not page.sign.isEnabled() and "choose the Google client file" in page.who.text(), page.who.text()
+        # Not set up: the guide and the file, no sign-in yet
+        assert not page.setup.isHidden() and not page.file_row.isHidden() and page.account.isHidden()
+        assert page.guide.text() == "How to set it up" and page.choose.text() == "Choose file…"
+        assert not [one for one in page.findChildren(type(page.who)) if "docs/" in one.text()], "no file paths on the page"
         state["client"] = True
         page.refresh()
+        assert page.setup.isHidden() and page.file_row.isHidden() and not page.account.isHidden()  # set up: just the sign-in
         assert page.sign.isEnabled() and page.sign.text() == "Sign in with Google" and page.who.text() == "Not signed in."
         google_calendar.mine = "umar@example.com"
         page.signed("")  # what the sign-in thread sends when it worked
