@@ -87,6 +87,13 @@ def check():
         raise Interrupted
 
 
+def heard(text):
+    """How the terminal shows what she got: your words after "you:", what she is only told faint, so it isn't yours."""
+    if hidden(text):
+        return f"[2m      (told: {text.strip('*')})[0m"
+    return f"you:  {text}"
+
+
 def debug(text):
     """Print a faint line."""
     if DEBUG:
@@ -272,7 +279,7 @@ def answer(text, typed=True):
             window.tell("annoyed")
     elif text not in (HELLO, BACK, WOKE) and not hidden(text):  # then she still looks around, because she just woke up
         window.tell("thinking", text)
-    print(f"you:  {text}")
+    print(heard(text))
     emotion = pace = None
     shown = 0
     speaking = False
@@ -571,6 +578,14 @@ def wants_to_greet():
     return random.random() < chance
 
 
+def greeting(kind, new):
+    """What she is told to say something about now that she is awake, or None if she doesn't feel like it.
+
+    new: you just started the program. She doesn't always greet then either, like after a nap: it depends on her mood."""
+    hello = (HELLO if kind == "wake" else None) if new else {"back": BACK, "wake": WOKE}.get(kind)
+    return hello if hello and wants_to_greet() else None
+
+
 def wake():
     print("Waking up...")
     window.tell("waking")
@@ -666,14 +681,10 @@ def live():
                 continue
             if asleep and kind in ("wake", "back", "say", "poked"):
                 asleep = False
-                if new:
-                    hello = HELLO if kind == "wake" else None
-                else:
-                    hello = {"back": BACK, "wake": WOKE}.get(kind)
-                    if hello and not wants_to_greet():
-                        hello = None
-                    if kind in ("back", "wake"):
-                        debug(f"{'you were away' if kind == 'back' else 'she slept'} {how_long(gone)}, she {'says something' if hello else 'stays quiet'}")
+                hello = greeting(kind, new)
+                if kind in ("back", "wake"):
+                    what = "you started her" if new else "you were away" if kind == "back" else "she slept"
+                    debug(f"{what}{'' if new else ' ' + how_long(gone)}, she {'says something' if hello else 'stays quiet'}")
                 if not settings.values["hello"] or presence.fullscreen():
                     hello = None
                 new = False
