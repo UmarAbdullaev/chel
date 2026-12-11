@@ -10,3 +10,5 @@ chat*.json
 *.json.new
 voices*.json
 .venv/
+calendar.json
+google_client.json
