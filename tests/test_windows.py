@@ -140,8 +140,10 @@ def island_has_only_talk():
     bottom.more.click()
     assert bottom.menu_open and not bottom.menu.isWindow() and bottom.menu.parentWidget() is bottom  # in the row
     assert bottom.input.isHidden()  # in place of the input, so it covers nothing
+    assert bottom.more.toolTip() == "Close the menu" and bottom.more.text() != "\ue712"  # "⋯" became "✕"
     bottom.more.click()
     assert not bottom.menu_open  # the button closes it again
+    assert bottom.more.toolTip() == "More" and bottom.more.text() == "\ue712"
     bottom.more.click()
     bottom.menu.buttons[1].click()
     assert island.settings_window.isVisible() and not bottom.menu_open and not bottom.input.isHidden()

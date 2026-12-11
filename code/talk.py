@@ -10,9 +10,9 @@ HINT = "Hold right Ctrl and talk, or type."
 LONGEST = 400  # letters of her answer that fit. Of a longer one you see the end
 WIDE = 308  # how wide the tabs are, in pixels
 LOWEST = 42  # the place for her words is at least this high
-MORE = "\ue712"  # three dots, in Segoe Fluent Icons: the menu with Nap, Settings and Quit
+MORE, CLOSE = "\ue712", "\ue711"  # three dots, in Segoe Fluent Icons: the menu with Nap, Settings and Quit
 MENU_STYLE = """
-QFrame#menu { background: #1c1c1e; border-radius: 22px; }
+QFrame#menu { background: #1c1c1e; border: 1px solid #3a3a3c; border-radius: 22px; }
 QFrame#menu QPushButton { background: transparent; border: none; border-radius: 16px; color: #ffffff; font-size: 13px;
                           padding: 0 12px; min-height: 32px; max-height: 32px; }
 QFrame#menu QPushButton:hover { background: #3a3a3c; }
@@ -126,10 +126,16 @@ class Bottom(QWidget):
             return
         self.input.hide()
         self.menu.show()
+        self.more.setText(CLOSE)  # the same button closes it: "⋯" becomes "✕", in the menu's colour
+        self.more.setToolTip("Close the menu")
+        self.more.setStyleSheet("QPushButton { background: #3a3a3c; }")
 
     def close_menu(self):
         self.menu.hide()
         self.input.show()
+        self.more.setText(MORE)
+        self.more.setToolTip("More")
+        self.more.setStyleSheet("")
 
     def asleep(self, off):
         """Nap becomes Wake up while everything is switched off."""
