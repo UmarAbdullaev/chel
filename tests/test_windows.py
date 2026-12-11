@@ -211,6 +211,15 @@ def music_tab():
         assert view.title.text() == "Blinding Lights" and view.artist.text() == "The Weeknd · Spotify", view.artist.text()
         assert view.at.text() == "1:04" and view.left.text() == "-2:16", (view.at.text(), view.left.text())
         assert view.buttons["play"].toolTip() == "Pause"
+        assert all(one.isEnabled() for one in view.buttons.values())
+
+        # One video or one file: the player says there is no next or previous one. Then those buttons are grey
+        song[0] = music.Song(**{**playing.__dict__, "can_skip": (False, False), "can_seek": False})
+        view.move_on(0)
+        assert not view.buttons["next"].isEnabled() and not view.buttons["previous"].isEnabled()
+        assert view.buttons["play"].isEnabled() and not view.seek.isEnabled()
+        song[0] = playing
+        view.move_on(0)
         view.buttons["play"].click()
         view.buttons["next"].click()
         assert wished == ["toggle", "next"], wished

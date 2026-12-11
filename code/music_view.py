@@ -149,7 +149,9 @@ class MusicView(QWidget):
         self.at.setText(music.clock(song.position) if song.length else "")
         self.left.setText(f"-{music.clock(song.length - song.position)}" if song.length else "")
         self.seek.show_part(song.position / song.length if song.length else 0)
-        self.seek.setEnabled(bool(song.length))
+        self.seek.setEnabled(bool(song.length) and song.can_seek)
+        for what, can in zip(("previous", "next"), song.can_skip):
+            self.buttons[what].setEnabled(can)  # grey when the player has no other song, like one video
         play = self.buttons["play"]
         play.setText(ICONS["pause" if song.playing else "play"])
         play.setToolTip("Pause" if song.playing else "Play")

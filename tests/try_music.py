@@ -1,7 +1,8 @@
 """Shows what she reads from the player, for 10 seconds. Start a song first (Spotify, YouTube, anything), then:
 .venv\\Scripts\\python.exe tests\\try_music.py
 
-It prints the song once a second, how long reading it took, and how big the cover is. Nothing is saved."""
+It prints the song once a second, how long reading it took, how big the cover is, and which buttons the player allows.
+Nothing is saved."""
 
 import asyncio
 import sys
@@ -13,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "code"))
 import music  # noqa: E402
 
 LOOKS = 10  # how many times it looks, one second apart
+
+
+def yes(can):
+    return "yes" if can else "no"
 
 
 async def main():
@@ -31,7 +36,8 @@ async def main():
             print(f"nothing plays ({took:.0f} ms)")
         else:
             new = "new song, with its cover, " if song is not before and (not before or song.changed_at != before.changed_at) else ""
-            print(f"{took:4.0f} ms {new}| {music.line(song)} | cover {len(song.cover) // 1000} KB")
+            print(f"{took:4.0f} ms {new}| {music.line(song)} | cover {len(song.cover) // 1000} KB"
+                  f" | previous {yes(song.can_skip[0])}, next {yes(song.can_skip[1])}, jump {yes(song.can_seek)}")
         before = song
         await asyncio.sleep(music.EVERY)
 

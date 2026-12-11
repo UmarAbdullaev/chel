@@ -54,6 +54,7 @@ QPushButton, QLineEdit { min-height: 34px; max-height: 34px; border: 0; border-r
 QLineEdit { placeholder-text-color: #9a9a9a; selection-background-color: #2f7fc4; }
 QPushButton:hover { background: #2c2c2e; }
 QPushButton:pressed { background: #3a3a3c; }
+QPushButton:disabled { color: #4a4a4c; }
 QPushButton#icon { min-width: 34px; max-width: 34px; padding: 0; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 15px; }
 """
 

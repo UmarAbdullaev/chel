@@ -43,6 +43,9 @@ class Song:
     read_at: float  # time.monotonic() when it was read
     cover: bytes  # the picture as the player gives it (PNG or JPEG), b"" if there is none
     changed_at: float  # time.monotonic() when this song began to show
+    # What the player lets you do. One video or one file often has no previous or next one, and some can't jump
+    can_skip: tuple = (True, True)  # (previous, next)
+    can_seek: bool = True
 
 
 last = None  # the Song read last, or None
@@ -146,8 +149,10 @@ async def read(session, before):
         position = min(position, length)
     same = before and (before.title, before.artist, before.app) == (title, artist, app_name(session.source_app_user_model_id))
     cover = before.cover if same else await read_cover(properties.thumbnail)
+    can = info.controls
     return Song(app_name(session.source_app_user_model_id), title, artist, playing, position, length, time.monotonic(),
-                cover, before.changed_at if same else time.monotonic())
+                cover, before.changed_at if same else time.monotonic(), (can.is_previous_enabled, can.is_next_enabled),
+                can.is_playback_position_enabled)
 
 
 def seconds(span):
@@ -175,10 +180,12 @@ async def do_wishes(session):
         if not session:
             continue
         if what == "toggle":
-            await session.try_toggle_play_pause_async()
+            done = await session.try_toggle_play_pause_async()
         elif what == "previous":
-            await session.try_skip_previous_async()
+            done = await session.try_skip_previous_async()
         elif what == "next":
-            await session.try_skip_next_async()
-        elif what == "jump":
-            await session.try_change_playback_position_async(round(value * 10_000_000))  # Windows counts in 100 ns
+            done = await session.try_skip_next_async()
+        else:
+            done = await session.try_change_playback_position_async(round(value * 10_000_000))  # Windows counts in 100 ns
+        log.write(f"music: {what}{f' to {clock(value)}' if what == 'jump' else ''} in {app_name(session.source_app_user_model_id)}"
+                  f"{'' if done else ', but the player said no'}")
