@@ -136,15 +136,15 @@ def island_has_only_talk():
     bottom = island.bottom
     assert bottom.more.toolTip() == "More" and [one.text() for one in bottom.menu.buttons] == ["Nap", "Settings", "Quit Chel"]
     from PySide6.QtWidgets import QPushButton
-    assert [one.toolTip() for one in bottom.findChildren(QPushButton)] == ["More"], "no moon or gear any more"
+    assert [one.toolTip() for one in bottom.findChildren(QPushButton) if one.objectName() == "icon"] == ["More"], "no moon or gear any more"
     bottom.more.click()
-    assert bottom.menu_open and not bottom.menu.isWindow() and bottom.menu.parentWidget() is island.panel  # inside her
-    assert bottom.menu.geometry().bottom() < bottom.geometry().top()  # above the row
+    assert bottom.menu_open and not bottom.menu.isWindow() and bottom.menu.parentWidget() is bottom  # in the row
+    assert bottom.input.isHidden()  # in place of the input, so it covers nothing
     bottom.more.click()
     assert not bottom.menu_open  # the button closes it again
     bottom.more.click()
     bottom.menu.buttons[1].click()
-    assert island.settings_window.isVisible() and not bottom.menu_open
+    assert island.settings_window.isVisible() and not bottom.menu_open and not bottom.input.isHidden()
     island.settings_window.close()
     pressed = []
     island.pressed.connect(pressed.append)

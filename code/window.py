@@ -293,7 +293,7 @@ class Window(Acting, QWidget):
         if self.carried or self.dropped:  # she only opens again after the mouse has left her
             over = False
         field = self.focusWidget()
-        typing = self.bottom.menu_open or isinstance(field, QLineEdit) and field.hasFocus() and self.in_front() and field.text() not in ("", field.property("fact"))
+        typing = isinstance(field, QLineEdit) and field.hasFocus() and self.in_front() and field.text() not in ("", field.property("fact"))
         if over:
             self.open_until = 0
         if over or self.open and (mine or typing or now < self.open_until):
@@ -430,7 +430,7 @@ class Window(Acting, QWidget):
         n, panel = self.live.now, self.panel
         seen = clamp(n["panel"] * 1.6 - .6, 0, 1)
         if seen < .02:
-            self.bottom.menu.hide()  # closed with her
+            self.bottom.close_menu()  # closed with her
             panel.hide()
             return
         self.views[self.view].move_on(dt)

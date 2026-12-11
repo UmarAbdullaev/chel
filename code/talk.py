@@ -3,7 +3,7 @@ to talk to her: the input, Nap and the gear.
 
 Every tab is a widget with wanted_height(napping) and move_on(dt), see window.py."""
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QFrame, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 HINT = "Hold right Ctrl and talk, or type."
@@ -12,37 +12,34 @@ WIDE = 308  # how wide the tabs are, in pixels
 LOWEST = 42  # the place for her words is at least this high
 MORE = "\ue712"  # three dots, in Segoe Fluent Icons: the menu with Nap, Settings and Quit
 MENU_STYLE = """
-QFrame#menu { background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 10px; }
-QFrame#menu QPushButton { background: transparent; border: none; border-radius: 6px; color: #ffffff; font-size: 13px;
-                          text-align: left; padding: 7px 26px 7px 12px; min-height: 0; }
+QFrame#menu { background: #1c1c1e; border-radius: 22px; }
+QFrame#menu QPushButton { background: transparent; border: none; border-radius: 16px; color: #ffffff; font-size: 13px;
+                          padding: 0 12px; min-height: 32px; max-height: 32px; }
 QFrame#menu QPushButton:hover { background: #3a3a3c; }
-QFrame#menu QFrame#line { background: #3a3a3c; max-height: 1px; margin: 3px 6px; }
+QFrame#menu QPushButton#quit { color: #ff6961; }
 """
 
 
 class Menu(QFrame):
-    """The menu of "⋯". It is drawn inside her, not as a window of its own: she keeps her window on top of everything,
-    so a window of its own was hidden behind her (11 December)."""
+    """What "⋯" shows: Nap (or Wake up), Settings and Quit Chel, in the row where the input is, while it is open.
+    Not a menu above it: a window of its own hid behind her, and one drawn above covered her tabs (11 December)."""
 
     def __init__(self, items):
         super().__init__()
         self.setObjectName("menu")
         self.setStyleSheet(MENU_STYLE)
-        column = QVBoxLayout(self, spacing=0)
-        column.setContentsMargins(5, 5, 5, 5)
+        self.setFixedHeight(44)
+        row = QHBoxLayout(self, spacing=4)
+        row.setContentsMargins(6, 6, 6, 6)
         self.buttons = []
         for words, do in items:
-            if words == "-":
-                line = QFrame()
-                line.setObjectName("line")
-                line.setFixedHeight(1)
-                column.addWidget(line)
-                continue
             made = QPushButton(words)
             made.setFocusPolicy(Qt.NoFocus)
             made.setCursor(Qt.PointingHandCursor)
-            made.clicked.connect(lambda _=False, do=do: (self.hide(), do()))
-            column.addWidget(made)
+            if words.startswith("Quit"):
+                made.setObjectName("quit")
+            made.clicked.connect(lambda _=False, do=do: do())
+            row.addWidget(made, 1)
             self.buttons.append(made)
         self.hide()
 
@@ -98,13 +95,14 @@ class Bottom(QWidget):
         self.input = QLineEdit(placeholderText="Type to Chel", maxLength=2000)
         self.input.setAccessibleName("Type to Chel")
         self.input.returnPressed.connect(self.send)
-        self.menu = Menu([("Nap", self.napping.emit), ("Settings", self.gear.emit), ("-", None),
-                          ("Quit Chel", self.quitting.emit)])
+        self.menu = Menu([("Nap", self.picked(self.napping)), ("Settings", self.picked(self.gear)),
+                          ("Quit Chel", self.picked(self.quitting))])
         self.nap = self.menu.buttons[0]
         self.more = button("More", self.open_menu, MORE)
         row = QHBoxLayout(self, spacing=8)
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.input)
+        row.addWidget(self.menu)
         row.addWidget(self.more)
 
     def send(self):
@@ -117,19 +115,21 @@ class Bottom(QWidget):
     def menu_open(self):
         return not self.menu.isHidden()  # she stays open while it is
 
+    def picked(self, signal):
+        """A choice in the menu: close it, then do it."""
+        return lambda: (self.close_menu(), signal.emit())
+
     def open_menu(self):
-        """Open or close the menu: inside her, just above the button, right edges together."""
+        """"⋯" swaps the input for the menu, and back."""
         if self.menu_open:
-            self.menu.hide()
+            self.close_menu()
             return
-        inside = self.parentWidget() or self
-        if self.menu.parentWidget() is not inside:
-            self.menu.setParent(inside)
-        self.menu.adjustSize()
-        corner = self.mapTo(inside, QPoint(self.width(), 0))
-        self.menu.move(corner.x() - self.menu.width(), corner.y() - self.menu.height() - 6)
+        self.input.hide()
         self.menu.show()
-        self.menu.raise_()
+
+    def close_menu(self):
+        self.menu.hide()
+        self.input.show()
 
     def asleep(self, off):
         """Nap becomes Wake up while everything is switched off."""
