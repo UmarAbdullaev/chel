@@ -430,6 +430,7 @@ class Window(Acting, QWidget):
         n, panel = self.live.now, self.panel
         seen = clamp(n["panel"] * 1.6 - .6, 0, 1)
         if seen < .02:
+            self.bottom.menu.hide()  # closed with her
             panel.hide()
             return
         self.views[self.view].move_on(dt)

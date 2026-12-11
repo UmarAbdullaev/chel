@@ -134,15 +134,21 @@ def island_has_only_talk():
     assert not hasattr(island, "options") and not hasattr(island, "memories")
     # One "More" button; its menu says what each thing does, in words
     bottom = island.bottom
-    assert bottom.more.toolTip() == "More" and [a.text() for a in bottom.menu.actions() if a.text()] == ["Nap", "Settings", "Quit Chel"]
+    assert bottom.more.toolTip() == "More" and [one.text() for one in bottom.menu.buttons] == ["Nap", "Settings", "Quit Chel"]
     from PySide6.QtWidgets import QPushButton
-    assert [b.toolTip() for b in bottom.findChildren(QPushButton)] == ["More"], "no moon or gear any more"
-    bottom.menu.actions()[1].trigger()
-    assert island.settings_window.isVisible()
+    assert [one.toolTip() for one in bottom.findChildren(QPushButton)] == ["More"], "no moon or gear any more"
+    bottom.more.click()
+    assert bottom.menu_open and not bottom.menu.isWindow() and bottom.menu.parentWidget() is island.panel  # inside her
+    assert bottom.menu.geometry().bottom() < bottom.geometry().top()  # above the row
+    bottom.more.click()
+    assert not bottom.menu_open  # the button closes it again
+    bottom.more.click()
+    bottom.menu.buttons[1].click()
+    assert island.settings_window.isVisible() and not bottom.menu_open
     island.settings_window.close()
     pressed = []
     island.pressed.connect(pressed.append)
-    bottom.menu.actions()[3].trigger()
+    bottom.menu.buttons[2].click()
     assert pressed == ["quit"]
 
 
