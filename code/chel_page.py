@@ -2,19 +2,20 @@
 
 import time
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QSlider, QVBoxLayout, QWidget
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QWidget
 
+import looks
 import settings
 import voice
 from island import Island
-from looks import Check, button, text
-from settings import SETTINGS, values
+from looks import Card, Group, Row, SliderRow, Switch, button, page
+from settings import GROUP, SETTINGS, values
 
 PREVIEW_EVERY = 30  # milliseconds between two pictures of the small Chel, only while the page is shown
 SHOWS_FOR = 2.2  # seconds the small Chel acts out a change
-WIDE, HIGH, TITLE_BAR = 308, 62, 40  # the small Chel's picture: a piece of the top of a screen, with a title bar
+HIGH, TASKBAR = 170, 16  # the small Chel's picture: the top of a dark desktop, as wide as the cards, with a taskbar
 
 
 class Preview(QWidget):
@@ -22,21 +23,29 @@ class Preview(QWidget):
 
     def __init__(self, face):
         super().__init__()
-        self.setFixedSize(WIDE, HIGH)
+        self.setFixedHeight(HIGH)
+        self.setMinimumWidth(320)
         self.island = Island(face)
         self.seen = None
         self.move_on(0, "")
 
     def move_on(self, dt, trying):
-        self.island.update(dt, WIDE / 2, WIDE, trying=trying)
+        self.island.update(dt, self.width() / 2, self.width(), trying=trying)
         if self.seen != (seen := self.island.looks_like()):
             self.seen = seen
             self.update()
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.fillRect(0, 0, WIDE, TITLE_BAR, QColor("#2d2d30"))
-        p.fillRect(0, TITLE_BAR, WIDE, HIGH - TITLE_BAR, QColor("#1f1f21"))
+        p.setRenderHint(QPainter.Antialiasing)
+        shape = QPainterPath()
+        shape.addRoundedRect(QRectF(self.rect()), looks.ROUND, looks.ROUND)
+        p.setClipPath(shape)
+        desktop = QLinearGradient(0, 0, self.width(), HIGH)
+        desktop.setColorAt(0, QColor("#1d3a5c"))
+        desktop.setColorAt(1, QColor("#0e1622"))
+        p.fillRect(self.rect(), desktop)
+        p.fillRect(0, HIGH - TASKBAR, self.width(), TASKBAR, QColor(58, 58, 58, 235))
         self.island.draw(p, self.devicePixelRatioF())
         p.end()
 
@@ -49,58 +58,55 @@ class ChelPage(QWidget):
         super().__init__()
         self.face = face
         self.demo, self.demo_until, self.last = "", 0, 0
-        column = QVBoxLayout(self, spacing=0)
-        column.setContentsMargins(24, 20, 24, 24)
-        column.addWidget(text("Chel", big=20))
-        column.addSpacing(14)
+        column = page("Chel", self)
         self.preview = Preview(face)
-        column.addWidget(self.preview, 0, Qt.AlignLeft)
-        column.addSpacing(14)
+        column.addSpacing(12)
+        column.addWidget(self.preview)
 
-        grid, rows = QGridLayout(horizontalSpacing=16, verticalSpacing=0), QGridLayout(horizontalSpacing=12, verticalSpacing=0)
-        rows.setColumnMinimumWidth(0, 110)
-        rows.setColumnMinimumWidth(2, 50)
-        rows.setColumnStretch(1, 1)
+        cards = {"Look": Card(), "Behaviour": Card()}
         self.controls = {}
         for key, (name, _, _, slider) in SETTINGS.items():
             if key in settings.PAGE:
                 continue
+            group, icon = GROUP[key]
             if slider:
                 low, high, step, _ = slider
                 control = QSlider(Qt.Horizontal, minimum=0, maximum=(high - low) // step, pageStep=1)
                 control.valueChanged.connect(lambda at, key=key, low=low, step=step: self.change(key, low + at * step))
-                label, number = QLabel(name), QLabel(alignment=Qt.AlignRight | Qt.AlignVCenter)
-                row = rows.rowCount()
-                for place, one in enumerate((label, control, number)):
-                    rows.addWidget(one, row, place)
+                number = QLabel()
+                row = SliderRow(name, control, number)
                 self.controls[key] = control, number
             else:
-                control = Check(name)
+                control = Switch(name)
                 control.toggled.connect(lambda on, key=key: self.change(key, on))
-                grid.addWidget(control, len(self.controls) // 2, len(self.controls) % 2)
+                row = Row(name, control=control)
                 self.controls[key] = control, None
-            control.setAccessibleName(name)
-        column.addLayout(grid)
-        column.addSpacing(8)
-        column.addLayout(rows)
-        column.addSpacing(8)
+            row.layout().insertWidget(0, looks.icon_text(icon), 0, Qt.AlignVCenter)
+            cards[group].add(row)
+        for name, card in cards.items():
+            column.addSpacing(looks.GROUP_GAP)
+            column.addWidget(Group(name, card))
 
-        row = QHBoxLayout(spacing=6)
-        label = QLabel("Voice")
-        label.setFixedWidth(122)  # so the rest starts where the sliders do
         self.voice = QLabel(alignment=Qt.AlignCenter, textFormat=Qt.PlainText)
-        self.arrows = button("Previous voice", lambda: self.next_voice(-1), icon=""), button("Next voice", lambda: self.next_voice(1), icon="")
-        for one, stretch in ((label, 0), (self.arrows[0], 0), (self.voice, 1), (self.arrows[1], 0)):
-            row.addWidget(one, stretch)
-        column.addLayout(row)
-        column.addWidget(text("Which voices there are depends on Components.", "faint"))
-        column.addSpacing(24)
+        self.voice.setObjectName("second")
+        self.voice.setMinimumWidth(120)
+        self.arrows = button("Previous voice", lambda: self.next_voice(-1), icon="\ue76b"), button("Next voice", lambda: self.next_voice(1), icon="\ue76c")
+        box = QWidget()
+        arrows = QHBoxLayout(box, spacing=6)
+        arrows.setContentsMargins(0, 0, 0, 0)
+        for one in (self.arrows[0], self.voice, self.arrows[1]):
+            arrows.addWidget(one)
+        row = Row("Voice", "Which voices there are depends on Components.", box)
+        row.layout().insertWidget(0, looks.icon_text("\ue767"), 0, Qt.AlignVCenter)
+        column.addSpacing(looks.GROUP_GAP)
+        column.addWidget(Group("Voice", Card(row)))
 
-        row = QHBoxLayout(spacing=8)
-        row.addWidget(button("Reset", self.reset))
-        row.addStretch()
-        row.addWidget(button("Quit Chel", self.quit.emit))
-        column.addLayout(row)
+        column.addSpacing(looks.GROUP_GAP)
+        buttons = QHBoxLayout(spacing=8)
+        buttons.addWidget(button("Reset", self.reset))
+        buttons.addWidget(button("Quit Chel", self.quit.emit))
+        buttons.addStretch()
+        column.addLayout(buttons)
         column.addStretch()
 
         self.timer = QTimer(self, interval=PREVIEW_EVERY)

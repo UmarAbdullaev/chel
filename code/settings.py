@@ -22,6 +22,10 @@ SETTINGS = {
     "music": ("Show what's playing", True, "", None),  # the Music tab, the bars next to her eyes, and the song in her note
 }
 PAGE = {"music": "music"}  # the page of the settings window a setting is on, if not the Chel page
+# The group on the Chel page, and its icon in Segoe Fluent Icons (the redesign, 11 December)
+GROUP = {"body": ("Look", "\ue7f8"), "floating": ("Look", "\ue8a7"), "light": ("Look", "\ue706"), "size": ("Look", "\ue740"),
+         "eyes": ("Look", "\ue890"), "bubble": ("Behaviour", "\ue8bd"), "hello": ("Behaviour", "\ue8e1"),
+         "feelings": ("Behaviour", "\ue76e"), "grow": ("Behaviour", "\ue71e"), "hides": ("Behaviour", "\ued1a")}
 START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it

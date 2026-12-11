@@ -342,7 +342,20 @@ def island_open_no_song_name():
         playing.Look.draw = real
 
 
-for test in (pages, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def chel_page_look():
+    """The Chel page in groups of cards, with switches (the redesign)."""
+    import looks
+    made = SettingsWindow(Face())
+    groups = [one.title.text() for one in made.chel.findChildren(looks.Group)]
+    assert groups == ["Look", "Behaviour", "Voice"], groups
+    for key, (control, number) in made.chel.controls.items():
+        assert isinstance(control, looks.Switch) if number is None else control.__class__.__name__ == "QSlider", key
+    assert made.list.item(0).data(Qt.UserRole), "the pages have icons"
+    assert made.chel.preview.width() / made.chel.preview.height() > 1.7  # about 16:9
+    made.close()
+
+
+for test in (pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")
