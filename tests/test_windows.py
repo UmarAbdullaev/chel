@@ -25,6 +25,9 @@ real_before = REAL.read_bytes() if REAL.exists() else None
 FOLDER = Path(tempfile.mkdtemp(prefix="chel-windows-"))
 settings.FILE, feelings.FILE = FOLDER / "settings.json", FOLDER / "feelings.json"
 memory.FACTS, memory.CHAT = FOLDER / "memory.json", FOLDER / "chat.json"
+import claude  # noqa: E402
+claude.FOLDER = FOLDER / "claude" / "sessions"  # never the real Claude Code sessions
+claude.FOLDER.mkdir(parents=True)
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
@@ -39,8 +42,8 @@ from window import Window  # noqa: E402
 
 def pages():
     made = SettingsWindow(Face())
-    assert list(made.pages) == ["chel", "memories", "music", "alerts", "components"], list(made.pages)
-    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Components"]
+    assert list(made.pages) == ["chel", "memories", "music", "alerts", "claude", "components"], list(made.pages)
+    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Claude Code", "Components"]
     assert "music" not in made.chel.controls  # it is on the Music page
     made.open()
     assert made.page() == "chel"
@@ -221,7 +224,7 @@ def music_tab():
         assert view.buttons["play"].toolTip() == "Pause"
         assert view.buttons["play"].objectName() == "play" and view.buttons["next"].objectName() == "plain"
         assert view.cover.width() == 72
-        assert all(not tab.isHidden() and tab.sizeHint().width() > 50 for tab in island.tabs.tabs.values())  # icon and name
+        assert all(not island.tabs.tabs[name].isHidden() and island.tabs.tabs[name].sizeHint().width() > 50 for name in island.tabs_now())  # icon and name
         assert all(one.isEnabled() for one in view.buttons.values())
 
         # One video or one file: the player says there is no next or previous one. Then those buttons are grey
@@ -393,6 +396,102 @@ def alerts_page():
     made.close()
 
 
+def claude_tab():
+    """The Claude tab, with made-up sessions instead of Claude Code's files (11 December)."""
+    import time
+    import claude
+    S = claude.Session
+    now = time.time()
+    open_ = [S(3, "Next upgrade plan item", "chel", "waiting", now - 120, True),
+             S(2, "Barber queue booking logic", "divanda", "busy", now - 14 * 60, True),
+             S(1, "Instagram ad boost", "divanda", "idle", now - 3700, False)]
+    shown = [[]]
+    pressed = []
+    real = claude.now, claude.bring_forward, claude.finished
+    claude.now = lambda: shown[0]
+    claude.bring_forward = pressed.append
+    claude.finished = lambda s: s.pid == 1
+    try:
+        island = Window()
+        island.tick()
+        assert "claude" not in island.tabs_now()
+        shown[0] = open_
+        island.tick()
+        assert island.tabs_now() == ["talk", "claude"], island.tabs_now()
+        island.show_tab("claude")
+        view = island.claude
+        view.move_on(0)
+        rows = view.rows()
+        assert [r.session.pid for r in rows] == [3, 2, 1]
+        assert (rows[0].name, rows[0].state, rows[0].about) == ("Next upgrade plan item", "needs you", "chel · 2 min"), (rows[0].state, rows[0].about)
+        assert (rows[1].state, rows[1].about) == ("working", "divanda · 14 min"), rows[1].about
+        assert (rows[2].state, rows[2].about) == ("done", "divanda · 1 h"), rows[2].about
+        rows[1].click()
+        assert pressed == [open_[1]]
+        shown[0] = open_ + [S(10 + i, f"More {i}", "x", "idle", now - 9999, True) for i in range(4)]
+        view.move_on(0)
+        assert len(view.rows()) == 5 and view.more.text() == "+2 more" and not view.more.isHidden(), view.more.text()
+        settings.values["claude"] = False
+        island.tick()
+        assert "claude" not in island.tabs_now()
+        settings.values["claude"] = True
+    finally:
+        claude.now, claude.bring_forward, claude.finished = real
+
+
+def island_claude():
+    """Claude next to her eyes: an icon while it works, words when one is done or needs you."""
+    from island import Island
+
+    def wide(claude=None, seconds=2, hides=0, alert=None):
+        settings.values["hides"] = hides
+        face = Face()
+        face.napping = False
+        island = Island(face)
+        for _ in range(int(seconds * 50)):
+            face.time += .02
+            island.update(.02, 500, 1000, claude=claude, alert=alert)
+        return island
+
+    plain = wide().now["w"]
+    working = wide(("working", ""))
+    assert working.beside and working.clauding in working.row.chosen and working.now["w"] > plain + 10
+    needs = wide(("needs", "Next upgrade plan item"))
+    assert "Claude needs you · Next upgrade plan item" in needs.row.text() and needs.now["w"] > working.now["w"] + 40
+    assert wide(("needs", "Next upgrade plan item"), seconds=3, hides=2).beside  # brings her out while shy
+    assert not wide(("waiting", ""), seconds=8, hides=2).beside  # the icon doesn't keep her out
+    assert "Done · Barber" in wide(("done", "Barber")).row.text()
+    # Claude needs you wins over a volume alert
+    both = wide(("needs", "A"), alert=("volume", "50", ""))
+    assert both.row.chosen == [both.clauding]
+    settings.values["hides"] = 0
+
+
+def claude_page():
+    """The Claude Code page: three switches, greyed out without Claude Code."""
+    import claude
+    import looks
+    made = SettingsWindow(Face())
+    page = made.claude
+    assert set(page.switches) == {"claude", "claude aloud", "claude limits"}
+    assert len(page.findChildren(looks.Switch)) == 3
+    assert page.switches["claude"].isChecked() and not page.switches["claude limits"].isChecked()
+    real = claude.found
+    claude.found = lambda: False
+    try:
+        page.refresh()
+        assert not any(one.isEnabled() for one in page.switches.values())
+        assert not page.missing.isHidden() and page.missing.text() == "Claude Code isn't on this PC."
+    finally:
+        claude.found = real
+    page.refresh()
+    assert page.missing.isHidden() and all(one.isEnabled() for one in page.switches.values())
+    page.switches["claude aloud"].click()
+    assert settings.values["claude aloud"] is False
+    page.switches["claude aloud"].click()
+    made.close()
+
+
 def kit():
     """The parts every page is made of (the redesign, 11 December)."""
     import looks
@@ -454,7 +553,7 @@ def chel_page_look():
     made.close()
 
 
-for test in (beside_row, island_alerts, alerts_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+for test in (beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")

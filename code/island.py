@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QLinearGradient,
 
 from beside import MOST, Row
 import alerting
+import clauding
 import steps
 import playing
 import ticking
@@ -116,12 +117,13 @@ class Island:
         self.timing = False  # is that in her body now?
         self.playing = playing.Look()  # what plays: bars, or the name of a new song
         self.alerting = alerting.Look()  # the battery, the charger, headphones or the volume
-        self.row = Row([self.playing, self.alerting])  # what shows after a running timer, see beside.py
+        self.clauding = clauding.Look()  # Claude Code: working, waiting, done
+        self.row = Row([self.clauding, self.playing, self.alerting])  # what shows after a running timer, see beside.py
         self.beside = False  # is the row in her body now?
         self.music = False  # and the music in it?
 
     def update(self, dt, place, width, open_size=None, near=False, trying="", note="", words="", held=None, loading=None, step=None,
-               alarm=None, song=None, alert=None):
+               alarm=None, song=None, alert=None, claude=None):
         """Move everything a little.
 
         place: where her middle should be, from the left. width: of the screen. open_size: how big she is when open,
@@ -130,7 +132,8 @@ class Island:
         step: what she is doing while she finds something out, as (kind, detail), see steps.py. Or None.
         alarm: a timer that runs or rings, or a reminder, see ticking.py. Or None. She shows it while she rests, and it rings also while she wakes up.
         song: what plays, see playing.py. Or None. She shows it while she rests, after a timer that runs.
-        alert: the battery, the charger, headphones or the volume, see alerting.py. Or None."""
+        alert: the battery, the charger, headphones or the volume, see alerting.py. Or None.
+        claude: what Claude Code sessions do, see clauding.py. Or None."""
         n, face = self.now, self.face
         k, body, floats, bubble = values["size"] / 100, values["body"], values["floating"], values["bubble"]
         doing = trying if trying in ("listening", "grown") else face.state
@@ -151,6 +154,7 @@ class Island:
         self.ticking.now.go("in", 1 if self.timing else 0, dt, 16)
         self.playing.update(song, t, dt)
         self.alerting.update(alert, t, dt)
+        self.clauding.update(claude, t, dt)
         counting = self.timing and alarm[0] == "count"
         self.row.update(MOST - (1 if counting else 0))
         shy = values["hides"] and (trying == "hide" or t > self.out_until and trying != "rest") and not self.row.brings_out()

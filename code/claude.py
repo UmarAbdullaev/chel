@@ -13,6 +13,7 @@ import ctypes
 import json
 import threading
 import time
+from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -133,6 +134,75 @@ def look(t):
     if any(s.status == "busy" for s in sessions):
         return "working", ""
     return None
+
+
+# ---------- Its window ----------
+
+class Entry(ctypes.Structure):  # Windows' PROCESSENTRY32W
+    _fields_ = [("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("pid", wintypes.DWORD), ("heap", ctypes.c_size_t),
+                ("module", wintypes.DWORD), ("threads", wintypes.DWORD), ("parent", wintypes.DWORD),
+                ("priority", ctypes.c_long), ("flags", wintypes.DWORD), ("file", ctypes.c_wchar * 260)]
+
+
+def parents():
+    """pid: the pid of the process that started it, for every running process."""
+    found = {}
+    snapshot = ctypes.windll.kernel32.CreateToolhelp32Snapshot(2, 0)
+    if snapshot in (0, -1):
+        return found
+    entry = Entry()
+    entry.size = ctypes.sizeof(Entry)
+    more = ctypes.windll.kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+    while more:
+        found[entry.pid] = entry.parent
+        more = ctypes.windll.kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+    ctypes.windll.kernel32.CloseHandle(snapshot)
+    return found
+
+
+def windows():
+    """pid: its first visible window with a title."""
+    found = {}
+    user = ctypes.windll.user32
+
+    def one(window, _):
+        if user.IsWindowVisible(window) and user.GetWindowTextLengthW(window) and not user.GetWindow(window, 4):  # not owned
+            pid = wintypes.DWORD()
+            user.GetWindowThreadProcessId(window, ctypes.byref(pid))
+            found.setdefault(pid.value, window)
+        return True
+    user.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(one), 0)
+    return found
+
+
+def window_of(s):
+    """The window a session runs in: the Claude app, or the terminal. Found by going up from its process. 0 if none."""
+    up, shown, pid = parents(), windows(), s.pid
+    for _ in range(12):
+        if pid in shown:
+            return shown[pid]
+        pid = up.get(pid)
+        if not pid:
+            break
+    return 0
+
+
+def in_front(s):
+    """Are you in the window this session runs in?"""
+    window = window_of(s)
+    return bool(window) and ctypes.windll.user32.GetForegroundWindow() == window
+
+
+def bring_forward(s):
+    """Show the window this session runs in. For the Claude app that is the app, not that exact session."""
+    window = window_of(s)
+    if not window:
+        log.write(f"claude: no window found for {s.name}")
+        return
+    user = ctypes.windll.user32
+    if user.IsIconic(window):
+        user.ShowWindow(window, 9)  # back from the taskbar
+    user.SetForegroundWindow(window)
 
 
 def names(sessions):

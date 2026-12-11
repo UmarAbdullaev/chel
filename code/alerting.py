@@ -12,7 +12,7 @@ from ticking import font
 WIDEST = 150  # the longest a headphones name gets, the rest is "..."
 ICON = 16  # how wide the icon is, in pixels
 # Segoe Fluent Icons: a bolt, headphones, a speaker, and a crossed-out speaker
-ICONS = {"charger": "", "headphones": "", "volume": "", "muted": ""}
+ICONS = {"charger": "\ue945", "headphones": "\ue7f6", "volume": "\ue767", "muted": "\ue74f"}
 TEXT = QColor("#cfe6ff")
 COLOURS = {"green": QColor("#5ee37a"), "warm": QColor("#ffc36b"), "red": QColor("#ff6b6b"), "": TEXT}
 ONE_OFFS = ("charger", "headphones", "volume")

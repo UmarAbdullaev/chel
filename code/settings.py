@@ -25,9 +25,13 @@ SETTINGS = {
     "alert charger": ("Charger", True, "", None),
     "alert headphones": ("Headphones", True, "", None),
     "alert volume": ("Volume", True, "", None),
+    # Claude Code, see claude.py
+    "claude": ("Show Claude Code", True, "", None),
+    "claude aloud": ("Say it out loud", True, "", None),
+    "claude limits": ("Plan limits", False, "", None),
 }
 PAGE = {"music": "music", "alert battery": "alerts", "alert charger": "alerts", "alert headphones": "alerts",
-        "alert volume": "alerts"}  # the page of the settings window a setting is on, if not the Chel page
+        "alert volume": "alerts", "claude": "claude", "claude aloud": "claude", "claude limits": "claude"}  # the page of the settings window a setting is on, if not the Chel page
 # The group on the Chel page, and its icon in Segoe Fluent Icons (the redesign, 11 December)
 GROUP = {"body": ("Look", "\ue7f8"), "floating": ("Look", "\ue8a7"), "light": ("Look", "\ue706"), "size": ("Look", "\ue740"),
          "eyes": ("Look", "\ue890"), "bubble": ("Behaviour", "\ue8bd"), "hello": ("Behaviour", "\ue8e1"),

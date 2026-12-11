@@ -21,6 +21,7 @@ import alerts
 import body
 import brain
 import chime
+import claude
 import ears
 import feelings
 import hands
@@ -672,6 +673,7 @@ def main():
     alarms.load()
     music.start()
     alerts.start()
+    claude.start()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()

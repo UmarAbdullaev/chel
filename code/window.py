@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QW
 
 import alerts
 import chime
+import claude
 import feelings
 import music
 import presence
@@ -24,6 +25,7 @@ from acting import Acting
 from face import Face, clamp
 from island import Island, font
 from settings import values
+from claude_view import ClaudeView
 from music_view import MusicView
 from settings_window import SettingsWindow
 from tabs import HIGH as TABS_HIGH, Tabs
@@ -136,8 +138,8 @@ class Window(Acting, QWidget):
         self.panel.setGraphicsEffect(self.fade)
         self.panel.hide()
 
-        self.talk, self.music = Talk(), MusicView()
-        self.views = {"talk": self.talk, "music": self.music}  # the tabs, in this order
+        self.talk, self.music, self.claude = Talk(), MusicView(), ClaudeView()
+        self.views = {"talk": self.talk, "music": self.music, "claude": self.claude}  # the tabs, in this order
         self.view = "talk"  # the open one. It stays open for the next time she opens
         self.tabs = Tabs(self.views)
         self.tabs.picked.connect(self.show_tab)
@@ -153,8 +155,9 @@ class Window(Acting, QWidget):
         self.show_tab("talk")
 
     def tabs_now(self):
-        """The tabs to show now: the Chel tab, and Music while something is in a player."""
-        return ["talk"] + (["music"] if self.music.there() else [])
+        """The tabs to show now: the Chel tab, Music while something is in a player, Claude while a session is open."""
+        return (["talk"] + (["music"] if self.music.there() else [])
+                + (["claude"] if values["claude"] and self.claude.there() else []))
 
     def show_tab(self, name):
         names = self.tabs_now()
@@ -388,7 +391,7 @@ class Window(Acting, QWidget):
         live.update(dt, values["place"] * self.width(), self.width(), size,
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
                     (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm(), self.song(),
-                    alert=self.alert)
+                    alert=self.alert, claude=claude.look(time.monotonic()) if values["claude"] else None)
         self.move_panel(dt)
 
         seen = live.looks_like()
