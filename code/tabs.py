@@ -6,11 +6,12 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QWidget
 
 from island import font
+import spark
 
 HIGH = 30  # pixels
 SIDE = 12  # room left and right of a tab's icon and name
 ICON_SIZE = 15  # the icons' font size, in pixels
-NAMES = {"talk": ("Chel", "\ue8bd"), "music": ("Music", "\ue8d6"), "claude": ("Claude", "\ue943")}  # each tab's name, and its icon in Segoe Fluent Icons
+NAMES = {"talk": ("Chel", "\ue8bd"), "music": ("Music", "\ue8d6"), "claude": ("Claude", spark.SPARK)}  # each tab's name, and its icon in Segoe Fluent Icons
 OPEN, SHUT = QColor("#2c2c2e"), QColor("#8e8e93")  # the open tab's background, and the colour of the others
 
 
@@ -43,8 +44,7 @@ class Tab(QAbstractButton):
             p.setBrush(OPEN if on else QColor("#1c1c1e"))
             p.drawRoundedRect(QRectF(self.rect()), HIGH / 2, HIGH / 2)
         p.setPen(QColor("#ffffff") if on else SHUT)
-        p.setFont(icon_font())
-        p.drawText(QRectF(SIDE, 0, ICON_SIZE, HIGH), Qt.AlignCenter, self.icon)
+        spark.icon(p, QRectF(SIDE, 0, ICON_SIZE, HIGH), self.icon, p.pen().color(), ICON_SIZE)
         p.setFont(font(13, QFont.DemiBold))
         p.drawText(QRectF(SIDE + ICON_SIZE + 6, 0, self.width(), HIGH), Qt.AlignVCenter | Qt.AlignLeft, self.name)
         p.end()

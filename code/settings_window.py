@@ -12,6 +12,7 @@ import looks
 from alerts_page import AlertsPage
 from chel_page import ChelPage
 from claude_page import ClaudePage
+import spark
 from island import font
 from looks import STYLE
 from memories_page import MemoriesPage
@@ -23,7 +24,7 @@ SMALLEST = 640, 420  # how small you can make it
 LIST = 220  # how wide the list of pages is
 # Each page: its name in the list, and its icon in Segoe Fluent Icons
 NAMES = {"chel": ("Chel", "\ue76e"), "memories": ("Memories", "\ue8f1"), "music": ("Music", "\ue8d6"),
-         "alerts": ("Alerts", "\uea8f"), "claude": ("Claude Code", "\ue943"),
+         "alerts": ("Alerts", "\uea8f"), "claude": ("Claude Code", spark.SPARK),
          "components": ("Components", "\uea86")}
 MARK = 3, 16  # the accent line left of the open page, wide and high
 
@@ -43,11 +44,7 @@ class PageLook(QStyledItemDelegate):
         if on:
             p.setBrush(QColor(looks.ACCENT))
             p.drawRoundedRect(QRectF(box.left(), box.center().y() - MARK[1] / 2, *MARK), MARK[0] / 2, MARK[0] / 2)
-        p.setPen(QColor(looks.TEXT))
-        shape = QFont(["Segoe Fluent Icons", "Segoe MDL2 Assets"])
-        shape.setPixelSize(16)
-        p.setFont(shape)
-        p.drawText(QRectF(box.left() + 14, box.top(), 20, box.height()), Qt.AlignCenter, index.data(Qt.UserRole))
+        spark.icon(p, QRectF(box.left() + 14, box.top(), 20, box.height()), index.data(Qt.UserRole), QColor(looks.TEXT))
         p.setFont(font(14))
         p.drawText(box.adjusted(48, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, index.data(Qt.DisplayRole))
         p.restore()

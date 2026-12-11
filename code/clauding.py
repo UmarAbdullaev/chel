@@ -8,10 +8,10 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFontMetricsF
 
 from alerting import ICON, TEXT, icon_font
+import spark
 from ticking import font
 
 WIDEST = 200  # the longest the words get, the rest is "..."
-CODE = "\ue943"  # Segoe Fluent Icons: code. Not Claude's logo, which is Anthropic's
 WARM = QColor("#ffc36b")  # the dot while a session waits for you
 WORDS = {"needs": "Claude needs you · {}", "done": "Done · {}"}
 
@@ -48,9 +48,7 @@ class Look:
         p.save()
         p.setOpacity(p.opacity() * ready)
         middle, x = body.middle - .5, start + 6
-        p.setPen(TEXT)
-        p.setFont(icon_font())
-        p.drawText(QRectF(x, middle - 10, ICON, 20), Qt.AlignCenter, CODE)
+        spark.draw(p, QRectF(x + 1, middle - 7, ICON - 2, 14))
         if self.kind in ("needs", "waiting"):
             p.setPen(Qt.NoPen)
             p.setBrush(WARM)
