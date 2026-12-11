@@ -897,6 +897,9 @@ Decided (10 December):
 - `window.py` is split: each tool gets its own file.
 - Keep her eyes and closed look, moods, pokes and the edge light.
 
+Decided (11 December): one settings window called "Chel", with its pages in a list on the left: Chel (the preview, look, behaviour, voice, Reset, Quit), Memories and Components. Each page is its own file, so new tools can get a page later. The island keeps only the text, the input, Nap and a gear that opens the window. "Shy" and "Stays out for" are one slider, "Hides after": Never, or 2 to 30 seconds.
+Done (11 December): "Upgrade 1: Shy and Stays out for become one setting", "Upgrade 1: settings in one window". Plan: `docs/superpowers/plans/2026-12-11-upgrade-1-2.md`.
+
 The Python packages were 517 MB, mostly PySide6 (213 MB) and Playwright (116 MB). Playwright is gone (Strip 4, 10 December): 399 MB now.
 Decided (10 December): after Task 5 of the stripping, cut the Qt parts she doesn't use. Postponed (11 December): not for now. She only imports QtCore, QtGui and QtWidgets, but PySide6 brings 89 Qt DLLs: QML and Quick, Designer, a 20 MB software OpenGL, 15 MB of translations. Likely about 150 MB less. Two ways: delete them after the install (simple, but check she still starts: platform and image plugins), or ship her built with Nuitka or PyInstaller, which only take what she imports and leave out pip (13 MB). Not tried.
 

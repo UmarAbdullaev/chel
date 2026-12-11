@@ -1,20 +1,21 @@
-"""Her components window: here you download the parts she is made of, and pick which ones she uses. parts.py knows the parts.
+"""The Components page of her settings window: here you download the parts she is made of, and pick which ones she uses.
+parts.py knows the parts.
 
-It opens by itself when she can't wake up without it. Otherwise it is in her settings."""
+The window opens by itself on this page when she can't wake up without it."""
 
 import os
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QFont
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
 import parts
 import settings
 import startup
-from island import font
+from looks import Card, button, size, text
 from settings import values
 
-EVERY = 300  # milliseconds between two looks at what changed, only while the window is open
+EVERY = 300  # milliseconds between two looks at what changed, only while the page is shown or a setup downloads
 MIMVOX_PAGE = "https://github.com/tarpetos/mimvox"
 
 # The two ready-made setups: name, what it is, what to download, and what it picks.
@@ -25,104 +26,17 @@ SETUPS = {
              {"ai": "qwen-4b", "runner": "", "runs on": "", "speech": ""}),
 }
 
-STYLE = """
-QWidget#workshop, QScrollArea, QWidget#inside { background: #0b0b0c; border: 0; }
-QLabel { color: #dcdcdc; background: transparent; }
-QLabel#faint { color: #9a9a9a; }
-QLabel#bad { color: #ff9d8a; }
-QFrame#card { background: #161618; border-radius: 14px; }
-QFrame#card[used="true"] { background: #14212b; }
-QPushButton { min-height: 30px; border: 0; border-radius: 15px; padding: 0 14px; background: #2c2c2e; color: #fff; }
-QPushButton:hover { background: #3a3a3c; }
-QPushButton:pressed { background: #48484a; }
-QPushButton:focus { border: 2px solid #4ab6ff; }
-QPushButton:disabled { background: transparent; color: #8a8a8a; }
-QPushButton#main { background: #4ab6ff; color: #00131f; }
-QPushButton#main:hover { background: #6cc4ff; }
-QPushButton#main:disabled { background: transparent; color: #7fcbff; }
-QProgressBar { min-height: 4px; max-height: 4px; border: 0; border-radius: 2px; background: #3a3a3c; }
-QProgressBar::chunk { border-radius: 2px; background: #4ab6ff; }
-QScrollBar:vertical { width: 8px; background: transparent; }
-QScrollBar::handle:vertical { border-radius: 4px; background: #5a5a5c; min-height: 30px; }
-QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
-QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
-"""
-
-
-def size(number):
-    return f"{number / 1e9:.1f} GB" if number >= 1e9 else f"{max(1, round(number / 1e6))} MB"
-
-
-def text(words="", name="", big=0):
-    made = QLabel(words, wordWrap=True, textFormat=Qt.PlainText)
-    made.setObjectName(name)
-    if big:
-        made.setFont(font(big, QFont.DemiBold))
-    return made
-
-
-def button(words, do, main=False):
-    made = QPushButton(words)
-    made.setObjectName("main" if main else "")
-    made.setCursor(Qt.PointingHandCursor)
-    made.clicked.connect(lambda: do())
-    return made
-
-
 def using():
     """The parts she would wake up with now."""
     ais, runners, ears = parts.ais(), parts.runners(), parts.ears()
     return parts.pick("ai", ais), parts.pick("runner", runners), parts.on_card(), parts.pick("speech", parts.speeches()), parts.pick("ears", ears), str(parts.mimvox())
 
 
-class Card(QFrame):
-    """One thing in the window: its name, a line about it, and its buttons."""
-
-    def __init__(self, name, about, *buttons):
-        super().__init__()
-        self.setObjectName("card")
-        self.about = text(about, "faint")
-        self.bar = QProgressBar(textVisible=False, maximum=1000)
-        self.bar.hide()
-        words = QVBoxLayout(spacing=3)
-        words.addWidget(text(name, big=14))
-        words.addWidget(self.about)
-        words.addWidget(self.bar)
-        row = QHBoxLayout(self, spacing=8)
-        row.setContentsMargins(16, 12, 12, 12)
-        row.addLayout(words, 1)
-        for one in buttons:
-            one.setAccessibleName(f"{one.text()} {name}")
-            row.addWidget(one, 0, Qt.AlignVCenter)
-
-    def use(self, on):
-        """Is it the one she uses?"""
-        if self.property("used") != on:
-            self.setProperty("used", on)
-            self.style().unpolish(self)
-            self.style().polish(self)
-
-    def say(self, words, bad=False):
-        name = "bad" if bad else "faint"
-        if self.about.objectName() != name:
-            self.about.setObjectName(name)
-            self.about.style().unpolish(self.about)
-            self.about.style().polish(self.about)
-        self.about.setText(words)
-
-
-class Workshop(QWidget):
+class ComponentsPage(QWidget):
     again = Signal()  # she has to wake up again, with the new parts
 
     def __init__(self):
-        super().__init__(None, Qt.Window)
-        self.setObjectName("workshop")
-        self.setAttribute(Qt.WA_StyledBackground)
-        self.setWindowTitle("Chel's components")
-        self.setFont(font(13))
-        self.setStyleSheet(STYLE)
-        self.resize(620, 740)
-        self.setMinimumSize(480, 400)
+        super().__init__()
         self.awake = lambda: False  # window.py replaces this: is she awake?
         self.woke_with = None  # the parts she woke up with
         self.wanted = ""  # the setup that is used as soon as everything is downloaded
@@ -139,6 +53,7 @@ class Workshop(QWidget):
         row.addWidget(self.restart)
         top.addLayout(row)
         self.scroll = QScrollArea(widgetResizable=True, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff)
+        self.scroll.setFocusPolicy(Qt.NoFocus)
         whole = QVBoxLayout(self, spacing=0)
         whole.setContentsMargins(0, 0, 0, 0)
         whole.addLayout(top)
@@ -146,18 +61,16 @@ class Workshop(QWidget):
         self.timer = QTimer(self, interval=EVERY)
         self.timer.timeout.connect(self.refresh)
 
-    def open(self):
+    def showEvent(self, event):
         self.refresh()
-        self.show()
-        self.raise_()
-        self.activateWindow()
         self.timer.start()
+        super().showEvent(event)
 
-    def closeEvent(self, event):
-        """Downloads go on when the window is closed. Only a setup you picked still has to be looked after."""
+    def hideEvent(self, event):
+        """Downloads go on when the page is closed. Only a setup you picked still has to be looked after."""
         if not self.wanted:
             self.timer.stop()
-        super().closeEvent(event)
+        super().hideEvent(event)
 
     def woke(self):
         """She wakes up now, with the parts that are picked."""
@@ -217,7 +130,7 @@ class Workshop(QWidget):
             self.own_card("From Mimvox", "runner", "mimvox", runners, "Made for NVIDIA cards.")
 
         speeches = parts.speeches()
-        self.title("Voice", "Which voice she has is in her settings, next to Voice.")
+        self.title("Voice", "Which voice she has is on the Chel page, next to Voice.")
         self.choice("She speaks with", "speech", {"": "Automatic", **{id: {"none": "No voice"}.get(id, name) for id, name in speeches.items()}},
                     f"Now: {speeches[parts.pick('speech', speeches)]}.")
         self.mimvox_card()

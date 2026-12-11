@@ -7,30 +7,24 @@ import time
 from ctypes import wintypes
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QCheckBox, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QScrollArea, QSlider, QVBoxLayout, QWidget)
+from PySide6.QtGui import QCursor, QGuiApplication, QPainter
+from PySide6.QtWidgets import QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 import chime
-import events
 import feelings
-import memory
-import names
 import presence
 import settings
-import voice
-from workshop import Workshop
-from face import Face, clamp
 import steps
+from face import Face, clamp
 from island import Island, font
-from settings import SETTINGS, values
+from settings import values
+from settings_window import SettingsWindow
 
 HINT = "Hold right Ctrl and talk, or type."
 CLOSED, OPEN = 90, 620  # how high the window is
 OPEN_AFTER = .22  # seconds the mouse has to be on her until she opens
 CLOSE_AFTER = .06  # the same for closing
-PATIENCE = .5  # for closing the settings
-STAY_OPEN = 8  # seconds she stays open after you clicked her icon next to the clock, until the mouse is on her
+STAY_OPEN = 8  # seconds she stays open after you clicked "Open" on her icon next to the clock, until the mouse is on her
 CLOSE_EYES = 10 * 60  # seconds without you until she closes her eyes. Only for show: chel.py switches everything off later
 POKES, POKE_TIME = 4, 4  # this many clicks on her in this many seconds annoy her
 NOTICE = 10  # you see an effect when her mood changes by more than this, see feelings.py
@@ -67,68 +61,7 @@ QLineEdit { placeholder-text-color: #9a9a9a; selection-background-color: #2f7fc4
 QPushButton:hover { background: #2c2c2e; }
 QPushButton:pressed { background: #3a3a3c; }
 QPushButton#icon { min-width: 34px; max-width: 34px; padding: 0; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 15px; }
-QPushButton#level { min-width: 44px; max-width: 44px; padding: 0; color: #9a9a9a; font-size: 11px; }
-QScrollArea, QWidget#facts { background: transparent; border: 0; }
-QScrollBar:vertical { width: 6px; background: transparent; }
-QScrollBar::handle:vertical { border-radius: 3px; background: #5a5a5c; min-height: 30px; }
-QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
-QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
-QSlider { min-height: 32px; }
-QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #3a3a3c; }
-QSlider::sub-page:horizontal { border-radius: 2px; background: #4ab6ff; }
-QSlider::sub-page:horizontal:disabled { background: #5a5a5c; }
-QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; background: #4ab6ff; }
-QSlider::handle:horizontal:disabled { background: #77777a; }
 """
-
-
-class Check(QCheckBox):
-    """A checkbox that fits her."""
-
-    def __init__(self, name):
-        super().__init__(name)
-        self.setFixedHeight(32)
-
-    def hitButton(self, _):
-        return True
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setOpacity(1 if self.isEnabled() else .4)
-        on, y = self.isChecked(), self.height() / 2
-        p.setPen(Qt.NoPen if on else QPen(QColor("#8a8a8a"), 1))
-        p.setBrush(QColor("#4ab6ff") if on else QColor("#1c1c1e"))
-        p.drawRoundedRect(QRectF(.5, y - 8, 16, 16), 4, 4)
-        if on:
-            p.setPen(QPen(QColor("#00131f"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.setBrush(Qt.NoBrush)
-            p.drawPolyline(QPolygonF([QPointF(4.8, y + .2), QPointF(7.4, y + 2.9), QPointF(12.3, y - 2.9)]))
-        p.setPen(QColor("#dcdcdc"))
-        p.drawText(self.rect().adjusted(26, 0, 0, 0), Qt.AlignVCenter, self.text())
-
-
-class Preview(QWidget):
-    """A small Chel in the settings that acts out what you change."""
-
-    def __init__(self, face):
-        super().__init__()
-        self.setFixedSize(308, 62)
-        self.island = Island(face)
-        self.seen = None
-        self.move_on(0, "")
-
-    def move_on(self, dt, trying):
-        self.island.update(dt, 154, 308, trying=trying)
-        if self.seen != (seen := self.island.looks_like()):
-            self.seen = seen
-            self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.fillRect(0, 0, 308, 40, QColor("#2d2d30"))
-        p.fillRect(0, 40, 308, 22, QColor("#1f1f21"))
-        self.island.draw(p, self.devicePixelRatioF())
 
 
 def button(text, do, icon=""):
@@ -159,7 +92,7 @@ class Window(QWidget):
         self.live = Island(self.face)
         self.loudness = lambda: 0  # chel.py replaces these two: how loud you or she is (0-1),
         self.words = lambda: ""  # and the words she is saying right now
-        self.try_voice = lambda: None  # and this: let you hear the voice you picked
+        self.try_voice = lambda: None  # and this: let you hear the voice you picked in the settings
         self.stop_ringing = lambda: False  # and these: stop a timer that rings (True if one did),
         self.alarm = lambda: None  # and what the island shows of timers and reminders, see ticking.py
         self.off = False  # is everything switched off?
@@ -173,8 +106,6 @@ class Window(QWidget):
         self.plan = []  # what she does next: (when, action)
         self.open, self.over_since, self.left_at = False, None, None
         self.open_until = 0  # she was opened from her icon next to the clock, and the mouse isn't on her yet
-        self.view = "talk"
-        self.demo, self.demo_until = "", 0
         self.mouse, self.mouse_moved = QPointF(0, 999), -9
         self.grabbed = None  # where you pressed on her
         self.carried = self.dropped = False  # are you dragging her, and did you just let go?
@@ -187,9 +118,11 @@ class Window(QWidget):
         self.seen, self.area, self.styles = None, QRectF(), None
         self.last = self.checked = self.sound_ready = 0
         self.busy_until = 0
-        self.workshop = Workshop()
-        self.workshop.awake = lambda: not self.off
-        self.workshop.again.connect(self.wake_again)
+        self.settings_window = SettingsWindow(self.face)
+        self.settings_window.components.awake = lambda: not self.off
+        self.settings_window.components.again.connect(self.wake_again)
+        self.settings_window.chel.quit.connect(lambda: self.pressed.emit("quit"))
+        self.settings_window.chel.voice_changed.connect(lambda: self.try_voice())
         self.make_panel()
         self.told.connect(self.moment)
         self.fit()
@@ -216,310 +149,28 @@ class Window(QWidget):
         self.input.returnPressed.connect(self.send)
         self.nap = button("Nap", self.press_nap)
         row = QHBoxLayout(spacing=8)
-        for one in (self.input, self.nap, button("Settings", lambda: self.turn("settings"), "\ue713")):
+        for one in (self.input, self.nap, button("Settings", self.open_settings, "\ue713")):
             row.addWidget(one)
         column = QVBoxLayout(self.talk, spacing=10)
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.label)
         column.addLayout(row)
 
-        self.options = QWidget()
-        column = QVBoxLayout(self.options, spacing=0)
-        column.setContentsMargins(0, 0, 0, 0)
-        top = QHBoxLayout()
-        title = QLabel("Settings", alignment=Qt.AlignCenter)
-        title.setFont(font(14, QFont.DemiBold))
-        top.addWidget(button("Back", lambda: self.turn("talk"), "\ue72b"))
-        top.addWidget(title, 1)
-        top.addWidget(button("Reset", self.reset))
-        column.addLayout(top)
-        self.preview = Preview(self.face)
-        column.addSpacing(10)
-        column.addWidget(self.preview)
-        column.addSpacing(8)
-        grid, rows = QGridLayout(horizontalSpacing=16, verticalSpacing=0), QGridLayout(horizontalSpacing=10, verticalSpacing=0)
-        rows.setColumnMinimumWidth(0, 94)
-        rows.setColumnMinimumWidth(2, 48)  # room for "Never"
-        self.controls = {}
-        for key, (name, _, _, slider) in SETTINGS.items():
-            if slider:
-                low, high, step, _ = slider
-                control = QSlider(Qt.Horizontal, minimum=0, maximum=(high - low) // step, pageStep=1)
-                control.valueChanged.connect(lambda at, key=key, low=low, step=step: self.change(key, low + at * step))
-                label, number = QLabel(name), QLabel(alignment=Qt.AlignRight | Qt.AlignVCenter)
-                for place, one in enumerate((label, control, number)):
-                    rows.addWidget(one, rows.rowCount() if not place else rows.rowCount() - 1, place)
-                self.controls[key] = control, label, number
-            else:
-                control = Check(name)
-                control.toggled.connect(lambda on, key=key: self.change(key, on))
-                grid.addWidget(control, len(self.controls) // 2, len(self.controls) % 2)
-                self.controls[key] = control, None, None
-            control.setFocusPolicy(Qt.NoFocus)
-            control.setAccessibleName(name)
-        column.addLayout(grid)
-        column.addLayout(rows)
-        column.addSpacing(4)
-        self.voice, self.arrows = self.make_picker(column, "Voice", self.next_voice)
-        column.addSpacing(12)
-        row = QHBoxLayout(spacing=8)
-        row.addWidget(button("Memories", lambda: self.turn("memories")))
-        column.addLayout(row)
-        column.addSpacing(8)
-        row = QHBoxLayout(spacing=8)
-        row.addWidget(button("Components", self.open_workshop))
-        row.addWidget(button("Quit Chel", lambda: self.pressed.emit("quit")))
-        column.addLayout(row)
-        self.make_memories()
-
         views = QVBoxLayout(self.panel)
         views.setContentsMargins(0, 0, 0, 0)
         views.addWidget(self.talk)
-        views.addWidget(self.options)
-        views.addWidget(self.memories)
-        self.options.hide()
-        self.memories.hide()
-        self.show_settings()
 
-    def make_picker(self, column, name, go):
-        """A row with two arrows to go through a list. Returns the text between them, and the arrows."""
-        row, text, label = QHBoxLayout(spacing=0), QLabel(alignment=Qt.AlignCenter, textFormat=Qt.PlainText), QLabel(name)
-        arrows = (button(f"Previous {name.lower()}", lambda: go(-1), "\ue76b"),
-                  button(f"Next {name.lower()}", lambda: go(1), "\ue76c"))
-        label.setFixedWidth(104)  # so the rest starts where the sliders do
-        row.addWidget(label)
-        row.addWidget(arrows[0])
-        row.addWidget(text, 1)
-        row.addWidget(arrows[1])
-        column.addLayout(row)
-        return text, arrows
-
-    def fill(self, scroll, inside):
-        """Put a new list in the place of the old one."""
-        at = scroll.verticalScrollBar().value()
-        if before := scroll.takeWidget():
-            before.hide()
-            before.deleteLater()  # not now, because you may have clicked on something in it
-        scroll.setWidget(inside)
-        inside.adjustSize()
-        scroll.verticalScrollBar().setValue(at)
-
-    # ---------- The page with what she knows about you ----------
-
-    def make_memories(self):
-        self.memories = QWidget()
-        column = QVBoxLayout(self.memories, spacing=8)
-        column.setContentsMargins(0, 0, 0, 0)
-        self.count = QLabel(alignment=Qt.AlignCenter)
-        self.count.setFont(font(14, QFont.DemiBold))
-        self.undo = button("Undo", self.undo_delete)
-        self.deleted = None
-        top = QHBoxLayout()
-        top.addWidget(button("Back", lambda: self.turn("settings"), "\ue72b"))
-        top.addWidget(self.count, 1)
-        top.addWidget(self.undo)
-        column.addLayout(top)
-        self.name = QLineEdit(placeholderText="Your name", maxLength=30)
-        self.name.setAccessibleName("Your name")
-        self.name.setToolTip("What she calls you. She also learns it when you tell her.")
-        self.name.installEventFilter(self)
-        self.name.returnPressed.connect(self.give_focus_back)
-        self.name.editingFinished.connect(self.rename)
-        column.addWidget(self.name)
-        self.new_fact = QLineEdit(placeholderText="Add a fact, like: plays guitar", maxLength=100)
-        self.new_fact.setAccessibleName("Add a fact")
-        self.new_fact.installEventFilter(self)
-        self.new_fact.returnPressed.connect(self.add_fact)
-        column.addWidget(self.new_fact)
-        self.scroll = QScrollArea(widgetResizable=True, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff)
-        self.scroll.setFixedHeight(340)
-        self.scroll.viewport().setAutoFillBackground(False)
-        column.addWidget(self.scroll)
-        self.shown = None  # the facts in the list
-
-    def show_memories(self):
-        """Fill the list again, if something changed."""
-        with memory.lock:
-            me = memory.me
-            facts, old, coming = me["facts"].copy(), me["old"].copy(), me["coming"].copy()
-        name, undo = names.name(), bool(self.deleted)
-        if not self.name.hasFocus() and self.name.text() != name:
-            self.name.setText(name)  # she learned it meanwhile
-        if self.shown == (facts, old, coming, undo):
-            return
-        self.shown = facts, old, coming, undo
-        self.count.setText(f"Memories {len(facts)}/{memory.LIMIT}")
-        self.undo.setVisible(undo)
-        inside = QWidget(objectName="facts")
-        column = QVBoxLayout(inside, spacing=6)
-        column.setContentsMargins(0, 0, 8, 0)
-        if coming:
-            column.addWidget(QLabel("Coming up:"))
-            for one in sorted(coming, key=lambda one: one["from"] or "9"):
-                column.addLayout(self.event_row(one))
-            column.addWidget(QLabel("Facts:"))
-        if not facts:
-            column.addWidget(QLabel("She doesn't know any facts yet.", alignment=Qt.AlignCenter))
-        for one in reversed(facts):
-            column.addLayout(self.fact_row(one, False))
-        if old:
-            column.addWidget(QLabel("Old ones, she doesn't use these:"))
-        for one in reversed(old):
-            column.addLayout(self.fact_row(one, True))
-        column.addStretch()
-        self.fill(self.scroll, inside)
-
-    def rename(self):
-        """You are done changing your name."""
-        new = self.name.text().strip()
-        if new and new != names.name():
-            names.rename(new)
-        self.name.setText(names.name())
-
-    def fact_row(self, one, old):
-        fact, level = one["fact"], one["important"]
-        row = QHBoxLayout(spacing=6)
-        text = QLineEdit(fact, maxLength=max(100, len(fact)))
-        text.setCursorPosition(0)
-        text.setAccessibleName("Fact")
-        text.setProperty("fact", fact)
-        text.setToolTip("\n".join([fact, f"Added: {one['added']}", f"Last mentioned: {one['mentioned']}"]
-                                  + ([f"Before: {one['before']}"] if one.get("before") else [])))
-        text.installEventFilter(self)
-        text.returnPressed.connect(self.give_focus_back)
-        text.editingFinished.connect(lambda: self.edit_fact(text))
-        row.addWidget(text, 1)
-        if old:
-            row.addWidget(button("Use it again", lambda: self.change_fact("back", fact), "\ue7a7"))
-        else:
-            after = memory.LEVELS[(memory.LEVELS.index(level) + 1) % len(memory.LEVELS)]
-            rating = button(level, lambda: self.change_fact("rate", fact, after))
-            rating.setObjectName("level")
-            rating.setToolTip("How important it is. When the list is full, low ones go first.")
-            row.addWidget(rating)
-        row.addWidget(button("Delete", lambda: self.change_fact("delete", fact), "\ue74d"))
-        return row
-
-    def event_row(self, one):
-        return self.small_row(one["what"], events.short(one), "Event", f"{one['what']}\nYou told her: {one['added']}", lambda: self.delete_event(one))
-
-    def small_row(self, what, when, kind, more, delete):
-        """Something you can only read or delete."""
-        row = QHBoxLayout(spacing=6)
-        text = QLineEdit(what, readOnly=True, focusPolicy=Qt.NoFocus)
-        text.setCursorPosition(0)
-        text.setAccessibleName(kind)
-        text.setToolTip(more)
-        row.addWidget(text, 1)
-        day = QLabel(when, alignment=Qt.AlignCenter)
-        day.setFont(font(11))
-        day.setStyleSheet("color: #9a9a9a")
-        day.setFixedWidth(62)
-        row.addWidget(day)
-        row.addWidget(button("Delete", delete, "\ue74d"))
-        return row
-
-    def delete_event(self, one):
-        if isinstance(editing := self.focusWidget(), QLineEdit) and editing is not self.new_fact:
-            editing.clearFocus()  # saves what you typed
-        self.deleted = one
-        memory.change_event(one, False)
-
-    def edit_fact(self, text):
-        """You are done changing a fact."""
-        fact, new = text.property("fact"), text.text().strip()
-        if new != fact and not memory.change("edit", fact, new):
-            text.setText(fact)  # it was empty, or she already knows that
-
-    def change_fact(self, what, fact, value=None):
-        editing = self.focusWidget()
-        if isinstance(editing, QLineEdit) and editing is not self.new_fact:
-            if editing.property("fact") == fact and editing.text().strip() != fact:
-                new = editing.text().strip()
-                editing.clearFocus()  # saves what you typed
-                fact = new if memory.find(new)[0] is not None else fact
-            else:
-                editing.clearFocus()
-        some, at = memory.find(fact)
-        if what == "delete" and some is not None:
-            self.deleted = some[at]
-        memory.change(what, fact, value)
-
-    def undo_delete(self):
-        if self.deleted:
-            if "what" in self.deleted:
-                memory.change_event(self.deleted, True)
-            else:
-                memory.change("add", self.deleted["fact"], self.deleted)
-            self.deleted = None
-
-    def add_fact(self):
-        if memory.change("add", self.new_fact.text().strip()):
-            self.new_fact.clear()
-            self.scroll.verticalScrollBar().setValue(0)
-
-    def turn(self, view):
-        if view != "memories":
-            self.deleted = self.shown = None
-        if view == "settings":
-            self.show_voice()  # maybe there are new ones
-        self.view = view
-        self.talk.setVisible(view == "talk")
-        self.options.setVisible(view == "settings")
-        self.memories.setVisible(view == "memories")
-        self.panel.adjustSize()
-
-    def show_settings(self):
-        for key, (control, label, number) in self.controls.items():
-            control.blockSignals(True)
-            if label:
-                low, _, step, _ = SETTINGS[key][3]
-                control.setValue(max(0, (values[key] - low) // step))
-                number.setText(settings.shown(key))
-            else:
-                control.setChecked(values[key])
-            control.blockSignals(False)
-
-    def show_voice(self):
-        there = voice.voices()
-        name = there.get(voice.chosen(there), "No voice" if voice.kind() == "none" else "None in Mimvox" if voice.kind() == "mimvox" else "None")
-        self.voice.setText(self.voice.fontMetrics().elidedText(name, Qt.ElideRight, 124))
-        self.voice.setToolTip(name)
-        for one in self.arrows:
-            one.setEnabled(len(there) > 1)
-
-    def next_voice(self, step):
-        """Go through the voices. After the last one comes the first."""
-        there = voice.voices()
-        if there:
-            ids = list(there)
-            values["light voices" if voice.kind() == "light" else "voices"]["Chel"] = ids[(ids.index(voice.chosen(there)) + step) % len(ids)]
-            settings.save()
-            self.try_voice()
-        self.show_voice()
-
-    def change(self, key, value):
-        values[key] = 0 if key == "hides" and value < settings.NEVER else value
-        self.demo, self.demo_until = SETTINGS[key][2], self.face.time + 2.2
-        settings.save()
-        self.show_settings()
-
-    def reset(self):
-        settings.reset()
-        self.demo_until = 0
-        self.show_settings()
-        self.show_voice()
-
-    def come_out(self, view="talk"):
+    def come_out(self):
         """Open her without the mouse on her. She waits a moment for it."""
-        self.turn(view)
         self.open, self.open_until = True, time.perf_counter() + STAY_OPEN
         self.resize(self.width(), OPEN)
         self.timer.start(0)
 
-    def open_workshop(self):
-        self.turn("talk")
-        self.workshop.open()
+    def open_settings(self, page=""):
+        """Open her settings window, on this page or on the one you saw last. She closes."""
+        self.open, self.open_until = False, 0
+        self.give_focus_back()
+        self.settings_window.open(page)
 
     def wake_again(self):
         """You changed her parts, so she sleeps for a moment."""
@@ -560,7 +211,7 @@ class Window(QWidget):
             self.say(steps.label(text, more))
             return
         if name == "parts":  # she can't wake up without them
-            self.workshop.open()
+            self.open_settings("components")
             return
         if name == "peek":  # you want to talk, but she naps: she only opens one eye
             face.look, self.plan = "peeking", []
@@ -613,7 +264,7 @@ class Window(QWidget):
             self.say(more or text)
             self.then(3.2, self.calm_down)
         elif name == "waking":
-            self.workshop.woke()
+            self.settings_window.components.woke()
             face.state = "waking"
             self.say("Waking up. You can already talk or type.")
             if not self.loading:
@@ -829,11 +480,10 @@ class Window(QWidget):
         else:
             self.over_since = None
             self.left_at = self.left_at or now
-            if self.open and now - self.left_at > (CLOSE_AFTER if self.view == "talk" else PATIENCE):
+            if self.open and now - self.left_at > CLOSE_AFTER:
                 self.open = False
                 self.give_focus_back()
         if not self.open and n["panel"] < .05 and self.height() != CLOSED and n["y"] + n["h"] < 70 and not self.carried:
-            self.turn("talk")
             self.resize(self.width(), CLOSED)
         if (over or self.open) and now - self.sound_ready > 1:
             self.sound_ready = now
@@ -905,12 +555,7 @@ class Window(QWidget):
         size = None
         if self.open:
             floats = values["floating"]
-            if self.view == "settings":
-                size = 340, self.options.sizeHint().height() + 28, 32 if floats else 26, 0, 50
-            elif self.view == "memories":
-                size = 340, self.memories.sizeHint().height() + 28, 32 if floats else 26, 0, 50
-            else:
-                size = 340, (108 if face.napping else 136) + self.height_of_words(), 32 if floats else 26, 30, 28 if face.napping else 50
+            size = 340, (108 if face.napping else 136) + self.height_of_words(), 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False
             chime.play("dropped")
@@ -953,13 +598,8 @@ class Window(QWidget):
         if seen < .02:
             panel.hide()
             return
-        if self.view == "settings":
-            self.preview.move_on(dt, self.demo if self.face.time < self.demo_until else "")
-        elif self.view == "memories":
-            self.show_memories()
-        else:
-            self.label.setFixedHeight(self.height_of_words())
-        panel.setFixedHeight({"settings": self.options, "memories": self.memories, "talk": self.talk}[self.view].sizeHint().height())
+        self.label.setFixedHeight(self.height_of_words())
+        panel.setFixedHeight(self.talk.sizeHint().height())
         panel.move(round(n["x"] - 154), round(n["y"] + n["h"] - 14 - panel.height()))
         self.fade.setEnabled(seen < .99)
         self.fade.setOpacity(seen)
