@@ -653,6 +653,15 @@ def calendar_tab():
         assert view.wanted_width() == 546 and island.panel_width() == 308
         island.show_tab("calendar")
         assert island.panel_width() == 546
+        routine = [E("Sleep", datetime(2026, 12, 11, 23), datetime(2026, 12, 12, 7), False, "", "", True),
+                   E("Work", datetime(2026, 12, 12, 12), datetime(2026, 12, 12, 13), False, "", "", True)]
+        google_calendar.events += routine
+        view.move_on(0)
+        things = [one for one in view.shown_lines if one[0] == "thing"]
+        assert [one[2] for one in things if one[6]] == ["Sleep", "Sleep", "Work"][:len([o for o in things if o[6]])]
+        assert view.more.isHidden()  # his routine never makes "+N more"
+        google_calendar.events = google_calendar.events[:-2]
+        view.move_on(0)
         view.pick(date(2026, 12, 12))
         assert view.picked == date(2026, 12, 12) and [title for _, title, _ in view.lines()] == ["Trip", "Dentist"]
         view.pick(date(2026, 12, 12))

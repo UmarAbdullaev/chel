@@ -23,7 +23,8 @@ LEFT = 220  # pixels, the left side: the day's things, or the clock
 GAP = 18  # pixels between the left side and the month
 WIDTH = LEFT + GAP + WIDE  # the whole tab, wider than the others, like the reference
 CELL_HIGH = 26  # pixels, one day in the month
-LINE_HIGH = 34  # pixels, one thing in the list
+LINE_HIGH = 30  # pixels, one thing in the list
+TIME_X, TIME_WIDE, TITLE_X = 18, 46, 66  # pixels: where the time starts, how wide it is, where the title starts
 TEXT, FAINT, FAINTER = QColor("#ffffff"), QColor("#8e8e93"), QColor("#48484a")
 ACCENT = QColor("#0a84ff")
 BELL = "\uea8f"  # Segoe Fluent Icons: her reminders
@@ -178,32 +179,40 @@ class Lines(QWidget):
         for kind, *rest in self.shown:
             if kind == "head":
                 p.setPen(FAINT)
-                p.setFont(font(11, QFont.DemiBold))
-                p.drawText(QRectF(4, y, LEFT - 8, 22), Qt.AlignLeft | Qt.AlignBottom, rest[0])
+                heading = font(10, QFont.DemiBold)
+                heading.setCapitalization(QFont.AllUppercase)
+                heading.setLetterSpacing(QFont.AbsoluteSpacing, .8)
+                p.setFont(heading)
+                p.drawText(QRectF(TIME_X, y, LEFT - TIME_X, 22), Qt.AlignLeft | Qt.AlignBottom, rest[0])
                 y += 22
                 continue
-            when, title, mine, colour, place = rest
+            when, title, mine, colour, place, routine = rest
+            quiet = routine  # his routine: everything faint, so the real things stand out
             if mine:
-                p.setPen(FAINT)
-                p.setFont(icon_font())
-                p.drawText(QRectF(8, y, 12, LINE_HIGH), Qt.AlignCenter, BELL)
+                p.setPen(FAINTER if quiet else FAINT)
+                small = icon_font()
+                small.setPixelSize(11)
+                p.setFont(small)
+                p.drawText(QRectF(4, y, 12, LINE_HIGH), Qt.AlignCenter, BELL)
             else:
+                bar = QColor(colour) if colour else QColor(ACCENT)
+                bar.setAlphaF(.35 if quiet else 1)
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor(colour) if colour else ACCENT)
-                p.drawRoundedRect(QRectF(12, y + 8, 3, LINE_HIGH - 16), 1.5, 1.5)
-            p.setPen(FAINT)
+                p.setBrush(bar)
+                p.drawRoundedRect(QRectF(8, y + 9, 2.5, LINE_HIGH - 18), 1.25, 1.25)
+            p.setPen(FAINTER if quiet else FAINT)
             p.setFont(font(12))
-            p.drawText(QRectF(24, y, 64, LINE_HIGH), Qt.AlignLeft | Qt.AlignVCenter, when)
-            p.setPen(TEXT)
-            p.setFont(font(13, QFont.DemiBold))
-            room = LEFT - 92
-            top = QRectF(92, y + (2 if place else 0), room, LINE_HIGH / 2 + 6 if place else LINE_HIGH)
+            p.drawText(QRectF(TIME_X, y, TIME_WIDE, LINE_HIGH), Qt.AlignLeft | Qt.AlignVCenter, when)
+            p.setPen(FAINT if quiet else TEXT)
+            p.setFont(font(13, QFont.DemiBold if when == "now" else QFont.Normal))
+            room = LEFT - TITLE_X - 4
+            top = QRectF(TITLE_X, y + (2 if place else 0), room, LINE_HIGH / 2 + 6 if place else LINE_HIGH)
             p.drawText(top, Qt.AlignLeft | (Qt.AlignBottom if place else Qt.AlignVCenter),
                        p.fontMetrics().elidedText(title, Qt.ElideRight, room))
             if place:
                 p.setPen(FAINT)
                 p.setFont(font(11))
-                p.drawText(QRectF(92, y + LINE_HIGH / 2 + 2, room, LINE_HIGH / 2 - 2), Qt.AlignLeft | Qt.AlignTop,
+                p.drawText(QRectF(TITLE_X, y + LINE_HIGH / 2 + 2, room, LINE_HIGH / 2 - 2), Qt.AlignLeft | Qt.AlignTop,
                            p.fontMetrics().elidedText(place, Qt.ElideRight, room))
             y += LINE_HIGH
         p.end()
@@ -233,7 +242,7 @@ class CalendarView(QWidget):
         self.more, self.note = QLabel(), QLabel()
         for label in (self.more, self.note):
             label.setFont(font(12))
-            label.setStyleSheet("color: #8e8e93;")
+            label.setStyleSheet(f"color: #8e8e93; padding-left: {TIME_X}px;")
             label.setWordWrap(True)
             label.setFixedWidth(LEFT)
             label.hide()
@@ -322,11 +331,12 @@ class CalendarView(QWidget):
     # ---------- The list ----------
 
     def things(self, day, now):
-        """("thing", when, title, mine, colour, place) for that day, in time order. Places only for a picked day."""
+        """("thing", when, title, mine, colour, place, routine) for that day, in time order. Places only for a picked
+        day. Routine: his repeating events without guests, shown faint."""
         found = [((0, one.start) if one.all_day else (1, one.start), short(google_calendar.when(one, day, now)),
-                  google_calendar.cut(one.title), False, one.colour, one.place if self.picked else "")
+                  google_calendar.cut(one.title), False, one.colour, one.place if self.picked else "", one.routine)
                  for one in google_calendar.on(day, now)]
-        found += [((1, at), f"{at:%H:%M}", google_calendar.cut(what), True, "", "")
+        found += [((1, at), f"{at:%H:%M}", google_calendar.cut(what), True, "", "", False)
                   for at, what in self.reminders() if at.date() == day and (day != now.date() or at >= now)]
         return [("thing", *rest) for _, *rest in sorted(found, key=lambda one: one[0])]
 
@@ -352,12 +362,15 @@ class CalendarView(QWidget):
         for day in days:
             found = self.things(day, now)
             room = MOST - sum(kind == "thing" for kind, *_ in shown)
-            if not found and not self.picked:
-                continue
+            real = [one for one in found if not one[6]]
+            if not real and not self.picked:
+                continue  # only his routine that day: the clock, not noise
+            kept = real[:room]
+            kept += [one for one in found if one[6]][:room - len(kept)]  # his routine only where there is room, faint
             words = google_calendar.day_words(day, now)
             shown.append(("head", words[3:] if words.startswith("on ") else words.capitalize()))
-            shown += found[:room]
-            left += len(found) - len(found[:room])
+            shown += [one for one in found if any(one is k for k in kept)]  # in time order
+            left += len(real) - len(real[:room])  # "+3 more" counts only what matters
         if self.picked and not shown[1:]:
             shown.append(("head", "Nothing that day"))
         self.shown_lines = shown

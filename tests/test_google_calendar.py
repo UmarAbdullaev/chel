@@ -153,6 +153,19 @@ assert gc.events == [] and gc.mine == "" and gc.read_at == 0 and not gc.FILE.exi
 gc.events = [gc.Event("Bad", "not a time", "x", False, "", "")]
 assert gc.soon(datetime(2026, 12, 11, 14)) is None
 
+# Routine: a repeating event with no guests; a repeating meeting with guests or a call link isn't
+assert gc.is_routine({"recurringEventId": "x"}) and gc.is_routine({"recurringEventId": "x", "attendees": [{"self": True}]})
+assert not gc.is_routine({"recurringEventId": "x", "attendees": [{"self": True}, {"email": "boss@example.com"}]})
+assert not gc.is_routine({"recurringEventId": "x", "hangoutLink": "https://meet.google.com/x"})
+assert not gc.is_routine({"summary": "Dentist"})  # once: not routine
+assert gc.parse({"summary": "Work", "recurringEventId": "x", "start": {"dateTime": "2026-12-11T09:00:00+00:00"},
+                 "end": {"dateTime": "2026-12-11T10:00:00+00:00"}}, "").routine
+gc.events = [gc.Event("Workout", datetime(2026, 12, 11, 15), datetime(2026, 12, 11, 16), False, "", "", True)]
+gc.save()
+gc.events = []
+gc.load()
+assert gc.events[0].routine  # kept in calendar.json
+
 # ---------- Days, soon, and her note ----------
 gc.extra.clear()
 standup = gc.Event("Standup", datetime(2026, 12, 11, 15), datetime(2026, 12, 11, 16), False, "", "")
@@ -189,6 +202,20 @@ assert gc.line("what do I have today?", now).endswith("Thing 7; and 3 more."), g
 gc.events = []
 assert gc.line("any plans tomorrow?", now) == "Google Calendar: nothing on Saturday 12 December." or \
     gc.line("any plans tomorrow?", now) == "Google Calendar: nothing tomorrow.", gc.line("any plans tomorrow?", now)
+
+# His routine stays quiet: no dot, nothing next to her eyes, not in her note unless he names it
+work = gc.Event("Work", datetime(2026, 12, 11, 15), datetime(2026, 12, 11, 16), False, "", "", True)
+gym = gc.Event("Workout", datetime(2026, 12, 11, 18), datetime(2026, 12, 11, 19), False, "", "", True)
+call = gc.Event("Call with Ali", datetime(2026, 12, 11, 16), datetime(2026, 12, 11, 17), False, "", "")
+gc.events = [work, gym, call]
+assert gc.busy_days(date(2026, 12, 1), date(2026, 12, 31)) == {date(2026, 12, 11)}
+gc.events = [work, gym]
+assert gc.busy_days(date(2026, 12, 1), date(2026, 12, 31)) == set()
+assert gc.soon(datetime(2026, 12, 11, 14, 52)) is None
+gc.events = [work, gym, call]
+assert gc.line("what do I have today?", now) == "Google Calendar: today 16:00 Call with Ali.", gc.line("what do I have today?", now)
+assert gc.line("when is my workout?", now) == "Google Calendar: today 16:00 Call with Ali, 18:00 Workout.", gc.line("when is my workout?", now)
+assert "15:00 Work" in gc.line("what's my routine today?", now)
 
 # Her note: the line only with the calendar switched on
 import feelings  # noqa: E402

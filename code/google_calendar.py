@@ -42,6 +42,7 @@ class Event:
     all_day: bool
     place: str
     colour: str  # its calendar's colour, like "#039be5"
+    routine: bool = False  # it repeats and nobody else is in it: his daily routine, kept quiet (Umar, 11 December)
 
 
 events = []  # the usual range, sorted by start
@@ -86,7 +87,13 @@ def parse(item, colour):
     except (KeyError, ValueError, TypeError):
         return None
     return Event(one_line(item.get("summary")) or "(No title)", begins, max(ends, begins), all_day,
-                 one_line(item.get("location")), colour)
+                 one_line(item.get("location")), colour, is_routine(item))
+
+
+def is_routine(item):
+    """A repeating event with no guests and no video call: part of his routine, not a meeting or an appointment."""
+    guests = [one for one in item.get("attendees") or [] if not one.get("self") and not one.get("resource")]
+    return bool(item.get("recurringEventId")) and not guests and not item.get("hangoutLink") and not item.get("conferenceData")
 
 
 def months_around(today):
@@ -156,7 +163,8 @@ def load():
     try:
         saved = json.loads(FILE.read_text(encoding="utf-8"))
         found = [Event(str(one["title"]), datetime.fromisoformat(one["start"]), datetime.fromisoformat(one["end"]),
-                       bool(one["all_day"]), str(one["place"]), str(one["colour"])) for one in saved["events"]]
+                       bool(one["all_day"]), str(one["place"]), str(one["colour"]), bool(one.get("routine")))
+                 for one in saved["events"]]
         when, who = float(saved["read_at"]), str(saved["primary"])
     except (OSError, ValueError, KeyError, TypeError):
         return
@@ -276,6 +284,8 @@ def busy_days(first, last):
     """Every day from first to last that has an event, for the dots in the month."""
     found = set()
     for one in everything():
+        if one.routine:
+            continue  # no dot for his routine
         day = max(one.start.date(), first)
         final = min((one.end - timedelta(microseconds=1)).date() if one.end > one.start else one.start.date(), last)
         while day <= final:
@@ -294,7 +304,7 @@ def soon(now):
 def soon_now(now):
     """What shows next to her eyes: (title, "8 min") for the next event within 15 minutes, else (title, "now") for one
     that started less than 5 minutes ago, else None. Never all-day events."""
-    timed = [one for one in everything() if not one.all_day]
+    timed = [one for one in everything() if not one.all_day and not one.routine]  # never his routine
     coming = [one for one in timed if 0 < (one.start - now).total_seconds() <= SOON]
     if coming:
         one = min(coming, key=lambda one: one.start)
@@ -324,11 +334,21 @@ def day_words(day, now):
     return f"on {day:%A} {day.day} {day:%B}"
 
 
+ROUTINE = re.compile(r"\b(routine|habits?|daily)\b")
+
+
+def names_it(title, lower):
+    """Does the message name this event? A word of 4 letters or more from its title, like "workout"."""
+    return any(len(word) >= 4 and re.search(rf"\b{re.escape(word)}\b", lower) for word in re.findall(r"\w+", title.lower()))
+
+
 def line(text, now):
     """The line about his Google Calendar in her note, when the message is about his plans. "" otherwise.
     Her own reminders come from alarms.running(), so they aren't here."""
     lower = text.lower()
-    if not (google_signin.signed_in() or events) or not (told.PLANS.search(lower) or ASKS.search(lower)):
+    named = {id(one) for one in everything() if one.routine and names_it(one.title, lower)}  # "when's my workout?"
+    all_routine = bool(ROUTINE.search(lower))  # "what's my routine today?"
+    if not (google_signin.signed_in() or events) or not (told.PLANS.search(lower) or ASKS.search(lower) or named or all_routine):
         return ""
     asked = told.find_day(text, now.date())
     days = [now.date(), now.date() + timedelta(1)]
@@ -336,7 +356,7 @@ def line(text, now):
         days = [asked[0] + timedelta(n) for n in range((asked[1] - asked[0]).days + 1)][:14]
     parts, shown, left = [], 0, 0
     for day in days:
-        found = on(day, now)
+        found = [one for one in on(day, now) if not one.routine or all_routine or id(one) in named]
         room = max(0, MOST - shown)
         if found[:room]:
             parts.append(day_words(day, now) + " " + ", ".join(f"{when(one, day, now)} {cut(one.title)}" for one in found[:room]))
