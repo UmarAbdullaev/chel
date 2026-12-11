@@ -10,6 +10,7 @@ from beside import MOST, Row
 import alerting
 import calendaring
 import clauding
+import systeming
 import steps
 import playing
 import ticking
@@ -120,12 +121,13 @@ class Island:
         self.alerting = alerting.Look()  # the battery, the charger, headphones or the volume
         self.clauding = clauding.Look()  # Claude Code: working, waiting, done
         self.calendaring = calendaring.Look()  # his next Google event, from 15 minutes before
-        self.row = Row([self.clauding, self.calendaring, self.playing, self.alerting])  # what shows after a running timer, see beside.py
+        self.systeming = systeming.Look()  # the CPU or memory stays high
+        self.row = Row([self.systeming, self.clauding, self.calendaring, self.playing, self.alerting])  # what shows after a running timer, see beside.py
         self.beside = False  # is the row in her body now?
         self.music = False  # and the music in it?
 
     def update(self, dt, place, width, open_size=None, near=False, trying="", note="", words="", held=None, loading=None, step=None,
-               alarm=None, song=None, alert=None, claude=None, soon=None):
+               alarm=None, song=None, alert=None, claude=None, soon=None, system=None):
         """Move everything a little.
 
         place: where her middle should be, from the left. width: of the screen. open_size: how big she is when open,
@@ -136,7 +138,8 @@ class Island:
         song: what plays, see playing.py. Or None. She shows it while she rests, after a timer that runs.
         alert: the battery, the charger, headphones or the volume, see alerting.py. Or None.
         claude: what Claude Code sessions do, see clauding.py. Or None.
-        soon: his next Google event as (title, "8 min"), see calendaring.py. Or None."""
+        soon: his next Google event as (title, "8 min"), see calendaring.py. Or None.
+        system: the system monitor's warning, "CPU 94% · Chrome", see systeming.py. Or None."""
         n, face = self.now, self.face
         k, body, floats, bubble = values["size"] / 100, values["body"], values["floating"], values["bubble"]
         doing = trying if trying in ("listening", "grown") else face.state
@@ -159,6 +162,7 @@ class Island:
         self.alerting.update(alert, t, dt)
         self.clauding.update(claude, t, dt)
         self.calendaring.update(soon, t, dt)
+        self.systeming.update(system, t, dt)
         counting = self.timing and alarm[0] == "count"
         self.row.update(MOST - (1 if counting else 0))
         shy = values["hides"] and (trying == "hide" or t > self.out_until and trying != "rest") and not self.row.brings_out()

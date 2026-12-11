@@ -892,7 +892,49 @@ def system_tab():
         settings.values["system"] = False
 
 
-for test in (system_tab, tab_icons, calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def island_system():
+    """The warning "CPU 94% · Chrome" next to her eyes: first in the row, quiet, never brings her out (11 December)."""
+    from island import Island
+
+    def wide(system=None, soon=None, song=None, claude=None):
+        face = Face()
+        face.napping = False
+        island = Island(face)
+        for _ in range(100):
+            face.time += .02
+            island.update(.02, 500, 1000, system=system, soon=soon, song=song, claude=claude)
+        return island
+
+    alone = wide("CPU 94% · Chrome")
+    assert alone.beside and alone.row.chosen == [alone.systeming] and "CPU 94% · Chrome" in alone.row.text()
+    assert not alone.systeming.brings_out() and not alone.systeming.one_off()
+    crowded = wide("Memory 92% · Chrome", soon=("Standup", "8 min"), song=(True, "Blinding Lights · The Weeknd", 1),
+                   claude=("working", ""))
+    assert crowded.row.chosen[0] is crowded.systeming, crowded.row.chosen
+    assert crowded.playing not in crowded.row.chosen and len(crowded.row.chosen) == 3, crowded.row.chosen
+    calm = wide(None, soon=("Standup", "8 min"), song=(True, "Blinding Lights · The Weeknd", 1), claude=("working", ""))
+    assert not calm.systeming.shown() and calm.systeming not in calm.row.chosen
+    long = wide("Memory 99% · A very long program name that goes on and on and on")
+    assert long.systeming.width() < 220
+    from PySide6.QtGui import QColor
+    import systeming
+    assert systeming.COLOUR == QColor("#ffc36b")
+    # A picture, drawn off screen, for Umar: her eyes, then the warning and Claude working
+    from PySide6.QtGui import QImage, QPainter
+    shown = wide("CPU 94% · Chrome", claude=("working", ""))
+    shown.face.update(.02, None, 0)  # her eyes need one move before they can be drawn
+    area = shown.area().toAlignedRect()
+    image = QImage(area.width() + 40, area.height() + 20, QImage.Format_ARGB32)
+    image.fill(QColor("#1e1e1e"))
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.translate(20 - area.x(), 10 - area.y())
+    shown.draw(painter, 1)
+    painter.end()
+    image.save(str(ROOT / "docs" / "upgrade" / "pictures" / "system_beside.png"))
+
+
+for test in (island_system, system_tab, tab_icons, calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")

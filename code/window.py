@@ -418,7 +418,8 @@ class Window(Acting, QWidget):
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
                     (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm(), self.song(),
                     alert=self.alert, claude=claude.look(time.monotonic()) if values["claude"] else None,
-                    soon=google_calendar.soon(datetime.now()) if values["calendar"] and values["calendar beside"] else None)
+                    soon=google_calendar.soon(datetime.now()) if values["calendar"] and values["calendar beside"] else None,
+                    system=system.look() if values["system warnings"] else None)
         self.move_panel(dt)
 
         seen = live.looks_like()
