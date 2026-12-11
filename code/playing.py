@@ -56,6 +56,12 @@ class Look:
         """Is the name of a new song showing? Only that brings her out while she is shy."""
         return self.kind == "name"
 
+    def brings_out(self):
+        return self.new_song()
+
+    def one_off(self):
+        return False  # the song name shows with the timer, as before
+
     def text(self):
         """Changes when she has to be drawn again."""
         if self.kind == "bars":

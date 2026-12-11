@@ -6,6 +6,7 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 
+from beside import MOST, Row
 import steps
 import playing
 import ticking
@@ -113,7 +114,9 @@ class Island:
         self.ticking = ticking.Look()  # a timer that runs or rings, or a reminder
         self.timing = False  # is that in her body now?
         self.playing = playing.Look()  # what plays: bars, or the name of a new song
-        self.music = False  # is that in her body now?
+        self.row = Row([self.playing])  # what shows after a running timer, see beside.py
+        self.beside = False  # is the row in her body now?
+        self.music = False  # and the music in it?
 
     def update(self, dt, place, width, open_size=None, near=False, trying="", note="", words="", held=None, loading=None, step=None,
                alarm=None, song=None):
@@ -144,10 +147,13 @@ class Island:
                        and (not active or alarm[0] == "ring" and doing not in ("listening", "speaking", "thinking")))
         self.ticking.now.go("in", 1 if self.timing else 0, dt, 16)
         self.playing.update(song, t, dt)
-        shy = values["hides"] and (trying == "hide" or t > self.out_until and trying != "rest") and not self.playing.new_song()
-        self.music = (self.playing.shown() and not self.inside and not open_size and not note and not active and not shy
-                      and not (self.timing and alarm[0] != "count"))  # a timer that rings or a reminder has her body alone
-        if self.inside or self.timing or self.music:
+        counting = self.timing and alarm[0] == "count"
+        self.row.update(MOST - (1 if counting else 0))
+        shy = values["hides"] and (trying == "hide" or t > self.out_until and trying != "rest") and not self.row.brings_out()
+        self.beside = (self.row.shown() and not self.inside and not open_size and not note and not active and not shy
+                       and not (self.timing and not counting))  # a timer that rings or a reminder has her body alone
+        self.music = self.beside and self.playing in self.row.chosen
+        if self.inside or self.timing or self.beside:
             mode = "note"
 
         # How big she is
@@ -162,7 +168,7 @@ class Island:
             w, h, r, eye = (one * k for one in size)
             eye *= values["eyes"] / 100
             if mode == "note":
-                lasting = (self.ticking.width() if self.timing else 0) + (self.playing.width() if self.music else 0)
+                lasting = (self.ticking.width() if self.timing else 0) + (self.row.width() if self.beside else 0)
                 w = 74 * k + (self.steps.width() if self.inside else lasting or length(note) + 18)
             y = (5 if mode in ("active", "note") else 6) if floats else 0
             if not body and mode != "note":
@@ -175,7 +181,7 @@ class Island:
 
         # Shy: she hides behind the edge with half her eyes showing, until your mouse is near or something happens
         stay = values["hides"] or STAY_MOUSE  # only counts when she is shy
-        if open_size or active or note or held or face.look == "peeking" or self.timing or self.music and self.playing.new_song():
+        if open_size or active or note or held or face.look == "peeking" or self.timing or self.beside and self.row.brings_out():
             self.out_until = t + stay
         else:
             until = max(self.out_until, face.stirred + stay, t + STAY_MOUSE if near else 0)
@@ -249,7 +255,7 @@ class Island:
         n.go("w", w + loud * (9 if floats else 5), dt, 19, bounce)
         n.go("h", h - loud * (2.5 if floats else 0), dt, 19, bounce)
         n.go("eye", eye, dt, 19 if eye else 40, bounce if eye else 1)
-        n.go("eyeX", 38 * k - w / 2 if beside or self.inside or self.timing or self.music else 0, dt, 19)
+        n.go("eyeX", 38 * k - w / 2 if beside or self.inside or self.timing or self.beside else 0, dt, 19)
         if kick := self.ticking.kicks():  # she jumps with the ringing
             self.jump(kick)
         if (glance := self.ticking.glance()) and face.state == "rest":
@@ -307,7 +313,7 @@ class Island:
         loud = face.state in ("speaking", "listening") or self.now["beam"] > .01
         return (*(round(one, 2) for one in self.now.values()), *(round(one, 2) for one in face.now.values()),
                 round(face.blink, 2), round(face.bob, 3), round(self.level, 2) if loud else 0,
-                face.time if moving else 0, self.text if self.kind else "", self.note, self.ticking.text(), self.playing.text())
+                face.time if moving else 0, self.text if self.kind else "", self.note, self.ticking.text(), self.row.text() if self.beside else "")
 
     def draw(self, p, px, ink=False):
         """Draw her. px: how many real pixels one unit is. ink: she has no body and is on something light."""
@@ -338,10 +344,10 @@ class Island:
         if self.timing or self.ticking.now["in"] > .01:
             ready = clamp(1 - abs(n["w"] - self.inside_w) / 24, 0, 1) if self.timing else clamp(self.ticking.now["in"] * 2 - 1, 0, 1)
             self.ticking.draw(p, body, body.x + n["eyeX"] + 38 * values["size"] / 100 - 6, ready)
-        if self.music:  # only while it has its room: before, the name was drawn over the open island (11 December)
+        if self.beside:  # only while it has its room: before, the song name was drawn over the open island (11 December)
             ready = clamp(1 - abs(n["w"] - self.inside_w) / 24, 0, 1)
             after = self.ticking.width() if self.timing else 0
-            self.playing.draw(p, body, body.x + n["eyeX"] + 38 * values["size"] / 100 - 6 + after, ready)
+            self.row.draw(p, body, body.x + n["eyeX"] + 38 * values["size"] / 100 - 6 + after, ready)
         if n["eye"] > 1.5:
             self.face.draw(p, body.x + n["eyeX"], body.y + n["eyeY"], n["eye"], px, ink and solid < .5)
         if self.rings:

@@ -294,6 +294,49 @@ def island_music():
     settings.values["hides"] = 0
 
 
+def beside_row():
+    """One row next to her eyes: at most three lasting things, or one one-off alone (alerts and Claude, 11 December)."""
+    import beside
+
+    class Thing:
+        def __init__(self, wide, one_off=False, out=False):
+            self.wide, self.once, self.out, self.on, self.drawn = wide, one_off, out, True, []
+
+        def shown(self): return self.on
+        def width(self): return self.wide
+        def text(self): return str(self.wide)
+        def brings_out(self): return self.out
+        def one_off(self): return self.once
+        def draw(self, p, body, start, ready): self.drawn.append(start)
+
+    a, b, c, d = Thing(10), Thing(20), Thing(30), Thing(40)
+    row = beside.Row([a, b, c, d])
+    row.update()
+    assert row.shown() and row.width() == 60 and not row.brings_out(), row.width()
+    row.draw(None, None, 100, 1)
+    assert a.drawn == [100] and b.drawn == [110] and c.drawn == [130] and d.drawn == [], (a.drawn, b.drawn, c.drawn)
+    assert row.text() == "10 20 30"
+    row.update(room=1)  # a running timer takes a place
+    assert row.width() == 10
+    a.on = False
+    row.update()
+    assert row.width() == 90  # b, c and d
+    once, twice = Thing(5, one_off=True, out=True), Thing(7, one_off=True)
+    row = beside.Row([a, once, b, twice, c])
+    row.update()
+    assert row.width() == 5 and row.brings_out(), row.width()  # only the first one-off
+    once.on = False
+    row.update()
+    assert row.width() == 7 and not row.brings_out()
+    twice.on = False
+    row.update()
+    assert row.width() == 50
+    for one in (a, b, c):
+        one.on = False
+    row.update()
+    assert not row.shown() and row.width() == 0 and row.text() == ""
+
+
 def kit():
     """The parts every page is made of (the redesign, 11 December)."""
     import looks
@@ -355,7 +398,7 @@ def chel_page_look():
     made.close()
 
 
-for test in (pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+for test in (beside_row, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")
