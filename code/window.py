@@ -146,6 +146,7 @@ class Window(Acting, QWidget):
         self.views = {"talk": self.talk, "music": self.music, "claude": self.claude,
                       "calendar": self.calendar}  # the tabs, in this order
         self.view = "talk"  # the open one. It stays open for the next time she opens
+        self.calendar.open_settings = self.open_settings  # its "Set up Google Calendar" link
         self.tabs = Tabs(self.views)
         self.tabs.picked.connect(self.show_tab)
         self.bottom = Bottom()

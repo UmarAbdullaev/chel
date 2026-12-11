@@ -668,7 +668,7 @@ def calendar_tab():
         assert len(view.lines()) == 5 and view.more.text() == "+4 more" and not view.more.isHidden(), view.more.text()
         google_calendar.read_at = now.timestamp() - 40 * 60
         view.move_on(0)
-        assert view.note.text() == "As of 13:52" and not view.note.isHidden(), view.note.text()
+        assert view.note_words(now) == ("As of 13:52", "") and not view.note.isHidden()
         later = view.now
         view.now = lambda: datetime(2026, 12, 11, 15, 10)
         view.move_on(0)
@@ -681,7 +681,29 @@ def calendar_tab():
         google_signin.signed_in = lambda: False
         google_calendar.events = []
         view.move_on(0)
-        assert view.lines() == [("18:00", "call mum", True)] and view.note.text() == "Connect Google Calendar in settings"
+        assert view.lines() == [("18:00", "call mum", True)]
+        real_client, real_sign = google_signin.client, google_signin.sign_in
+        try:
+            google_signin.client = lambda: None
+            assert view.note_words(now) == ("Set up Google Calendar", "settings")
+            opened = []
+            view.open_settings = opened.append
+            view.clicked("settings")
+            assert opened == ["calendar"]
+            google_signin.client = lambda: {"client_id": "x"}
+            assert view.note_words(now) == ("Sign in with Google", "sign")
+            import threading
+            asked = threading.Event()
+            google_signin.sign_in = lambda: (asked.wait(5), "denied")[1]
+            view.clicked("sign")
+            assert view.note_words(now)[0].startswith("Finish signing in")
+            view.signed("denied")  # what the thread sends
+            assert view.note_words(now) == ("Couldn't sign in: denied. Try again", "sign")
+            asked.set()
+            view.signed("")
+            assert view.signing == "" and google_calendar.fresh  # reads at once
+        finally:
+            google_signin.client, google_signin.sign_in = real_client, real_sign
         alarms.alarms = []
         view.move_on(0)
         assert view.lines() == [] and not view.clock.isHidden() and view.list.isHidden()  # nothing on: the time and date
@@ -766,7 +788,25 @@ def island_calendar():
     assert long.calendaring.width() < 220
 
 
-for test in (calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def no_stray_windows():
+    """Starting her shows no part of her as a little window of its own (the flashes at start, 11 December)."""
+    from PySide6.QtWidgets import QWidget
+    shown, real = [], QWidget.setVisible
+
+    def spy(self, on):
+        if on and self.isWindow() and not isinstance(self, (Window, SettingsWindow)):
+            shown.append(type(self).__name__)
+        return real(self, on)
+
+    QWidget.setVisible = spy
+    try:
+        Window()
+    finally:
+        QWidget.setVisible = real
+    assert shown == [], shown
+
+
+for test in (no_stray_windows, calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")

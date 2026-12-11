@@ -3,9 +3,10 @@ reminders, in time order. Click a day to see that day, click it again to go back
 
 google_calendar.py reads Google; alarms.py has her reminders. Read only: nothing here changes his calendar."""
 
+import threading
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QObject, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
@@ -40,6 +41,10 @@ def week_words(now):
 def short(when):
     """The time for the tab's narrow column: "now (until 16:00)" is "now", "until 01:00" is "– 01:00"."""
     return "now" if when.startswith("now") else when.replace("until", "–")
+
+
+class Signed(QObject):
+    signed = Signal(str)  # the sign-in thread is done: "" or why not
 
 
 class Clock(QWidget):
@@ -248,6 +253,12 @@ class CalendarView(QWidget):
         both.setContentsMargins(0, 0, 0, 0)
         both.addLayout(left)
         both.addLayout(right)
+        self.note.setTextFormat(Qt.RichText)
+        self.note.linkActivated.connect(self.clicked)
+        self.signing = ""  # the sign-in from here: "", "waiting", or why it didn't work
+        self.open_settings = lambda page: None  # the window puts its own here
+        self.done = Signed()
+        self.done.signed.connect(self.signed)
         self.shown_lines = []
         self.broken = False
         self.move_on(0)
@@ -355,19 +366,42 @@ class CalendarView(QWidget):
         self.clock.setVisible(not shown)  # nothing on today or tomorrow: the time and date, like the reference
         self.more.setText(f"+{left} more" if left else "")
         self.more.setVisible(left > 0)
-        note = self.note_words(now)
-        self.note.setText(note)
-        self.note.setVisible(bool(note))
+        words, link = self.note_words(now)
+        shown = f'<a href="{link}" style="color: #0a84ff; text-decoration: none;">{words}</a>' if link else words
+        if shown != self.note.text():
+            self.note.setText(shown)
+        self.note.setVisible(bool(words))
         self.grid.update()
 
     def note_words(self, now):
-        if not google_signin.signed_in() and not google_calendar.events:
-            return "Connect Google Calendar in settings"
-        if google_calendar.problem == "signed out":
-            return "Sign in again in settings"
+        """The faint line under the left side, and what clicking it does: "sign", "settings" or ""."""
+        if self.signing == "waiting":
+            return "Finish signing in in your browser\u2026", ""
+        if not google_signin.signed_in() and (not google_calendar.events or google_calendar.problem == "signed out"):
+            if google_signin.client() is None:
+                return "Set up Google Calendar", "settings"  # the one-time setup, on the settings page
+            if self.signing:
+                return f"Couldn't sign in: {self.signing}. Try again", "sign"
+            if google_calendar.problem == "signed out":
+                return "Google ended the sign-in. Sign in again", "sign"
+            return "Sign in with Google", "sign"
         outside = not (google_calendar.months_around(now.date())[0] <= self.month < google_calendar.months_around(now.date())[1])
         if outside and self.month not in google_calendar.extra and google_calendar.problem == "offline":
-            return "Not read yet: no internet."
+            return "Not read yet: no internet.", ""
         if google_calendar.read_at and now.timestamp() - google_calendar.read_at > google_calendar.STALE:
-            return f"As of {datetime.fromtimestamp(google_calendar.read_at):%H:%M}"
-        return ""
+            return f"As of {datetime.fromtimestamp(google_calendar.read_at):%H:%M}", ""
+        return "", ""
+
+    def clicked(self, link):
+        """The note's link: sign in here (in a thread, like the settings page), or open the Calendar settings."""
+        if link == "settings":
+            self.open_settings("calendar")
+        elif link == "sign" and self.signing != "waiting":
+            self.signing = "waiting"
+            threading.Thread(target=lambda: self.done.signed.emit(google_signin.sign_in()), daemon=True,
+                             name="google sign-in").start()
+
+    def signed(self, why):
+        self.signing = why
+        if not why:
+            google_calendar.signed_in_again()
