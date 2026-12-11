@@ -190,6 +190,17 @@ Anti-goals, a failure even if it works:
 - Whether the Claude desktop app runs status lines (see "Plan limits").
 - Whether setting the volume her way shows Windows' popup.
 
+## Calls made after the reviewer's questions (mine, check these)
+
+- "Claude needs you" shows its words for 6 seconds and brings her out while she is shy, then folds into a lasting icon
+  (with a warm dot), first in the row, sharing it with the timer and the music. It doesn't keep her out after those seconds.
+  Like the music, it only shows while she rests.
+- The battery shows only under 20% while not charging (lasting), and for 3 s when you plug in (one-off), then goes, also
+  below 20%. Nothing at 20% or more, nothing when you unplug. "Light blue" isn't used.
+- In the Claude tab, an idle session says "idle", with the time since Claude Code says it changed. "done" (with ✓) only
+  for sessions she saw finish since she started. For her voice, every change from working to idle counts as done, also
+  one you stopped with Esc (the files don't tell them apart). Waiting to working (you answered) is no news.
+
 ## Left to the builder
 
 The icons (Segoe Fluent), exact sizes, colours and timings after looking at the pictures; how the foreground window is
