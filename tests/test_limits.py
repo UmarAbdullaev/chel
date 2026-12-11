@@ -49,6 +49,17 @@ for before in (COGNEE, None):
     limits.switch_off(file)
     assert file.read_bytes() == original, (file.read_bytes(), original)
     assert settings.values["old status line"] == {}
+# Your own status line that happens to be called statusline.py is not hers: on wraps it, off puts it back
+settings.values["old status line"] = {}
+yours = {"type": "command", "command": "python ~/.claude/statusline.py"}
+file = claude_file(yours)
+original = file.read_bytes()
+limits.switch_off(file)
+assert file.read_bytes() == original  # off before on: untouched
+limits.switch_on(file)
+assert settings.values["old status line"] == yours
+limits.switch_off(file)
+assert file.read_bytes() == original
 # Off when it wasn't on changes nothing
 file = claude_file(COGNEE)
 original = file.read_bytes()

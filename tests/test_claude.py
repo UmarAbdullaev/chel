@@ -104,4 +104,15 @@ assert claude.to_say([("done", s["A"])], switched_on=True, fullscreen=False, in_
 assert claude.to_say(both, switched_on=True, fullscreen=False, in_front=lambda one: one is s["A"]) == "Claude is done with B."
 assert claude.to_say(both, switched_on=True, fullscreen=False, in_front=lambda one: False) == "Claude needs you in A, and is done with B."
 
+# A Claude Code update writes a field another way, or a pid too big for Windows: that file is skipped, the others still show
+import tempfile as odd_temp
+odd = Path(odd_temp.mkdtemp(prefix="chel-claude-odd-"))
+(odd / "1.json").write_text(json.dumps({"pid": 1, "status": "busy", "name": "Good", "statusUpdatedAt": 5000}), encoding="utf-8")
+(odd / "2.json").write_text(json.dumps({"pid": 2, "status": "busy", "statusUpdatedAt": "2026-12-11T10:00:00Z"}), encoding="utf-8")
+(odd / "3.json").write_text(json.dumps({"pid": 10 ** 30, "status": "busy"}), encoding="utf-8")
+got = claude.read(odd)  # with the real alive(): a huge pid must not break it
+assert [s.name for s in got if s.pid != 1] == [], got
+got = claude.read(odd, alive=lambda pid: True)
+assert sorted(s.pid for s in got) == [1, 10 ** 30], got  # only the one with the odd time is skipped
+
 print("claude: all good")

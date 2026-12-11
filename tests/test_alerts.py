@@ -48,9 +48,18 @@ alerts.take(state(), 0)
 alerts.take(state(output="{pods}", output_name="AirPods"), 1)
 assert alerts.look(1) == ("headphones", "AirPods", ""), alerts.look(1)
 assert alerts.look(4.1) is None
-# The output goes away: nothing, and no crash
-alerts.take(state(output="", output_name=""), 10)
+# The output goes away: nothing, and no crash. Not even its volume going to 0
+alerts.take(state(output="", output_name="", volume=0), 10)
 assert alerts.look(10) is None
+# It comes back: the same device as before, so nothing at all
+alerts.take(state(output="{pods}", output_name="AirPods", volume=62), 20)
+assert alerts.look(20) is None, alerts.look(20)
+# Another device with another volume: only the headphones show, for their 3 seconds
+fresh()
+alerts.take(state(volume=40), 0)
+alerts.take(state(output="{pods}", output_name="AirPods", volume=25), 1)
+assert alerts.look(1.5) == ("headphones", "AirPods", ""), alerts.look(1.5)
+assert alerts.look(3.5) == ("headphones", "AirPods", ""), alerts.look(3.5)
 
 # The volume: one alert that keeps its seconds going, with the newest number
 fresh()

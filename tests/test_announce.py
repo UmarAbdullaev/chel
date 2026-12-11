@@ -21,10 +21,21 @@ done = claude.Session(pid=1, name="Barber queue", folder="divanda", status="idle
 
 
 def wishes():
+    """Claude Code's news, in its own queue: ("announce", (words, when))."""
     found = []
-    while not chel.wishes.empty():
-        found.append(chel.wishes.get())
+    while not chel.heard_news.empty():
+        found.append(("announce", chel.heard_news.get()))
     return found
+
+
+# The news waits until she is done: it never cuts off her answer, an alarm or her hello
+chel.body.key_held = lambda: False
+presence.fullscreen = lambda: False
+claude.in_front = lambda s: False
+chel.announce([("done", done)])
+assert chel.wishes.empty()
+chel.check()  # doesn't raise Interrupted
+wishes()
 
 
 presence.fullscreen = lambda: False

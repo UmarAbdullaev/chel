@@ -34,14 +34,15 @@ class State:
 
 
 last = None  # the State read last
+heard_on = ""  # the last output the sound went to, so one that goes away and comes back is not new
 news = {}  # kind: (when, text) of the one-offs
 started = False
 
 
 def reset():
     """Forget everything, as if she just started. For the tests."""
-    global last
-    last = None
+    global last, heard_on
+    last, heard_on = None, ""
     news.clear()
 
 
@@ -51,21 +52,26 @@ def on(kind):
 
 def take(state, t):
     """A new reading at time t (time.monotonic())."""
-    global last
+    global last, heard_on
     before, last = last, state
     if not before:
+        heard_on = state.output
         return
     if state.charging and not before.charging and state.battery is not None:
         news["charger"] = t, f"{state.battery}%"
-    if state.output and state.output != before.output:
+    if state.output and state.output != heard_on:
         news["headphones"] = t, state.output_name or "Headphones"
-    if (state.volume, state.muted) != (before.volume, before.muted):
+    # The volume only counts on the same output: another one simply has its own volume
+    same = state.output and state.output == before.output
+    if same and (state.volume, state.muted) != (before.volume, before.muted):
         news["volume"] = t, "Muted" if state.muted else str(state.volume)
+    if state.output:
+        heard_on = state.output
 
 
 def look(t):
     """What shows next to her eyes now: (kind, text, colour), or None. The newest one-off for its seconds, else a low battery."""
-    showing = [(when, kind, text) for kind, (when, text) in news.items() if when <= t < when + FOR[kind] and on(kind)]
+    showing = [(when, kind, text) for kind, (when, text) in news.copy().items() if when <= t < when + FOR[kind] and on(kind)]
     if showing:
         when, kind, text = max(showing)
         return kind, text, "green" if kind == "charger" else ""

@@ -57,6 +57,7 @@ LONG_GONE, MORE = 3 * 60, 0.2  # after this many minutes away, she is this much 
 
 wishes = queue.Queue()  # what you want: ("say", words) if you typed, ("said", words) if you talked, or ("nap", ""), ("wake", ""), ("poked", "") or ("quit", "")
 # Also ("ring", what she is told) when a timer, alarm or reminder goes off, see alarms.py
+heard_news = queue.Queue()  # Claude Code's news: (words, when). Not a wish, so it never cuts off what she is doing
 new_voice = threading.Event()  # you picked another voice, so she lets you hear it when she is done talking
 speech = None  # what she is saying
 aside = None  # what she says while she finds something out, as a thread. Her answer waits for it
@@ -411,7 +412,7 @@ def announce(news):
     words = claude.to_say(news, switched_on=settings.values["claude"] and settings.values["claude aloud"],
                           fullscreen=presence.fullscreen(), in_front=claude.in_front)
     if words:
-        wishes.put(("announce", (words, time.monotonic())))
+        heard_news.put((words, time.monotonic()))
 
 
 def say_news(words):
@@ -520,6 +521,8 @@ def wait():
                 learning.start()
         if presence.away() > SLEEP_AFTER:
             return "doze", ""
+        if not heard_news.empty() and not waking:  # she is free now
+            return "announce", heard_news.get()
         time.sleep(0.01)
     return wishes.get()
 
@@ -547,6 +550,8 @@ def sleep(only_until_back=False, why="", short=""):
     while True:
         while wishes.empty():
             new_voice.clear()  # she has it when she wakes up
+            while not heard_news.empty():  # Claude Code's news is only said while she is awake
+                heard_news.get()
             if only_until_back and presence.away() < 1 and not presence.fullscreen():
                 gone = (time.time() - left) / 60
                 return "back", ""
@@ -560,7 +565,7 @@ def sleep(only_until_back=False, why="", short=""):
                 window.tell("peek")
             time.sleep(0.02)  # short, so it sees a quick press
         wish = wishes.get()
-        if wish[0] not in ("nap", "announce"):  # Claude Code's news doesn't wake her
+        if wish[0] != "nap":
             gone = (time.time() - began) / 60
             return wish
 

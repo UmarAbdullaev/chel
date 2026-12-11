@@ -75,16 +75,17 @@ def read(folder, alive=alive):
     except OSError:
         return []
     for file in files:
-        try:
+        try:  # everything in the file, so one odd file (a Claude Code update, a pid too big) only skips itself
             data = json.loads(file.read_text(encoding="utf-8"))
             pid, status = int(data["pid"]), str(data["status"])
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        if status not in ORDER or not alive(pid):
+            since = float(data.get("statusUpdatedAt") or 0) / 1000
+            if status not in ORDER or not alive(pid):
+                continue
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, ctypes.ArgumentError):
             continue
         place = Path(str(data.get("cwd") or "")).name
         found.append(Session(pid, str(data.get("name") or "").strip() or place or "a session", place, status,
-                             float(data.get("statusUpdatedAt") or 0) / 1000, data.get("entrypoint") == "claude-desktop"))
+                             since, data.get("entrypoint") == "claude-desktop"))
     return found
 
 
@@ -242,6 +243,7 @@ def start(on_news=lambda news: None):
 
 def watch(on_news):
     said_empty = False
+    said = set()  # the problems already in her log: each only once, not every second
     while True:
         try:
             news = take(read(FOLDER), time.monotonic())
@@ -253,5 +255,8 @@ def watch(on_news):
             if news:
                 on_news(news)
         except Exception as error:  # never stop looking
-            log.write(f"claude: {type(error).__name__}: {error}")
+            problem = f"claude: {type(error).__name__}: {error}"
+            if problem not in said:
+                said.add(problem)
+                log.write(problem)
         time.sleep(EVERY)

@@ -29,7 +29,8 @@ def command():
 
 
 def mine(line):
-    return isinstance(line, dict) and "statusline.py" in str(line.get("command", ""))
+    """Is this her step? Only with her script's whole path: your own statusline.py is never taken for hers."""
+    return isinstance(line, dict) and SCRIPT.as_posix() in str(line.get("command", ""))
 
 
 def load(file):
