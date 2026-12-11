@@ -1,5 +1,6 @@
-"""The row of tabs on top when she opens, in the middle: an icon and a name for each tool, the open one filled.
-It only shows when there is more than one tab (now: while something is in a player)."""
+"""The row of tabs on top when she opens, in the middle. The open one is a filled pill with its icon and name; the others
+are round icons, their names on hover (11 December: five tabs didn't fit with every name). It only shows when there is
+more than one tab."""
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
@@ -12,7 +13,7 @@ HIGH = 30  # pixels
 SIDE = 12  # room left and right of a tab's icon and name
 ICON_SIZE = 15  # the icons' font size, in pixels
 NAMES = {"talk": ("Chel", "\ue8bd"), "music": ("Music", "\ue8d6"), "claude": ("Claude", spark.SPARK),
-         "calendar": ("Calendar", "\ue787")}  # each tab's name, and its icon in Segoe Fluent Icons
+         "calendar": ("Calendar", "\ue787"), "system": ("System", "\ue9d9")}  # each tab's name, and its icon in Segoe Fluent Icons
 OPEN, SHUT = QColor("#2c2c2e"), QColor("#8e8e93")  # the open tab's background, and the colour of the others
 
 
@@ -34,6 +35,8 @@ class Tab(QAbstractButton):
         self.toggled.connect(lambda _: self.updateGeometry())
 
     def sizeHint(self):
+        if not self.isChecked():
+            return QSize(HIGH, HIGH)  # only the icon
         return QSize(round(SIDE + ICON_SIZE + 6 + QFontMetricsF(font(13, QFont.DemiBold)).horizontalAdvance(self.name) + SIDE), HIGH)
 
     def paintEvent(self, _):
@@ -45,6 +48,10 @@ class Tab(QAbstractButton):
             p.setBrush(OPEN if on else QColor("#1c1c1e"))
             p.drawRoundedRect(QRectF(self.rect()), HIGH / 2, HIGH / 2)
         p.setPen(QColor("#ffffff") if on else SHUT)
+        if not on:  # only the icon, in the middle
+            spark.icon(p, QRectF(0, 0, self.width(), HIGH), self.icon, p.pen().color(), ICON_SIZE)
+            p.end()
+            return
         spark.icon(p, QRectF(SIDE, 0, ICON_SIZE, HIGH), self.icon, p.pen().color(), ICON_SIZE)
         p.setFont(font(13, QFont.DemiBold))
         p.drawText(QRectF(SIDE + ICON_SIZE + 6, 0, self.width(), HIGH), Qt.AlignVCenter | Qt.AlignLeft, self.name)

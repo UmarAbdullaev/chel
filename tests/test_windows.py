@@ -246,7 +246,9 @@ def music_tab():
         assert view.buttons["play"].toolTip() == "Pause"
         assert view.buttons["play"].objectName() == "play" and view.buttons["next"].objectName() == "plain"
         assert view.cover.width() == 72
-        assert all(not island.tabs.tabs[name].isHidden() and island.tabs.tabs[name].sizeHint().width() > 50 for name in island.tabs_now())  # icon and name
+        assert all(not island.tabs.tabs[name].isHidden() for name in island.tabs_now())
+        # The open tab has its icon and name, the others only their icon (11 December, the system monitor)
+        assert [island.tabs.tabs[name].sizeHint().width() > 50 for name in island.tabs_now()] == [name == island.view for name in island.tabs_now()]
         assert all(one.isEnabled() for one in view.buttons.values())
 
         # One video or one file: the player says there is no next or previous one. Then those buttons are grey
@@ -766,7 +768,27 @@ def island_calendar():
     assert long.calendaring.width() < 220
 
 
-for test in (calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def tab_icons():
+    """Only the open tab shows its name; the others are round icons, so five tabs fit in her 308 pixels (11 December)."""
+    from tabs import HIGH, Tab
+    from talk import WIDE
+    names = ["talk", "music", "claude", "calendar", "system"]
+    made = {name: Tab(name) for name in names}
+    widths = {name: tab.sizeHint().width() for name, tab in made.items()}
+    assert all(width == HIGH for width in widths.values()), widths  # none open: all icons
+    made["calendar"].setChecked(True)
+    open_width = made["calendar"].sizeHint().width()
+    assert open_width > 90, open_width  # its icon and its name
+    assert sum(tab.sizeHint().width() for tab in made.values()) + 4 * (len(names) - 1) <= WIDE
+    for name, tab in made.items():
+        assert tab.toolTip() == tab.name and tab.accessibleName() == tab.name, name
+    assert made["system"].name == "System"
+    made["calendar"].setChecked(False)
+    made["system"].setChecked(True)
+    assert made["calendar"].sizeHint().width() == HIGH and made["system"].sizeHint().width() > HIGH
+
+
+for test in (tab_icons, calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")
