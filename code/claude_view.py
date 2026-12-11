@@ -155,7 +155,7 @@ class ClaudeView(QWidget):
 
     def there(self):
         """Are there sessions to show?"""
-        return bool(claude.now())
+        return bool(claude.recent(time.time()))
 
     def rows(self):
         """The session rows that show now."""
@@ -165,7 +165,8 @@ class ClaudeView(QWidget):
         return self.sizeHint().height()
 
     def move_on(self, dt):
-        sessions, now = claude.now(), time.time()
+        now = time.time()
+        sessions = claude.recent(now)
         for one, s in zip(self.lines, sessions):
             one.show_session(s, now)
         for at, one in enumerate(self.lines):

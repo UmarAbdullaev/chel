@@ -118,6 +118,14 @@ def now():
     return sessions
 
 
+QUIET = 30 * 60  # seconds: a session that is idle for longer leaves the Claude tab (Umar, 11 December)
+
+
+def recent(wall):
+    """The sessions for the Claude tab: not the ones that have been idle for longer than QUIET. wall: time.time()."""
+    return [s for s in now() if s.status != "idle" or wall - s.since < QUIET]
+
+
 def finished(s):
     """Did she see this one finish since she started? Then the tab says "done", else "idle"."""
     return s.pid in seen_finish and s.status == "idle"

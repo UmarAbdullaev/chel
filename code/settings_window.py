@@ -45,6 +45,7 @@ class PageLook(QStyledItemDelegate):
             p.setBrush(QColor(looks.ACCENT))
             p.drawRoundedRect(QRectF(box.left(), box.center().y() - MARK[1] / 2, *MARK), MARK[0] / 2, MARK[0] / 2)
         spark.icon(p, QRectF(box.left() + 14, box.top(), 20, box.height()), index.data(Qt.UserRole), QColor(looks.TEXT))
+        p.setPen(QColor(looks.TEXT))  # again: the icon doesn't leave its pen, and the filled box had none
         p.setFont(font(14))
         p.drawText(box.adjusted(48, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, index.data(Qt.DisplayRole))
         p.restore()

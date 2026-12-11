@@ -42,6 +42,21 @@ from window import Window  # noqa: E402
 
 def pages():
     made = SettingsWindow(Face())
+    # Each name in the list is drawn, also on the open page (it was lost once, 11 December)
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+    for selected in (False, True):
+        for at in range(made.list.count()):
+            image = QImage(220, 40, QImage.Format_ARGB32)
+            image.fill(Qt.black)
+            option = QStyleOptionViewItem()
+            option.rect = image.rect()
+            option.state = QStyle.State_Enabled | (QStyle.State_Selected if selected else QStyle.State_None)
+            p = QPainter(image)
+            made.list.itemDelegate().paint(p, option, made.list.model().index(at, 0))
+            p.end()
+            light = sum(image.pixelColor(x, y).lightness() > 170 for x in range(60, 220) for y in range(40))
+            assert light > 20, (made.list.item(at).text(), selected, light)
     assert list(made.pages) == ["chel", "memories", "music", "alerts", "claude", "components"], list(made.pages)
     assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Claude Code", "Components"]
     assert "music" not in made.chel.controls  # it is on the Music page
@@ -404,7 +419,8 @@ def claude_tab():
     now = time.time()
     open_ = [S(3, "Next upgrade plan item", "chel", "waiting", now - 120, True),
              S(2, "Barber queue booking logic", "divanda", "busy", now - 14 * 60, True),
-             S(1, "Instagram ad boost", "divanda", "idle", now - 3700, False)]
+             S(1, "Instagram ad boost", "divanda", "idle", now - 600, False),
+             S(4, "Lookups", "chel", "idle", now - 2 * 3600, True)]  # quiet for 2 hours: not shown
     shown = [[]]
     pressed = []
     real = claude.now, claude.bring_forward, claude.finished
@@ -416,6 +432,10 @@ def claude_tab():
         island.tick()
         assert "claude" not in island.tabs_now()
         shown[0] = open_
+        shown[0] = open_[3:]  # only sessions quiet for long: no tab
+        island.tick()
+        assert "claude" not in island.tabs_now(), island.tabs_now()
+        shown[0] = open_
         island.tick()
         assert island.tabs_now() == ["talk", "claude"], island.tabs_now()
         island.show_tab("claude")
@@ -425,10 +445,11 @@ def claude_tab():
         assert [r.session.pid for r in rows] == [3, 2, 1]
         assert (rows[0].name, rows[0].state, rows[0].about) == ("Next upgrade plan item", "needs you", "chel · 2 min"), (rows[0].state, rows[0].about)
         assert (rows[1].state, rows[1].about) == ("working", "divanda · 14 min"), rows[1].about
-        assert (rows[2].state, rows[2].about) == ("done", "divanda · 1 h"), rows[2].about
+        assert (rows[2].state, rows[2].about) == ("done", "divanda · 10 min"), rows[2].about
+        assert len(rows) == 3  # the one quiet for 2 hours isn't there
         rows[1].click()
         assert pressed == [open_[1]]
-        shown[0] = open_ + [S(10 + i, f"More {i}", "x", "idle", now - 9999, True) for i in range(4)]
+        shown[0] = open_ + [S(10 + i, f"More {i}", "x", "busy", now - 9999, True) for i in range(4)]
         view.move_on(0)
         assert len(view.rows()) == 5 and view.more.text() == "+2 more" and not view.more.isHidden(), view.more.text()
         import limits
