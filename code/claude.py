@@ -1,0 +1,180 @@
+"""Knows what each Claude Code session on this PC is doing: working, waiting for you, or idle, and which just finished.
+
+Claude Code keeps one small file for each open session in ~/.claude/sessions/<pid>.json, with its name, its folder and its
+status. Seen on 11 December, Claude Code 2.1.335. It is not an official feature: if an update changes it, she finds no
+sessions and writes it in her log once. She only reads those files: never the .key files next to them, never anything
+from inside a session, and she changes nothing.
+
+It reads them in its own thread once a second and keeps what it read last, for the Claude tab (claude_view.py), the line
+next to her eyes (clauding.py), and her voice (chel.announce() through start()). take() turns a new reading into news; the
+tests give it made-up files."""
+
+import ctypes
+import json
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import log
+
+FOLDER = Path.home() / ".claude" / "sessions"
+EVERY = 1.0  # seconds between two looks
+NEEDS_WORDS = 6  # seconds "Claude needs you · ..." shows in words, then it is a small icon until it doesn't wait any more
+DONE_FOR = 4  # seconds "Done · ..." shows
+ORDER = {"waiting": 0, "busy": 1, "idle": 2}
+
+
+@dataclass
+class Session:
+    pid: int
+    name: str  # what Claude Code calls it, or its folder's name
+    folder: str  # the last part of its folder
+    status: str  # "busy", "idle" or "waiting"
+    since: float  # seconds since 1970, when its status changed
+    desktop: bool  # in the Claude app, not in a terminal
+
+
+sessions = []  # in the order of the tab
+before = None  # pid: status of the last reading, None before the first
+seen_finish = set()  # pids she saw go from working to idle since she started
+needs_at = done_at = -999.0  # when a session last began to wait, and last finished (time.monotonic())
+done_name = needs_name = ""
+started = False
+
+
+def reset():
+    """Forget everything, as if she just started. For the tests."""
+    global sessions, before, needs_at, done_at
+    sessions, before, needs_at, done_at = [], None, -999.0, -999.0
+    seen_finish.clear()
+
+
+def found():
+    """Is Claude Code on this PC?"""
+    return FOLDER.parent.exists()
+
+
+def alive(pid):
+    """Is that process still running?"""
+    handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # only to ask how it is
+    if not handle:
+        return False
+    code = ctypes.c_ulong()
+    ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+    ctypes.windll.kernel32.CloseHandle(handle)
+    return code.value == 259  # still active
+
+
+def read(folder, alive=alive):
+    """The open sessions in this folder. Files that are half written, broken, or left by a process that is gone are skipped."""
+    found = []
+    try:
+        files = list(folder.glob("*.json"))
+    except OSError:
+        return []
+    for file in files:
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+            pid, status = int(data["pid"]), str(data["status"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if status not in ORDER or not alive(pid):
+            continue
+        place = Path(str(data.get("cwd") or "")).name
+        found.append(Session(pid, str(data.get("name") or "").strip() or place or "a session", place, status,
+                             float(data.get("statusUpdatedAt") or 0) / 1000, data.get("entrypoint") == "claude-desktop"))
+    return found
+
+
+def take(found, t):
+    """A new reading at time t (time.monotonic()). Returns the news: ("done", session) or ("needs", session)."""
+    global sessions, before, needs_at, done_at, done_name, needs_name
+    sessions = sorted(found, key=lambda s: (ORDER[s.status], -s.since))
+    first, before_now = before is None, before or {}
+    before = {s.pid: s.status for s in found}
+    if first:
+        return []
+    news = []
+    for s in found:
+        was = before_now.get(s.pid)
+        if s.status == "waiting" and was in ("busy", "idle"):
+            news.append(("needs", s))
+        elif s.status == "idle" and was in ("busy", "waiting"):
+            news.append(("done", s))
+            seen_finish.add(s.pid)
+    news.sort(key=lambda one: (one[0] != "needs", one[1].pid))
+    if any(kind == "needs" for kind, _ in news):
+        needs_at, needs_name = t, next(s.name for kind, s in news if kind == "needs")
+    if any(kind == "done" for kind, _ in news):
+        done_at, done_name = t, next(s.name for kind, s in news if kind == "done")
+    return news
+
+
+def now():
+    """The open sessions: waiting ones first, then working ones, then the rest, the newest first."""
+    return sessions
+
+
+def finished(s):
+    """Did she see this one finish since she started? Then the tab says "done", else "idle"."""
+    return s.pid in seen_finish and s.status == "idle"
+
+
+def look(t):
+    """What shows next to her eyes: ("needs", name), ("waiting", ""), ("done", name), ("working", "") or None."""
+    waiting = [s for s in sessions if s.status == "waiting"]
+    if waiting and t - needs_at < NEEDS_WORDS:
+        return "needs", f"{len(waiting)} sessions" if len(waiting) > 1 else waiting[0].name
+    if waiting:
+        return "waiting", ""
+    if t - done_at < DONE_FOR:
+        return "done", done_name
+    if any(s.status == "busy" for s in sessions):
+        return "working", ""
+    return None
+
+
+def names(sessions):
+    """A, A and B, A, B and C."""
+    named = [s.name for s in sessions]
+    return named[0] if len(named) == 1 else f"{', '.join(named[:-1])} and {named[-1]}"
+
+
+def sentence(news):
+    """What she says about the news. Fixed words, not her AI's: instant and always right."""
+    needs = [s for kind, s in news if kind == "needs"]
+    done = [s for kind, s in news if kind == "done"]
+    if needs and done:
+        return f"Claude needs you in {names(needs)}, and is done with {names(done)}."
+    if needs:
+        return f"Claude needs you in {names(needs)}."
+    if done:
+        return f"Claude is done with {names(done)}."
+    return ""
+
+
+def start(on_news=lambda news: None):
+    """Start looking. Once. on_news gets each list of news, in the thread."""
+    global started
+    if started:
+        return
+    started = True
+    threading.Thread(target=watch, args=(on_news,), daemon=True, name="claude").start()
+
+
+def watch(on_news):
+    said_empty = False
+    while True:
+        try:
+            news = take(read(FOLDER), time.monotonic())
+            if found() and not sessions and not said_empty and FOLDER.exists() and any(FOLDER.glob("*.json")):
+                log.write("claude: there are session files, but none could be read. Maybe Claude Code changed them")
+                said_empty = True
+            for kind, s in news:
+                log.write(f"claude: {s.name} {'needs you' if kind == 'needs' else 'is done'}")
+            if news:
+                on_news(news)
+        except Exception as error:  # never stop looking
+            log.write(f"claude: {type(error).__name__}: {error}")
+        time.sleep(EVERY)

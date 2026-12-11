@@ -1,0 +1,99 @@
+"""Checks what she makes of Claude Code's sessions, without Claude Code: made-up session files in a temporary folder.
+
+Run: .venv/Scripts/python.exe tests/test_claude.py"""
+
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "code"))
+
+import claude  # noqa: E402
+
+FOLDER = Path(tempfile.mkdtemp(prefix="chel-claude-"))
+living = set()
+
+
+def alive(pid):
+    return pid in living
+
+
+def write(pid, status, name="", cwd="C:\\Work\\chel", at=1_000_000, entrypoint="claude-desktop"):
+    living.add(pid)
+    (FOLDER / f"{pid}.json").write_text(json.dumps({"pid": pid, "sessionId": "x", "cwd": cwd, "name": name, "status": status,
+                                                    "statusUpdatedAt": at, "entrypoint": entrypoint}), encoding="utf-8")
+
+
+def read():
+    return claude.read(FOLDER, alive)
+
+
+# Reading, and what is skipped
+write(1, "idle", "Old work", at=1_000_000)
+write(2, "busy", "Barber queue", cwd="C:\\Work\\divanda", at=3_000_000)
+write(3, "waiting", "Next plan item", at=2_000_000, entrypoint="cli")
+write(4, "idle", "", cwd="C:\\Work\\landing", at=4_000_000)  # no name: the folder's name
+(FOLDER / "5.json").write_text('{"pid": 5, "sta', encoding="utf-8")  # half written
+living.add(5)
+write(6, "busy", "Crashed")
+living.discard(6)  # its process is gone
+(FOLDER / "7.json").write_text(json.dumps({"sessionId": "no pid"}), encoding="utf-8")
+(FOLDER / "1.abc.key").write_text("secret", encoding="utf-8")  # never read
+sessions = read()
+assert sorted(s.pid for s in sessions) == [1, 2, 3, 4], [s.pid for s in sessions]
+by = {s.pid: s for s in sessions}
+assert by[2].name == "Barber queue" and by[2].folder == "divanda" and by[2].status == "busy" and by[2].since == 3000
+assert by[4].name == "landing"
+assert by[1].desktop and not by[3].desktop
+
+# The first reading is no news, also with a session that waits
+claude.reset()
+assert claude.take(sessions, 0) == []
+assert claude.look(0) == ("waiting", ""), claude.look(0)  # no "needs you" words for what she found when she started
+# The order in the tab: waiting, then working, then idle, newest first
+assert [s.pid for s in claude.now()] == [3, 2, 4, 1], [s.pid for s in claude.now()]
+assert not any(claude.finished(s) for s in claude.now())
+
+# busy -> idle is done, idle -> waiting needs you, waiting -> busy is nothing
+write(2, "idle", "Barber queue", cwd="C:\\Work\\divanda", at=5_000_000)
+write(1, "waiting", "Old work", at=5_000_000)
+write(3, "busy", "Next plan item", at=5_000_000, entrypoint="cli")
+news = claude.take(read(), 10)
+assert [(kind, s.pid) for kind, s in news] == [("needs", 1), ("done", 2)], [(kind, s.pid) for kind, s in news]
+assert claude.finished(next(s for s in claude.now() if s.pid == 2))
+assert not claude.finished(next(s for s in claude.now() if s.pid == 4))
+assert claude.look(10) == ("needs", "Old work"), claude.look(10)
+assert claude.look(10 + claude.NEEDS_WORDS + .1) == ("waiting", "")
+# A session that disappears is no news
+(FOLDER / "4.json").unlink()
+assert claude.take(read(), 20) == []
+# Done shows for a few seconds, then working
+write(1, "busy", "Old work", at=6_000_000)
+write(3, "idle", "Next plan item", at=6_000_000, entrypoint="cli")
+assert [kind for kind, _ in claude.take(read(), 30)] == ["done"]
+assert claude.look(30) == ("done", "Next plan item")
+assert claude.look(30 + claude.DONE_FOR + .1) == ("working", "")
+# Two waiting at once
+write(1, "waiting", "Old work", at=7_000_000)
+write(2, "waiting", "Barber queue", at=7_000_000)
+claude.take(read(), 40)
+assert claude.look(40) == ("needs", "2 sessions"), claude.look(40)
+# Nothing open
+for one in FOLDER.glob("*.json"):
+    one.unlink()
+claude.take(read(), 50)
+assert claude.now() == [] and claude.look(50) is None
+# No folder at all
+assert claude.read(FOLDER / "missing", alive) == []
+
+# What she says
+s = {name: claude.Session(pid=0, name=name, folder="", status="idle", since=0, desktop=True) for name in "ABC"}
+assert claude.sentence([("done", s["A"])]) == "Claude is done with A."
+assert claude.sentence([("done", s["A"]), ("done", s["B"])]) == "Claude is done with A and B."
+assert claude.sentence([("done", s["A"]), ("done", s["B"]), ("done", s["C"])]) == "Claude is done with A, B and C."
+assert claude.sentence([("needs", s["A"])]) == "Claude needs you in A."
+assert claude.sentence([("done", s["B"]), ("needs", s["A"])]) == "Claude needs you in A, and is done with B."
+assert claude.sentence([]) == ""
+
+print("claude: all good")
