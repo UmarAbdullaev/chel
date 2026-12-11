@@ -18,6 +18,7 @@ from island import font
 from looks import STYLE
 from memories_page import MemoriesPage
 from music_page import MusicPage
+from system_page import SystemPage
 from workshop import ComponentsPage
 
 SIZE = 820, 740  # how big the window opens
@@ -26,7 +27,7 @@ LIST = 220  # how wide the list of pages is
 # Each page: its name in the list, and its icon in Segoe Fluent Icons
 NAMES = {"chel": ("Chel", "\ue76e"), "memories": ("Memories", "\ue8f1"), "music": ("Music", "\ue8d6"),
          "alerts": ("Alerts", "\uea8f"), "claude": ("Claude Code", spark.SPARK),
-         "calendar": ("Calendar", "\ue787"),
+         "calendar": ("Calendar", "\ue787"), "system": ("System", "\ue9d9"),
          "components": ("Components", "\uea86")}
 MARK = 3, 16  # the accent line left of the open page, wide and high
 
@@ -69,9 +70,9 @@ class SettingsWindow(QWidget):
         self.resize(*SIZE)
         self.setMinimumSize(*SMALLEST)
         self.chel, self.memories, self.music, self.alerts = ChelPage(face), MemoriesPage(), MusicPage(), AlertsPage()
-        self.claude, self.calendar, self.components = ClaudePage(), CalendarPage(), ComponentsPage()
+        self.claude, self.calendar, self.system, self.components = ClaudePage(), CalendarPage(), SystemPage(), ComponentsPage()
         self.pages = {"chel": self.chel, "memories": self.memories, "music": self.music, "alerts": self.alerts, "claude": self.claude,
-                      "calendar": self.calendar, "components": self.components}
+                      "calendar": self.calendar, "system": self.system, "components": self.components}
 
         self.list = QListWidget()
         self.list.setAccessibleName("Pages")

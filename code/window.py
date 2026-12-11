@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QW
 import alerts
 import chime
 import claude
+import system
 import google_calendar
 import feelings
 import music
@@ -29,6 +30,7 @@ from island import Island, font
 from settings import values
 from calendar_view import CalendarView
 from claude_view import ClaudeView
+from system_view import SystemView
 from music_view import MusicView
 from settings_window import SettingsWindow
 from tabs import HIGH as TABS_HIGH, Tabs
@@ -144,7 +146,8 @@ class Window(Acting, QWidget):
 
         self.talk, self.music, self.claude, self.calendar = Talk(), MusicView(), ClaudeView(), CalendarView()
         self.views = {"talk": self.talk, "music": self.music, "claude": self.claude,
-                      "calendar": self.calendar}  # the tabs, in this order
+                      "calendar": self.calendar, "system": SystemView()}  # the tabs, in this order
+        self.watching = False  # is the System tab open, so system.py reads every second?
         self.view = "talk"  # the open one. It stays open for the next time she opens
         self.calendar.open_settings = self.open_settings  # its "Set up Google Calendar" link
         self.tabs = Tabs(self.views)
@@ -163,10 +166,20 @@ class Window(Acting, QWidget):
 
     def tabs_now(self):
         """The tabs to show now: the Chel tab, Music while something is in a player, Claude while a session is open,
-        and the Calendar always while its switch is on."""
+        and the Calendar and System always while their switches are on."""
         return (["talk"] + (["music"] if self.music.there() else [])
                 + (["claude"] if values["claude"] and self.claude.there() else [])
-                + (["calendar"] if values["calendar"] else []))
+                + (["calendar"] if values["calendar"] else [])
+                + (["system"] if values["system"] else []))
+
+    def watch_system(self):
+        """Tell system.py whether the System tab is open now. When it closes, its list goes back to sorting by CPU."""
+        watching = self.open and self.view == "system"
+        if watching != self.watching:
+            self.watching = watching
+            system.watch(watching)
+            if not watching:
+                self.views["system"].sort = "cpu"
 
     def panel_width(self):
         """How wide the open tab wants her: 308 pixels, or wider for the Calendar (two sides, like the reference)."""
@@ -381,6 +394,7 @@ class Window(Acting, QWidget):
         names = self.tabs_now()
         if self.view not in names or self.tabs.isVisible() != (len(names) > 1):
             self.show_tab(self.view)  # its player closed, or a player opened
+        self.watch_system()
         if self.open:
             floats = values["floating"]
             high = (AROUND_NAPPING if face.napping else AROUND) + self.views[self.view].wanted_height(face.napping)
@@ -406,7 +420,8 @@ class Window(Acting, QWidget):
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
                     (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm(), self.song(),
                     alert=self.alert, claude=claude.look(time.monotonic()) if values["claude"] else None,
-                    soon=google_calendar.soon(datetime.now()) if values["calendar"] and values["calendar beside"] else None)
+                    soon=google_calendar.soon(datetime.now()) if values["calendar"] and values["calendar beside"] else None,
+                    system=system.look() if values["system warnings"] else None)
         self.move_panel(dt)
 
         seen = live.looks_like()

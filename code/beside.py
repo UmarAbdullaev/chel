@@ -1,4 +1,5 @@
-"""The row next to her eyes, after a running timer (ticking.py): Claude, the music and the alerts, like live activities.
+"""The row next to her eyes, after a running timer (ticking.py): the system monitor's warning, Claude, the calendar, the
+music and the alerts, like live activities.
 
 Things that last (Claude working, the music bars, a low battery) share it, at most three with the timer. A one-off (the
 charger, headphones, the volume, Claude is done or needs you) has it alone for its seconds; the lasting ones come back after.

@@ -34,6 +34,7 @@ google_calendar.FILE = FOLDER / "calendar.json"
 google_signin.CLIENT = FOLDER / "google_client.json"
 google_signin.signed_in = lambda: False  # never his real Google sign-in
 settings.values["calendar"] = False  # the older tests expect only the Chel tab; the calendar tests switch it on
+settings.values["system"] = False  # the same for the System tab
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
@@ -63,8 +64,8 @@ def pages():
             p.end()
             light = sum(image.pixelColor(x, y).lightness() > 170 for x in range(60, 220) for y in range(40))
             assert light > 20, (made.list.item(at).text(), selected, light)
-    assert list(made.pages) == ["chel", "memories", "music", "alerts", "claude", "calendar", "components"], list(made.pages)
-    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Claude Code", "Calendar", "Components"]
+    assert list(made.pages) == ["chel", "memories", "music", "alerts", "claude", "calendar", "system", "components"], list(made.pages)
+    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Claude Code", "Calendar", "System", "Components"]
     assert "music" not in made.chel.controls  # it is on the Music page
     made.open()
     assert made.page() == "chel"
@@ -102,6 +103,7 @@ def reset():
     assert settings.values["size"] == settings.START["size"] and settings.values["body"] is True
     assert settings.values["place"] == .2 and settings.values["ai"] == "qwen-4b"
     settings.values["calendar"] = False  # reset switched it back on; the tests after this expect only the Chel tab
+    settings.values["system"] = False
     made.close()
 
 
@@ -261,7 +263,9 @@ def music_tab():
         assert view.buttons["play"].toolTip() == "Pause"
         assert view.buttons["play"].objectName() == "play" and view.buttons["next"].objectName() == "plain"
         assert view.cover.width() == 72
-        assert all(not island.tabs.tabs[name].isHidden() and island.tabs.tabs[name].sizeHint().width() > 50 for name in island.tabs_now())  # icon and name
+        assert all(not island.tabs.tabs[name].isHidden() for name in island.tabs_now())
+        # The open tab has its icon and name, the others only their icon (11 December, the system monitor)
+        assert [island.tabs.tabs[name].sizeHint().width() > 50 for name in island.tabs_now()] == [name == island.view for name in island.tabs_now()]
         assert all(one.isEnabled() for one in view.buttons.values())
 
         # One video or one file: the player says there is no next or previous one. Then those buttons are grey
@@ -830,7 +834,202 @@ def no_stray_windows():
     assert shown == [], shown
 
 
-for test in (no_stray_windows, calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def tab_icons():
+    """Only the open tab shows its name; the others are round icons, so five tabs fit in her 308 pixels (11 December)."""
+    from tabs import HIGH, Tab
+    from talk import WIDE
+    names = ["talk", "music", "claude", "calendar", "system"]
+    made = {name: Tab(name) for name in names}
+    widths = {name: tab.sizeHint().width() for name, tab in made.items()}
+    assert all(width == HIGH for width in widths.values()), widths  # none open: all icons
+    made["calendar"].setChecked(True)
+    open_width = made["calendar"].sizeHint().width()
+    assert open_width > 90, open_width  # its icon and its name
+    assert sum(tab.sizeHint().width() for tab in made.values()) + 4 * (len(names) - 1) <= WIDE
+    for name, tab in made.items():
+        assert tab.toolTip() == tab.name and tab.accessibleName() == tab.name, name
+    assert made["system"].name == "System"
+    made["calendar"].setChecked(False)
+    made["system"].setChecked(True)
+    assert made["calendar"].sizeHint().width() == HIGH and made["system"].sizeHint().width() > HIGH
+
+
+def system_tab():
+    """The System tab: four rings, the busiest apps, Chel's share, disk and network (11 December)."""
+    from PySide6.QtGui import QColor
+    import system
+    from system import App, Reading
+    from system_view import SystemView
+    watched, real = [], system.watch
+    system.watch = watched.append
+    try:
+        island = Window()
+        settings.values["system"] = True
+        assert island.tabs_now()[-1] == "system"
+        settings.values["system"] = False
+        assert "system" not in island.tabs_now()
+        settings.values["system"] = True
+
+        # The thread reads every second only while the tab is open and she is open
+        island.open = True
+        island.show_tab("system")
+        island.watch_system()
+        assert watched[-1] is True
+        island.show_tab("talk")
+        island.watch_system()
+        assert watched[-1] is False
+        island.show_tab("system")
+        island.watch_system()
+        island.open = False
+        island.watch_system()
+        assert watched[-1] is False
+
+        looking = SystemView(read=lambda: None)
+        looking.move_on(0)
+        assert "Looking…" in looking.text(), looking.text()
+
+        apps = [App("Chrome", "C:/chrome.exe", 12, 4.1), App("Visual Studio Code", "C:/code.exe", 6, 1.2),
+                App("Steam", "C:/steam.exe", 3, 0.6), App("Chel", "C:/python.exe", 2, 5.0)]
+        sample = Reading(cpu=34, memory=19.5, memory_total=32, gpu=12, gpu_memory=3.2, gpu_total=8, temperature=62,
+                         apps=apps, chel_ram=2.2, chel_gpu=1.3, awake=True, disk_free=212, down=1.2 * 1024 ** 2, up=40 * 1024)
+        now = [sample]
+        view = SystemView(read=lambda: now[0])
+        assert view.there()
+        view.move_on(0)
+        shown = view.text()
+        for words in ("CPU 34%", "Memory 61%", "19.5/32 GB", "GPU 12%", "62°C", "GPU memory 40%", "3.2/8 GB", "Chrome",
+                      "Visual Studio Code", "Steam", "Chel  2.2 GB RAM · 1.3 GB GPU", "C: 212 GB free",
+                      "\u2193 1.2 MB/s", "\u2191 40 KB/s"):
+            assert words in shown, (words, shown)
+        assert [one.name for one in view.busiest()] == ["Chrome", "Visual Studio Code", "Steam"]
+
+        # Sorting: a click on "Memory", then closing the tab puts it back
+        from PySide6.QtCore import QPoint
+        view.resize(view.sizeHint())
+        QTest.mouseClick(view, Qt.LeftButton, pos=view.header("memory").center().toPoint())
+        assert view.sort == "memory" and view.busiest()[0].name == "Chel", view.busiest()
+        island.views["system"].sort = "memory"
+        island.open = True
+        island.show_tab("system")
+        island.watch_system()
+        island.show_tab("talk")
+        island.watch_system()
+        assert island.views["system"].sort == "cpu"
+        view.sort = "cpu"
+
+        # The rings move smoothly to a new number
+        view.move_on(5)
+        assert view.shown["cpu"] == 34
+        now[0] = Reading(**{**sample.__dict__, "cpu": 94})
+        view.move_on(.1)
+        assert 34 < view.shown["cpu"] < 94, view.shown
+        view.move_on(1)
+        assert view.shown["cpu"] == 94
+        assert "CPU 94%" in view.text()
+
+        # Colours: blue, amber from 80, red from 90, grey without a number
+        assert view.ring_colour(79) == QColor("#0a84ff") and view.ring_colour(80) == QColor("#ffc36b")
+        assert view.ring_colour(90) == QColor("#ff6b6b") and view.ring_colour(None) == QColor("#2c2c2e")
+
+        # No GPU counters, and her AI asleep
+        now[0] = Reading(**{**sample.__dict__, "gpu": None, "gpu_memory": None, "gpu_total": None, "temperature": None,
+                            "awake": False, "chel_ram": 0.3, "chel_gpu": None})
+        view.move_on(1)
+        shown = view.text()
+        assert "GPU \u2013" in shown and "GPU memory \u2013" in shown, shown
+        assert "Chel  0.3 GB RAM · AI asleep" in shown, shown
+
+        # A picture, drawn off screen, for Umar
+        now[0] = sample
+        view.move_on(5)
+        picture = view.grab()
+        assert picture.width() == 308
+        from PySide6.QtGui import QPainter, QPixmap
+        framed = QPixmap(picture.width() + 32, picture.height() + 32)
+        framed.fill(QColor("#000000"))
+        painter = QPainter(framed)
+        view.render(painter, QPoint(16, 16), renderFlags=view.RenderFlag.DrawChildren)  # on black, like in the island
+        painter.end()
+        framed.save(str(ROOT / "docs" / "upgrade" / "pictures" / "system_tab.png"))
+    finally:
+        system.watch = real
+        settings.values["system"] = False
+
+
+def island_system():
+    """The warning "CPU 94% · Chrome" next to her eyes: first in the row, quiet, never brings her out (11 December)."""
+    from island import Island
+
+    def wide(system=None, soon=None, song=None, claude=None):
+        face = Face()
+        face.napping = False
+        island = Island(face)
+        for _ in range(100):
+            face.time += .02
+            island.update(.02, 500, 1000, system=system, soon=soon, song=song, claude=claude)
+        return island
+
+    alone = wide("CPU 94% · Chrome")
+    assert alone.beside and alone.row.chosen == [alone.systeming] and "CPU 94% · Chrome" in alone.row.text()
+    assert not alone.systeming.brings_out() and not alone.systeming.one_off()
+    crowded = wide("Memory 92% · Chrome", soon=("Standup", "8 min"), song=(True, "Blinding Lights · The Weeknd", 1),
+                   claude=("working", ""))
+    assert crowded.row.chosen[0] is crowded.systeming, crowded.row.chosen
+    assert crowded.playing not in crowded.row.chosen and len(crowded.row.chosen) == 3, crowded.row.chosen
+    calm = wide(None, soon=("Standup", "8 min"), song=(True, "Blinding Lights · The Weeknd", 1), claude=("working", ""))
+    assert not calm.systeming.shown() and calm.systeming not in calm.row.chosen
+    long = wide("Memory 99% · A very long program name that goes on and on and on")
+    assert long.systeming.width() < 220
+    from PySide6.QtGui import QColor
+    import systeming
+    assert systeming.COLOUR == QColor("#ffc36b")
+    # A picture, drawn off screen, for Umar: her eyes, then the warning and Claude working
+    from PySide6.QtGui import QImage, QPainter
+    shown = wide("CPU 94% · Chrome", claude=("working", ""))
+    shown.face.update(.02, None, 0)  # her eyes need one move before they can be drawn
+    area = shown.area().toAlignedRect()
+    image = QImage(area.width() + 40, area.height() + 20, QImage.Format_ARGB32)
+    image.fill(QColor("#1e1e1e"))
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.translate(20 - area.x(), 10 - area.y())
+    shown.draw(painter, 1)
+    painter.end()
+    image.save(str(ROOT / "docs" / "upgrade" / "pictures" / "system_beside.png"))
+
+
+def system_page():
+    """The System page: the tab and the warnings, each a switch (11 December)."""
+    settings.values["system"] = settings.values["system warnings"] = True
+    made = SettingsWindow(Face())
+    page = made.pages["system"]
+    page.refresh()
+    try:
+        assert set(page.switches) == {"system", "system warnings"}
+        for key in page.switches:
+            page.switches[key].click()
+            assert settings.values[key] is False, key
+            page.switches[key].click()
+            assert settings.values[key] is True, key
+        # A warning that shows goes when the warnings are switched off, and the reader wakes when they come back on
+        import system
+        from system import Reading
+        system.reset()
+        system.take(Reading(cpu=95, memory=1, memory_total=32, gpu=None, gpu_memory=None, gpu_total=None, temperature=None), 0)
+        system.take(Reading(cpu=96, memory=1, memory_total=32, gpu=None, gpu_memory=None, gpu_total=None, temperature=None), 30)
+        assert system.look(30) == "CPU 96%"
+        system.wake.clear()
+        page.switches["system warnings"].click()
+        assert system.look(30) is None
+        page.switches["system warnings"].click()
+        assert system.wake.is_set()
+        system.wake.clear()
+    finally:
+        made.close()
+        settings.values["system"] = False
+
+
+for test in (no_stray_windows, system_page, island_system, system_tab, tab_icons, calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")
