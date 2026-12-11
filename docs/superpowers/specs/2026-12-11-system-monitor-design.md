@@ -1,6 +1,6 @@
 # System monitor: design
 
-11 December 2026. Part of the upgrade's small tools (docs/PLAN.md, "The upgrade"). The order: calendar, system monitor, shelf, clipboard history. This is only the system monitor. Branch `system-monitor`, started from `calendar`.
+11 December 2026. Part of the upgrade's small tools (docs/PLAN.md, "The upgrade"). The order: calendar, system monitor, shelf, clipboard history. This is only the system monitor. Branch `claude/system-monitor-cc2a22`, started from `calendar`.
 
 ## Why
 
