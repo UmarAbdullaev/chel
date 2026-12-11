@@ -80,7 +80,11 @@ class Both:
 
     def write(self, text):
         if self.console:
-            self.console.write(text)
+            try:
+                self.console.write(text)
+            except UnicodeEncodeError:  # a console that can't show a letter, like a non-breaking hyphen from Wikipedia, shows "?"
+                encoding = self.console.encoding or "ascii"  # (it stopped her answer and she fell asleep, 11 December)
+                self.console.write(text.encode(encoding, "replace").decode(encoding))
         *lines, self.line = (self.line + text).split("\n")
         for one in lines:
             if one := re.sub(r"\x1b\[\d*m", "", one).rstrip():
