@@ -180,13 +180,13 @@ def moments():
     told("nap")
     assert shown() == "Going to sleep" and island.face.napping
     told("off", "Napping.", "")
-    assert island.off and island.bottom.nap.text() == "Wake up" and shown() == "Napping."
+    assert island.off and island.bottom.nap.toolTip() == "Wake up" and shown() == "Napping."
     island.moment("peek", "", "")
     assert island.face.look == "peeking"
     later()
     assert island.face.look == "asleep"
     island.moment("waking", "", "")
-    assert island.face.state == "waking" and island.loading and not island.off and island.bottom.nap.text() == "Nap"
+    assert island.face.state == "waking" and island.loading and not island.off and island.bottom.nap.toolTip() == "Nap"
     assert shown() == "Waking up. You can already talk or type."
     told("awake")
     assert island.face.state == "rest" and not island.loading and shown() == hint
@@ -219,6 +219,9 @@ def music_tab():
         assert view.title.text() == "Blinding Lights" and view.artist.text() == "The Weeknd · Spotify", view.artist.text()
         assert view.at.text() == "1:04" and view.left.text() == "-2:16", (view.at.text(), view.left.text())
         assert view.buttons["play"].toolTip() == "Pause"
+        assert view.buttons["play"].objectName() == "play" and view.buttons["next"].objectName() == "plain"
+        assert view.cover.width() == 72
+        assert all(not tab.isHidden() and tab.sizeHint().width() > 50 for tab in island.tabs.tabs.values())  # icon and name
         assert all(one.isEnabled() for one in view.buttons.values())
 
         # One video or one file: the player says there is no next or previous one. Then those buttons are grey
@@ -314,7 +317,32 @@ def kit():
     assert group.title.text() == "Look"
 
 
-for test in (pages, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def island_open_no_song_name():
+    """The song name next to her eyes was drawn over the open island (seen 11 December)."""
+    from island import Island
+    import playing
+    from PySide6.QtGui import QImage, QPainter
+    drawn = []
+    real = playing.Look.draw
+    playing.Look.draw = lambda self, *args: drawn.append(self.kind)
+    try:
+        face = Face()
+        face.napping = False
+        island = Island(face)
+        for _ in range(100):
+            face.time += .02
+            face.update(.02, None, 0)
+            island.update(.02, 500, 1000, open_size=(340, 200, 32, 30, 50), song=(True, "Blinding Lights · The Weeknd", 1))
+        picture = QImage(1000, 300, QImage.Format_ARGB32)
+        p = QPainter(picture)
+        island.draw(p, 1)
+        p.end()
+        assert not island.music and drawn == [], drawn
+    finally:
+        playing.Look.draw = real
+
+
+for test in (pages, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")

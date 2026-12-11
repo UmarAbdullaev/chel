@@ -11,12 +11,12 @@ from island import font
 from tabs import icon_font
 from talk import WIDE, button
 
-COVER = 64  # pixels, the cover is square
-ROUND = 10  # how round its corners are
+COVER = 72  # pixels, the cover is square
+ROUND = 12  # how round its corners are
 BAR = 4  # how thick the progress bar is
 BAR_HIGH = 18  # the place you can click on it
-ICONS = {"previous": "", "play": "", "pause": "", "next": ""}  # Segoe Fluent Icons
-TEXT, FAINT, BLUE, GROOVE = QColor("#ffffff"), QColor("#9a9a9a"), QColor("#4ab6ff"), QColor("#3a3a3c")
+ICONS = {"previous": "\ue892", "play": "\ue768", "pause": "\ue769", "next": "\ue893"}  # Segoe Fluent Icons
+TEXT, FAINT, BLUE, GROOVE = QColor("#ffffff"), QColor("#8e8e93"), QColor("#ffffff"), QColor("#3a3a3c")  # the bar is white, as on the iPhone
 
 
 class Cover(QWidget):
@@ -46,7 +46,7 @@ class Cover(QWidget):
             big = icon_font()
             big.setPixelSize(26)
             p.setFont(big)
-            p.drawText(self.rect(), Qt.AlignCenter, "")
+            p.drawText(self.rect(), Qt.AlignCenter, "\ue8d6")
         p.end()
 
 
@@ -95,36 +95,40 @@ class MusicView(QWidget):
         self.song = None
         self.cover_of = None  # changed_at of the song whose cover is shown
         self.cover = Cover()
-        self.title, self.artist = label(14, QFont.DemiBold), label(12, color=FAINT)
-        self.at, self.left = label(11, color=FAINT), label(11, color=FAINT)
+        self.title, self.artist = label(16, QFont.Bold), label(13, color=FAINT)
+        self.at, self.left = label(11, QFont.DemiBold, FAINT), label(11, QFont.DemiBold, FAINT)
         self.left.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        for one in (self.at, self.left):
-            one.setFixedWidth(42)
         self.seek = Seek()
         self.seek.jumped.connect(self.jump)
         self.buttons = {what: button(what.capitalize(), lambda what=what: self.press(what), ICONS[what])
                         for what in ("previous", "play", "next")}
+        for what, one in self.buttons.items():
+            one.setObjectName("play" if what == "play" else "plain")  # play is the white circle, see window.STYLE
 
         words = QVBoxLayout(spacing=2)
         words.addStretch()
         words.addWidget(self.title)
         words.addWidget(self.artist)
         words.addStretch()
-        top = QHBoxLayout(spacing=12)
+        top = QHBoxLayout(spacing=14)
         top.addWidget(self.cover)
         top.addLayout(words, 1)
-        bar = QHBoxLayout(spacing=8)
-        for one in (self.at, self.seek, self.left):
-            bar.addWidget(one, 1 if one is self.seek else 0)
-        row = QHBoxLayout(spacing=18)
+        times = QHBoxLayout(spacing=0)
+        times.addWidget(self.at)
+        times.addStretch()
+        times.addWidget(self.left)
+        row = QHBoxLayout(spacing=28)
         row.addStretch()
         for one in self.buttons.values():
             row.addWidget(one)
         row.addStretch()
-        column = QVBoxLayout(self, spacing=6)
+        column = QVBoxLayout(self, spacing=0)
         column.setContentsMargins(0, 0, 0, 0)
         column.addLayout(top)
-        column.addLayout(bar)
+        column.addSpacing(10)
+        column.addWidget(self.seek)
+        column.addLayout(times)
+        column.addSpacing(2)
         column.addLayout(row)
 
     def there(self):
@@ -141,7 +145,7 @@ class MusicView(QWidget):
         if song.changed_at != self.cover_of:
             self.cover_of = song.changed_at
             self.cover.show_cover(song.cover)
-        room = WIDE - COVER - 12
+        room = WIDE - COVER - 14
         self.title.setText(self.title.fontMetrics().elidedText(song.title, Qt.ElideRight, room))
         self.title.setToolTip(song.title)
         about = f"{song.artist} · {song.app}" if song.artist else song.app

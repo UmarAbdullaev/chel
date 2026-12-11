@@ -338,8 +338,8 @@ class Island:
         if self.timing or self.ticking.now["in"] > .01:
             ready = clamp(1 - abs(n["w"] - self.inside_w) / 24, 0, 1) if self.timing else clamp(self.ticking.now["in"] * 2 - 1, 0, 1)
             self.ticking.draw(p, body, body.x + n["eyeX"] + 38 * values["size"] / 100 - 6, ready)
-        if self.music or self.playing.now["on"] > .01:
-            ready = clamp(1 - abs(n["w"] - self.inside_w) / 24, 0, 1) if self.music else clamp(self.playing.now["on"] * 2 - 1, 0, 1)
+        if self.music:  # only while it has its room: before, the name was drawn over the open island (11 December)
+            ready = clamp(1 - abs(n["w"] - self.inside_w) / 24, 0, 1)
             after = self.ticking.width() if self.timing else 0
             self.playing.draw(p, body, body.x + n["eyeX"] + 38 * values["size"] / 100 - 6 + after, ready)
         if n["eye"] > 1.5:

@@ -1,4 +1,4 @@
-"""The row of tabs on top when she opens: an icon for each tool, and the open one also has its name.
+"""The row of tabs on top when she opens, in the middle: an icon and a name for each tool, the open one filled.
 It only shows when there is more than one tab (now: while something is in a player)."""
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
@@ -8,9 +8,10 @@ from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QWidget
 from island import font
 
 HIGH = 30  # pixels
+SIDE = 12  # room left and right of a tab's icon and name
 ICON_SIZE = 15  # the icons' font size, in pixels
-NAMES = {"talk": ("Chel", ""), "music": ("Music", "")}  # each tab's name, and its icon in Segoe Fluent Icons
-OPEN, SHUT = QColor("#2c2c2e"), QColor("#9a9a9a")  # the open tab's background, and the colour of the others' icons
+NAMES = {"talk": ("Chel", "\ue8bd"), "music": ("Music", "\ue8d6")}  # each tab's name, and its icon in Segoe Fluent Icons
+OPEN, SHUT = QColor("#2c2c2e"), QColor("#8e8e93")  # the open tab's background, and the colour of the others
 
 
 def icon_font():
@@ -31,10 +32,7 @@ class Tab(QAbstractButton):
         self.toggled.connect(lambda _: self.updateGeometry())
 
     def sizeHint(self):
-        wide = HIGH
-        if self.isChecked():
-            wide += QFontMetricsF(font(13)).horizontalAdvance(self.name) + 8
-        return QSize(round(wide), HIGH)
+        return QSize(round(SIDE + ICON_SIZE + 6 + QFontMetricsF(font(13, QFont.DemiBold)).horizontalAdvance(self.name) + SIDE), HIGH)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -46,10 +44,9 @@ class Tab(QAbstractButton):
             p.drawRoundedRect(QRectF(self.rect()), HIGH / 2, HIGH / 2)
         p.setPen(QColor("#ffffff") if on else SHUT)
         p.setFont(icon_font())
-        p.drawText(QRectF(0, 0, HIGH, HIGH), Qt.AlignCenter, self.icon)
-        if on:
-            p.setFont(font(13))
-            p.drawText(QRectF(HIGH - 4, 0, self.width() - HIGH + 4, HIGH), Qt.AlignVCenter | Qt.AlignLeft, self.name)
+        p.drawText(QRectF(SIDE, 0, ICON_SIZE, HIGH), Qt.AlignCenter, self.icon)
+        p.setFont(font(13, QFont.DemiBold))
+        p.drawText(QRectF(SIDE + ICON_SIZE + 6, 0, self.width(), HIGH), Qt.AlignVCenter | Qt.AlignLeft, self.name)
         p.end()
 
 
@@ -62,6 +59,7 @@ class Tabs(QWidget):
         self.tabs = {}
         row = QHBoxLayout(self, spacing=4)
         row.setContentsMargins(0, 0, 0, 0)
+        row.addStretch()
         for name in names:
             tab = Tab(name)
             tab.clicked.connect(lambda _, name=name: self.picked.emit(name))

@@ -10,6 +10,7 @@ HINT = "Hold right Ctrl and talk, or type."
 LONGEST = 400  # letters of her answer that fit. Of a longer one you see the end
 WIDE = 308  # how wide the tabs are, in pixels
 LOWEST = 42  # the place for her words is at least this high
+MOON, GEAR = "\ue708", "\ue713"  # Nap and Settings, in Segoe Fluent Icons
 
 
 def button(text, do, icon=""):
@@ -61,10 +62,10 @@ class Bottom(QWidget):
         self.input = QLineEdit(placeholderText="Type to Chel", maxLength=2000)
         self.input.setAccessibleName("Type to Chel")
         self.input.returnPressed.connect(self.send)
-        self.nap = button("Nap", self.napping.emit)
+        self.nap = button("Nap", self.napping.emit, MOON)
         row = QHBoxLayout(self, spacing=8)
         row.setContentsMargins(0, 0, 0, 0)
-        for one in (self.input, self.nap, button("Settings", self.gear.emit, "")):
+        for one in (self.input, self.nap, button("Settings", self.gear.emit, GEAR)):
             row.addWidget(one)
 
     def send(self):
@@ -75,4 +76,5 @@ class Bottom(QWidget):
 
     def asleep(self, off):
         """Nap becomes Wake up while everything is switched off."""
-        self.nap.setText("Wake up" if off else "Nap")
+        self.nap.setToolTip("Wake up" if off else "Nap")
+        self.nap.setAccessibleName(self.nap.toolTip())

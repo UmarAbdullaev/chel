@@ -47,15 +47,25 @@ user.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t
 user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
 NO_FOCUS, NO_CLICKS = 0x08000000, 0x20  # Windows' names: WS_EX_NOACTIVATE, WS_EX_TRANSPARENT
 
+# Like the iPhone's Dynamic Island (decided with Umar, 11 December): black, raised parts a little lighter, white text
 STYLE = """
-QLabel { color: #dcdcdc; }
-QPushButton, QLineEdit { min-height: 34px; max-height: 34px; border: 0; border-radius: 17px; padding: 0 14px;
+QLabel { color: #ffffff; }
+QPushButton, QLineEdit { min-height: 36px; max-height: 36px; border: 0; border-radius: 18px; padding: 0 14px;
                          background: #1c1c1e; color: #fff; }
-QLineEdit { placeholder-text-color: #9a9a9a; selection-background-color: #2f7fc4; }
+QLineEdit { padding: 0 16px; placeholder-text-color: #8e8e93; selection-background-color: #60cdff; selection-color: #000; }
 QPushButton:hover { background: #2c2c2e; }
 QPushButton:pressed { background: #3a3a3c; }
-QPushButton:disabled { color: #4a4a4c; }
-QPushButton#icon { min-width: 34px; max-width: 34px; padding: 0; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 15px; }
+QPushButton:disabled { color: #48484a; }
+QPushButton#icon { min-width: 36px; max-width: 36px; padding: 0; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+                   font-size: 14px; }
+QPushButton#play { min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; border-radius: 22px; padding: 0;
+                   background: #ffffff; color: #000000; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 16px; }
+QPushButton#play:hover { background: #e5e5ea; }
+QPushButton#play:pressed { background: #c7c7cc; }
+QPushButton#plain { min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; border-radius: 22px; padding: 0;
+                    background: transparent; color: #ffffff; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 18px; }
+QPushButton#plain:hover { background: #1c1c1e; }
+QPushButton#plain:disabled { color: #48484a; background: transparent; }
 """
 
 
