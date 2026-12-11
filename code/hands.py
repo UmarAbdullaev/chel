@@ -142,6 +142,25 @@ def get(things, thing, place, *values):
     return made
 
 
+def alone(work):
+    """Do work in a thread of its own and wait for it. Her talking thread is set up by Windows as STA before she uses the
+    music, so CoInitializeEx in Things can't set it up, and giving the objects back logged "wrong thread" (0x8001010e) twice
+    for each media action (Umar's run, 11 December). A new thread is always set up right."""
+    result = {}
+
+    def run():
+        try:
+            result["answer"] = work()
+        except BaseException as error:  # noqa: B036, it goes on in the waiting thread
+            result["error"] = error
+    one = threading.Thread(target=run, name="windows")
+    one.start()
+    one.join()
+    if "error" in result:
+        raise result["error"]
+    return result["answer"]
+
+
 class Things(list):
     """The Windows objects that are in use. They are given back at the end."""
 
@@ -246,10 +265,20 @@ def players(things):
     return found
 
 
+def listed():
+    """How many players there are. For tests: it presses nothing."""
+    with Things() as things:
+        return players(things)
+
+
 def media(what):
     """what: "play", "pause", "next" or "previous"."""
     if what not in MEDIA:
         raise CantError("it is not clear what they want with the music")
+    return alone(lambda: press(what))
+
+
+def press(what):
     try:
         with Things() as things:
             found = players(things)
