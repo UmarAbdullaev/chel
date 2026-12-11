@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QW
 import alerts
 import chime
 import claude
+import shelf
 import system
 import google_calendar
 import feelings
@@ -30,6 +31,7 @@ from island import Island, font
 from settings import values
 from calendar_view import CalendarView
 from claude_view import ClaudeView
+from shelf_view import ShelfView
 from system_view import SystemView
 from music_view import MusicView
 from settings_window import SettingsWindow
@@ -88,6 +90,7 @@ class Window(Acting, QWidget):
         self.setWindowTitle("Chel")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAcceptDrops(True)  # files dropped on her go on the shelf
         self.setFont(font(13))
         self.setStyleSheet(STYLE)
         self.face = Face()
@@ -146,7 +149,7 @@ class Window(Acting, QWidget):
 
         self.talk, self.music, self.claude, self.calendar = Talk(), MusicView(), ClaudeView(), CalendarView()
         self.views = {"talk": self.talk, "music": self.music, "claude": self.claude,
-                      "calendar": self.calendar, "system": SystemView()}  # the tabs, in this order
+                      "calendar": self.calendar, "system": SystemView(), "shelf": ShelfView()}  # the tabs, in this order
         self.watching = False  # is the System tab open, so system.py reads every second?
         self.view = "talk"  # the open one. It stays open for the next time she opens
         self.calendar.open_settings = self.open_settings  # its "Set up Google Calendar" link
@@ -170,7 +173,8 @@ class Window(Acting, QWidget):
         return (["talk"] + (["music"] if self.music.there() else [])
                 + (["claude"] if values["claude"] and self.claude.there() else [])
                 + (["calendar"] if values["calendar"] else [])
-                + (["system"] if values["system"] else []))
+                + (["system"] if values["system"] else [])
+                + (["shelf"] if values["shelf"] and self.views["shelf"].there() else []))
 
     def watch_system(self):
         """Tell system.py whether the System tab is open now. When it closes, its list goes back to sorting by CPU."""
@@ -260,6 +264,50 @@ class Window(Acting, QWidget):
         if event.button() == Qt.LeftButton:
             self.grabbed = event.position()
 
+    # ---------- The shelf: files dragged onto her ----------
+
+    def files_in(self, data):
+        """The files being dragged, or [] if it isn't files (text, a link, one of her own tiles)."""
+        if not values["shelf"] or not data.hasUrls():
+            return []
+        return [url.toLocalFile() for url in data.urls() if url.isLocalFile() and url.toLocalFile()]
+
+    def dragEnterEvent(self, event):
+        """Files dragged onto her: she opens on the Shelf tab. Anything else: she stays as she is."""
+        if not self.files_in(event.mimeData()):
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        shelf_view = self.views["shelf"]
+        shelf_view.dragging = True
+        if not self.open:
+            self.come_out()
+        self.show_tab("shelf")
+
+    def dragMoveEvent(self, event):
+        """Only on her: the rest of her window is the top of your screen."""
+        if self.open and self.panel.geometry().contains(event.position().toPoint()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, _):
+        self.views["shelf"].dragging = False
+        self.open_until = time.perf_counter() + 1  # a moment to come back, then she closes as usual
+        if self.view == "shelf" and not shelf.items:
+            self.show_tab("talk")
+
+    def dropEvent(self, event):
+        shelf_view = self.views["shelf"]
+        shelf_view.dragging = False
+        added = shelf.add(self.files_in(event.mimeData()))
+        if added:
+            event.setDropAction(Qt.LinkAction)  # the files stay where they are
+            event.accept()
+            self.face.show("happy")
+            self.then(1.2, lambda: self.face.show("neutral"))
+        self.show_tab("shelf" if shelf.items else "talk")
+
     def mouseMoveEvent(self, event):
         if self.grabbed and not self.carried and (event.position() - self.grabbed).manhattanLength() > 8:
             self.pick_up()
@@ -300,8 +348,9 @@ class Window(Acting, QWidget):
         right = max(body.right, bubble.right) if bubble else body.right
         over = body.left - 4 < x < right + 4 and 0 <= y < n["y"] + n["h"] + 4
         mine = self.grabbed or QGuiApplication.mouseButtons() != Qt.NoButton  # you are holding something of hers
-        if over and not self.open and not mine and user.GetAsyncKeyState(1) & 0x8000:
-            over = False  # you are dragging something else past her
+        passing = over and not self.open and not mine and user.GetAsyncKeyState(1) & 0x8000
+        if passing:
+            over = False  # you are dragging something else past her: she stays shut, unless it is files (see dragEnterEvent)
         self.dropped = self.dropped and (over or n["y"] > 12)
         if self.carried or self.dropped:  # she only opens again after the mouse has left her
             over = False
@@ -326,7 +375,8 @@ class Window(Acting, QWidget):
         if (over or self.open) and now - self.sound_ready > 1:
             self.sound_ready = now
             chime.get_ready()
-        self.set_styles(clicks=bool(over or self.open or self.carried), focus=self.in_front())
+        # While something is dragged past her she takes the mouse, so Windows asks her whether she wants it
+        self.set_styles(clicks=bool(over or self.open or self.carried or passing and values["shelf"]), focus=self.in_front())
 
     def set_styles(self, clicks, focus):
         """Let clicks go through to the app below her, except when the mouse is on her."""

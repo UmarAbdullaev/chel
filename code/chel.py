@@ -23,6 +23,7 @@ import brain
 import chime
 import claude
 import google_calendar
+import shelf
 import system
 import ears
 import feelings
@@ -737,6 +738,7 @@ def main():
     alerts.start()
     claude.start(announce)
     google_calendar.load()
+    shelf.load()
     google_calendar.start()
     system.start()
     app = QApplication(sys.argv)

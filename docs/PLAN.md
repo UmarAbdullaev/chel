@@ -1045,3 +1045,20 @@ Found while testing, none caused by the stripping (the baseline did the same or 
 - Russian.
 - Napping by herself when a Steam game starts.
 - Waking up in stages.
+
+## The shelf (11 December, branch `shelf`)
+
+Umar's ask: drag files onto her to park them, drag them out later. He took the defaults: files only, kept as links (never copies), still there after a restart.
+
+- [x] shelf.py: the list in shelf.json (git-ignored), newest first, at most 24, moved or deleted files drop off by themselves.
+- [x] The Shelf tab (shelf_view.py): tiles with the file's icon and name, drag one out, double-click opens it, the small cross on hover takes it off, "Clear all". Only there while something is on it, or while files are dragged over her.
+- [x] Dragging files over her: she takes the mouse while something is dragged past her, opens on the Shelf tab with a blue dashed frame ("Let go to keep them here"), and keeps them. Text or links dragged past her: she stays shut, as before.
+- [x] Switch "Shelf for dropped files" on the Chel page (Behaviour), on by default.
+- [x] Tests: tests/test_shelf.py (offscreen, never her real shelf.json). Pictures: docs/upgrade/pictures/shelf_tab.png, shelf_drop.png.
+
+Hand check (not tried live):
+1. Drag a file from Explorer onto her: does she open on the Shelf tab with the blue frame, and keep it when you let go?
+2. Drag it out into Telegram, an email and an Explorer folder: does each get the file?
+3. Drag some text or a link from the browser past her: she should stay shut.
+4. Restart her: are the files still there? Delete one of them: is it gone from the shelf?
+5. Drag files past her quickly without stopping: does she get in the way?

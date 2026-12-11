@@ -13,7 +13,7 @@ HIGH = 30  # pixels
 SIDE = 12  # room left and right of a tab's icon and name
 ICON_SIZE = 15  # the icons' font size, in pixels
 NAMES = {"talk": ("Chel", "\ue8bd"), "music": ("Music", "\ue8d6"), "claude": ("Claude", spark.SPARK),
-         "calendar": ("Calendar", "\ue787"), "system": ("System", "\ue9d9")}  # each tab's name, and its icon in Segoe Fluent Icons
+         "calendar": ("Calendar", "\ue787"), "system": ("System", "\ue9d9"), "shelf": ("Shelf", "\ue7b8")}  # each tab's name, and its icon in Segoe Fluent Icons
 OPEN, SHUT = QColor("#2c2c2e"), QColor("#8e8e93")  # the open tab's background, and the colour of the others
 
 
