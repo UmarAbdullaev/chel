@@ -22,6 +22,10 @@ EVERY = 1.0  # seconds between two looks at the player
 PLAYING = 4  # what Windows calls "playing"
 OLD = 6 * 3600  # seconds: a player that last told Windows where it is longer ago than this didn't really tell
 # What some apps are called in Windows, and the name she uses. Others: the last part of the id, without ".exe"
+# A message with one of these words is about the music, and only then her note says what plays. Else LFM3 brings the
+# song up in half of her answers, whatever the wording (tests/test_song.py, 11 December)
+ABOUT = re.compile(r"\b(songs?|music|tracks?|tunes?|playing|played|sings?|sang|singers?|artists?|albums?|lyrics|paus\w*|"
+                   r"listen\w*|spotify)\b", re.IGNORECASE)
 NAMES = {"msedge": "Edge", "zunemusic": "Media Player", "microsoft.zunemusic": "Media Player", "spotifymusic": "Spotify"}
 
 try:
@@ -71,8 +75,13 @@ def clock(seconds):
 
 
 # After the line in her note. Without it the 4B brought up the song in 5 of 12 messages that weren't about it, with it in 1
-# (tests/test_song.py, 11 December). Approved by Umar. LFM3 still does it in half of them
+# (tests/test_song.py, 11 December). Approved by Umar. Now the line is only there when you ask (asked()), so it matters less
 ONLY_ASKED = "Only bring up the music if they ask about it."
+
+
+def asked(text):
+    """Is your message about the music?"""
+    return bool(ABOUT.search(text))
 
 
 def line(song):

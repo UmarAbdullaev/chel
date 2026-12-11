@@ -63,10 +63,21 @@ feelings.FILE = Path(tempfile.mkdtemp()) / "feelings.json"
 music.last = song(read_at=time.monotonic())
 note = feelings.note("What's this song?")
 assert 'relevant. Playing now: "Blinding Lights" by The Weeknd, in Spotify, at 1:04 of 3:20. Only bring up the music if they ask about it.)\nWhat\'s this song?' in note, note
-assert feelings.note("Hi", "Your timer: 4:05 left.").endswith('of 3:20. Only bring up the music if they ask about it. Your timer: 4:05 left.)\nHi'), \
-    feelings.note("Hi", "x")
+assert feelings.note("Is the song paused?", "Your timer: 4:05 left.").endswith(
+    'of 3:20. Only bring up the music if they ask about it. Your timer: 4:05 left.)\nIs the song paused?')
+
+# Only when your message is about the music: LFM3 brings up a song it knows whatever the wording (tests/test_song.py)
+for message in ("What's this song?", "Who sings this?", "How long is left of this song?", "Is the music paused?",
+                "What app is playing?", "Name this track", "what's playing", "Who's the singer?", "Which album is it from?",
+                "turn the music down", "What am I listening to?", "Is this on Spotify?", "what is this tune"):
+    assert music.asked(message), message
+    assert "Playing now" in feelings.note(message), message
+for message in ("Hi", "Tell me a joke", "What time is it?", "How are you?", "Thanks", "Set a timer for 5 minutes",
+                "Open Telegram.", "What's the weather?", "Who is the president of France?", "I'm tracking my steps"):
+    assert not music.asked(message), message
+    assert "Playing" not in feelings.note(message), message
 settings.values["music"] = False
-assert music.now() is None and "Playing" not in feelings.note("Hi")
+assert music.now() is None and "Playing" not in feelings.note("What's this song?")
 settings.values["music"] = True
 music.last = None
 assert "Playing" not in feelings.note("Hi")

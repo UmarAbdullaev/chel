@@ -874,7 +874,7 @@ Things noticed along the way, not built or tested. Each would need its own test 
 - [ ] More ideas from HeyyCzer/windows-dynamic-island (10 December), not picked for the upgrade (see "The upgrade" below), none tried:
   - A local web address that scripts can send messages to, which she shows or says (like their `/notify`).
   - Read out new WhatsApp/Teams messages. Windows only lets registered apps read notifications, and without paying for signing that needs Developer Mode.
-- [ ] LFM3 and the song: it brings the song up in half the messages, whatever the wording (11 December). Maybe put the song in her note only when your message is about music (song, music, track, playing, who sings...): no new wording, and nothing to bring up otherwise. Not tested.
+- [ ] Follow-ups about the music without a music word ("who is it by?" after "what's this song?") don't get the song in her note. Maybe also when the message before was about the music.
 - [ ] Real bars for the music: listen to what the PC plays (WASAPI loopback, not in sounddevice) instead of made-up bars. Decided 11 December: not now.
 - [ ] The music a little quieter while she talks, and back after.
 - [ ] Qwen4-35B-A3B (official, Apache 2.0, out 3 December 2026), seen in a Telegram post on 10 December. A big mixture-of-experts model that uses only about 3B per word, so it could think much better than the 4B at a similar speed. The post's "LookAtMyQuant" build (shinmegamiboson) is not a fit: 5 days old, its own runtime instead of llama.cpp, tested only by its author on 263 questions, and it needs 14.7 GB on the card for the main version. Worth trying later: a normal GGUF from unsloth or bartowski in llama.cpp, with the experts on the processor (`--n-cpu-moe`), on the PC with 8 GB of video card and 32 GB of RAM. Not for the laptop light version. Untested: speed to the first word, RAM next to her voice, and the deciding test.
@@ -915,6 +915,7 @@ Task 4, she knows the song: the line goes at the end of her note, and a Music pa
   | LFM3 | 6 | 5 | 6 |
 
   Every setup knew the song when asked (12/12). B is in her note now ("Now playing 4: she knows the song"). LFM3 is not fixed: "Hi", "How are you?" and "Thanks" still get "just vibing to Blinding Lights".
+- Then (Umar: "try it"): the song goes in her note only when your message is about the music (`music.asked()`: song, music, track, playing, sings, artist, album, paused, listening, Spotify...), still with B's sentence. Both the 4B and LFM3: 12/12 about the music and 12/12 without it. Built ("Now playing 5: the song only when you ask"). It misses follow-ups without those words, like "who is it by?" after a music question.
 
 The Python packages were 517 MB, mostly PySide6 (213 MB) and Playwright (116 MB). Playwright is gone (Strip 4, 10 December): 399 MB now.
 Decided (10 December): after Task 5 of the stripping, cut the Qt parts she doesn't use. Postponed (11 December): not for now. She only imports QtCore, QtGui and QtWidgets, but PySide6 brings 89 Qt DLLs: QML and Quick, Designer, a 20 MB software OpenGL, 15 MB of translations. Likely about 150 MB less. Two ways: delete them after the install (simple, but check she still starts: platform and image plugins), or ship her built with Nuitka or PyInstaller, which only take what she imports and leave out pip (13 MB). Not tried.

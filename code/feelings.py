@@ -168,6 +168,6 @@ def note(text, more=""):
     info, now = time.strftime(INFO), mood()
     if level(now)[0] != "normal":
         info += f" Your mood: {level(now)[0]}" + (f", because {saved["why"]}." if upset(now) else ".")
-    if song := music.line(music.now()):
+    if music.asked(text) and (song := music.line(music.now())):
         info += f" {song} {music.ONLY_ASKED}"
     return f"({info}{more and ' ' + more})\n{text}"

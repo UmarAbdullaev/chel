@@ -5,8 +5,9 @@ Her real instructions, with the line about the song in her note (music.line(), f
 the right title, artist, time left (10 seconds either way), "paused" or app in the answers about the music, and neither the
 title nor the artist in the others.
 Where the song goes in her note: "end" (after the rule about environment info), "A" (before that rule) or "B" (at the
-end, with a sentence to only bring it up when asked). Tested 11 December, see docs/PLAN.md.
-Close Chel first. Usage: .venv/Scripts/python.exe tests/test_song.py <model file in models/> <name> [end|A|B]
+end, with a sentence to only bring it up when asked), or "asked": like B, but only when the message is about the music
+(music.asked()), as her note does now. Tested 11 December, see docs/PLAN.md.
+Close Chel first. Usage: .venv/Scripts/python.exe tests/test_song.py <model file in models/> <name> [end|A|B|asked]
 Everything is saved in models/song-test (not in git). progress.json there shows how far it is (see tests/progress_view.ps1)."""
 import json
 import re
@@ -60,13 +61,13 @@ CASES = [
 def note(song, where):
     if where == "A":
         return f"{INFO.removesuffix(RULE)} {music.line(song)}{RULE}"
-    return f"{INFO} {music.line(song)}" + (f" {ONLY_ASKED}" if where == "B" else "")
+    return f"{INFO} {music.line(song)}" + (f" {ONLY_ASKED}" if where in ("B", "asked") else "")
 
 
 def chat(message, song, where):
     return [{"role": "user", "content": f"({INFO} {telling.NOT_LOOKED})\nHi"},
             {"role": "assistant", "content": json.dumps({"emotion": "neutral", "pace": "normal", "say": "Hey! What can I do?"})},
-            {"role": "user", "content": f"({note(song, where)})\n{message}"}]
+            {"role": "user", "content": f"({note(song, where) if where != 'asked' or music.asked(message) else INFO})\n{message}"}]
 
 
 def right(said, check):
