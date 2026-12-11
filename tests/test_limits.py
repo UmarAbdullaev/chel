@@ -90,5 +90,9 @@ assert limits.text({"five_hour": {"used": 62, "resets_at": reset}, "seven_day": 
     "5 h: 62% · resets 18:00 · Week: 30%"
 assert limits.text({"seven_day": {"used": 30, "resets_at": reset}}) == "Week: 30%"
 assert limits.text({}) == ""
+assert limits.resets_in(2 * 3600 + 14 * 60) == "resets in 2 h 14 min"
+assert limits.resets_in(3 * 86400 + 20) == "resets in 3 d 0 h"
+assert limits.resets_in(99) == "resets in 2 min"
+assert limits.resets_in(-5) == "resets in 1 min"
 
 print("limits: all good")

@@ -436,10 +436,13 @@ def claude_tab():
         limits.read = lambda now: {"seven_day": {"used": 30, "resets_at": now + 99}}
         try:
             view.move_on(0)
-            assert view.limits.isHidden()  # the switch is off
+            assert all(bar.isHidden() for bar in view.bars.values())  # the switch is off
             settings.values["claude limits"] = True
             view.move_on(0)
-            assert not view.limits.isHidden() and view.limits.text() == "Week: 30%", view.limits.text()
+            week, hours = view.bars["seven_day"], view.bars["five_hour"]
+            assert hours.isHidden() and not week.isHidden()  # only what Claude Code gave
+            assert (week.name, week.used, week.left) == ("Week", 30, "resets in 2 min"), (week.name, week.used, week.left)
+            assert week.sizeHint().height() > 30 and "30%" in week.accessibleName()
             settings.values["claude limits"] = False
         finally:
             limits.read = real_read

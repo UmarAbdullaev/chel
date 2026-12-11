@@ -7,6 +7,7 @@ status line: it saves the limits in limits.json and then runs the status line th
 the same. Switching it off puts Claude Code's setting back exactly as it was."""
 
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -86,6 +87,17 @@ def read(now):
         return {key: one for key, one in saved.items() if key in WINDOWS and one["resets_at"] > now}
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {}
+
+
+def resets_in(seconds):
+    """resets in 2 h 14 min, resets in 3 d 0 h"""
+    minutes = max(1, math.ceil(seconds / 60))
+    if minutes < 60:
+        return f"resets in {minutes} min"
+    hours, minutes = divmod(minutes, 60)
+    if hours < 24:
+        return f"resets in {hours} h {minutes} min"
+    return f"resets in {hours // 24} d {hours % 24} h"
 
 
 def text(found):

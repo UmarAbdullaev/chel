@@ -20,6 +20,7 @@ MOST = 5  # sessions shown, the rest is "+2 more"
 HIGH = 44  # pixels, one session
 TEXT, FAINT = QColor("#ffffff"), QColor("#8e8e93")
 # Each state: its words on the right, its colour, and its mark on the left (Segoe Fluent Icons)
+BAR_COLOURS = QColor("#60cdff"), QColor("#ffc36b"), QColor("#ff6b6b")  # a limit bar: fine, close, nearly used up
 STATES = {"needs you": (QColor("#ffc36b"), "\uea3b"), "working": (QColor("#60cdff"), "\uf16a"),
           "done": (QColor("#5ee37a"), "\ue73e"), "idle": (FAINT, "\uea3a")}
 
@@ -88,24 +89,68 @@ class SessionRow(QAbstractButton):
         p.end()
 
 
+class LimitBar(QWidget):
+    """One plan limit: its name and how much is used, a bar, and when it resets. See limits.py."""
+    TALL = 52  # pixels
+
+    def __init__(self, name):
+        super().__init__()
+        self.name, self.used, self.left = name, 0, ""
+
+    def show_limit(self, used, left):
+        self.used, self.left = used, left
+        self.setAccessibleName(f"{self.name}: {used}% used, {left}")
+        self.update()
+
+    def sizeHint(self):
+        return QSize(WIDE, self.TALL)
+
+    def colour(self):
+        """Blue, warm from 80%, red from 95%: you are close to the limit."""
+        return BAR_COLOURS[0 if self.used < 80 else 1 if self.used < 95 else 2]
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setFont(font(13, QFont.DemiBold))
+        p.setPen(TEXT)
+        p.drawText(QRectF(10, 0, WIDE - 20, 20), Qt.AlignLeft | Qt.AlignVCenter, self.name)
+        p.setPen(self.colour())
+        p.drawText(QRectF(10, 0, WIDE - 20, 20), Qt.AlignRight | Qt.AlignVCenter, f"{self.used}%")
+        track = QRectF(10, 24, WIDE - 20, 6)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#2c2c2e"))
+        p.drawRoundedRect(track, 3, 3)
+        if self.used > 0:
+            p.setBrush(self.colour())
+            p.drawRoundedRect(QRectF(track.x(), track.y(), max(6, track.width() * min(self.used, 100) / 100), 6), 3, 3)
+        p.setPen(FAINT)
+        p.setFont(font(12))
+        p.drawText(QRectF(10, 32, WIDE - 20, 18), Qt.AlignLeft | Qt.AlignVCenter, self.left)
+        p.end()
+
+
 class ClaudeView(QWidget):
     def __init__(self):
         super().__init__()
         self.setFixedWidth(WIDE)
         self.lines = [SessionRow() for _ in range(MOST)]
-        self.more, self.limits = QLabel(), QLabel()
-        for label in (self.more, self.limits):
-            label.setFont(font(12))
-            label.setStyleSheet("color: #8e8e93;")
-            label.setAlignment(Qt.AlignCenter)
-            label.hide()
+        self.more = QLabel()
+        self.more.setFont(font(12))
+        self.more.setStyleSheet("color: #8e8e93;")
+        self.more.setAlignment(Qt.AlignCenter)
+        self.more.hide()
+        # Plan limits on top, like a header, only while the switch is on and Claude Code gave them
+        self.bars = {key: LimitBar(name) for key, name in (("five_hour", "5 hours"), ("seven_day", "Week"))}
         column = QVBoxLayout(self, spacing=2)
         column.setContentsMargins(0, 0, 0, 0)
+        for bar in self.bars.values():
+            column.addWidget(bar)
+            bar.hide()
         for one in self.lines:
             column.addWidget(one)
             one.hide()
         column.addWidget(self.more)
-        column.addWidget(self.limits)
         self.seen = None
 
     def there(self):
@@ -128,6 +173,8 @@ class ClaudeView(QWidget):
         left = len(sessions) - MOST
         self.more.setText(f"+{left} more" if left > 0 else "")
         self.more.setVisible(left > 0)
-        shown = limits.text(limits.read(now)) if values["claude limits"] else ""
-        self.limits.setText(shown)
-        self.limits.setVisible(bool(shown))
+        found = limits.read(now) if values["claude limits"] else {}
+        for key, bar in self.bars.items():
+            if key in found:
+                bar.show_limit(found[key]["used"], limits.resets_in(found[key]["resets_at"] - now))
+            bar.setVisible(key in found)
