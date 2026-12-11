@@ -1,6 +1,6 @@
 """The system monitor's numbers: CPU, memory, the video card, the busiest apps, what Chel uses, disk and network.
 
-One thread reads them (start()): every second while the System tab is open, every 30 seconds while it is closed (for the
+One thread reads them (start()): every 2 seconds while the System tab is open, every 30 seconds while it is closed (for the
 warning next to her eyes), and not at all while it is closed and the warnings are off. Everything is asked of Windows
 through ctypes, a few ms a read. now() is the last reading; system_view.py draws it, systeming.py shows look(), and her
 note gets line() when you ask about the PC. Watch only: nothing here changes or ends a program."""
@@ -20,7 +20,7 @@ import usage
 
 LINE = 90  # percent: CPU or memory at or above this is high
 LASTS = 29  # seconds of high reads in a row before the warning shows (two reads with the tab closed). One read below and it goes
-OPEN, CLOSED = 1, 30  # seconds between two reads, with the tab open and closed
+OPEN, CLOSED = 2, 30  # seconds between two reads, with the tab open (Umar, 11 December) and closed
 STALE = 60  # seconds: older numbers are not shown or said
 IDLE = {"idle", "system idle process"}  # not programs: the time the CPU had nothing to do
 GB = 1024 ** 3
