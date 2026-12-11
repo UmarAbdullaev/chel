@@ -901,7 +901,18 @@ def system_tab():
                       "Visual Studio Code", "Steam", "Chel  2.2 GB RAM · 1.3 GB GPU", "C: 212 GB free",
                       "\u2193 1.2 MB/s", "\u2191 40 KB/s"):
             assert words in shown, (words, shown)
-        assert [one.name for one in view.busiest()] == ["Chrome", "Visual Studio Code", "Steam"]
+        assert [one.name for one in view.busiest()] == ["Chrome", "Visual Studio Code", "Steam", "Chel"]
+        # Two sides like the Calendar (Umar, 11 December): the rings left, a longer list right, 546 wide
+        assert view.wanted_width() == 546
+        island.show_tab("system")
+        assert island.panel_width() == 546
+        island.show_tab("talk")
+        many = Reading(**{**sample.__dict__, "apps": [App(f"App {n}", "", 20 - n, 1) for n in range(12)]})
+        now[0] = many
+        view.move_on(0)
+        assert [one.name for one in view.busiest()] == [f"App {n}" for n in range(9)], view.busiest()
+        now[0] = sample
+        view.move_on(0)
 
         # Sorting: a click on "Memory", then closing the tab puts it back
         from PySide6.QtCore import QPoint
@@ -925,6 +936,7 @@ def system_tab():
         assert 34 < view.shown["cpu"] < 94, view.shown
         view.move_on(1)
         assert view.shown["cpu"] == 94
+        assert view.eye_size() == (6, 10)  # awake: open
         assert "CPU 94%" in view.text()
 
         # Colours: blue, amber from 80, red from 90, grey without a number
@@ -938,12 +950,13 @@ def system_tab():
         shown = view.text()
         assert "GPU \u2013" in shown and "GPU memory \u2013" in shown, shown
         assert "Chel  0.3 GB RAM · AI asleep" in shown, shown
+        assert view.eye_size() == (6, 2)  # asleep: her little eyes are closed, two short lines (Umar, 11 December)
 
         # A picture, drawn off screen, for Umar
         now[0] = sample
         view.move_on(5)
         picture = view.grab()
-        assert picture.width() == 308
+        assert picture.width() == 546
         from PySide6.QtGui import QPainter, QPixmap
         framed = QPixmap(picture.width() + 32, picture.height() + 32)
         framed.fill(QColor("#000000"))

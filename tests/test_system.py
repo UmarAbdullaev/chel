@@ -90,7 +90,7 @@ system.reset()
 assert system.look(1) is None
 
 # How long the thread waits
-assert system.pause(True, False) == 1 and system.pause(True, True) == 1
+assert system.pause(True, False) == 2 and system.pause(True, True) == 2  # every 2 seconds while you look (Umar, 11 December)
 assert system.pause(False, True) == 30
 assert system.pause(False, False) is None
 

@@ -71,6 +71,8 @@ One thread, like `music.py` and `claude.py`. It sleeps between reads; the window
 
 ### The System tab (`system_view.py`)
 
+**Changed after Umar saw it live (11 December):** two sides like the Calendar (546 px): on the left the four rings in two rows, Chel's share and the disk and network; on the right the **nine** busiest apps. With the tab open it reads **every 2 seconds** (not every second). The sketch below is the first version.
+
 308 px wide, like the Claude tab. From top to bottom:
 
 ```

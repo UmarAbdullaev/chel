@@ -1,5 +1,6 @@
-"""The System tab: how hard the PC works, and who makes it work. Four rings (CPU, memory, GPU, GPU memory), the three
-busiest apps (click CPU or Memory to sort), what Chel herself uses, and the disk and network in one faint line.
+"""The System tab: how hard the PC works, and who makes it work. Two sides, like the Calendar (Umar, 11 December): on the
+left four rings (CPU, memory, GPU, GPU memory), what Chel herself uses, and the disk and network; on the right the nine
+busiest apps (click CPU or Memory to sort).
 
 system.py reads Windows in its own thread; this only draws what it read last. Watch only: no "End task"."""
 
@@ -11,18 +12,23 @@ import system
 from island import font
 from talk import WIDE
 
-MOST = 3  # apps in the list
+MOST = 9  # apps in the list
+LEFT = 220  # pixels, the left side: the rings, Chel, disk and network (as wide as the Calendar's)
+GAP = 18  # between the two sides
+WIDTH = LEFT + GAP + WIDE  # 546, like the Calendar
 RING = 56  # pixels across a ring
 ARC = 4  # how thick its line is
 RINGS_HIGH = RING + 40  # a ring, its name and the faint line under it
-HEAD_TOP = RINGS_HIGH + 16
+RINGS_GAP = 8  # between the two rows of rings
+CHEL_TOP = 2 * RINGS_HIGH + RINGS_GAP + 14
+FOOT_TOP = CHEL_TOP + 50
+HEAD_TOP = 0  # the list's header, on the right
 ROW_HIGH = 30  # one app
-ROWS_TOP = HEAD_TOP + 22
-CHEL_TOP = ROWS_TOP + MOST * ROW_HIGH + 12
-FOOT_TOP = CHEL_TOP + 30
-HIGH = FOOT_TOP + 20
+ROWS_TOP = HEAD_TOP + 24
+HIGH = max(FOOT_TOP + 38, ROWS_TOP + MOST * ROW_HIGH)
 EASE = .3  # seconds for a ring to reach a new number
-CPU_X, MEMORY_X = WIDE - 118, WIDE - 64  # where the two number columns start
+RIGHT = LEFT + GAP  # where the list starts
+CPU_X, MEMORY_X = WIDTH - 118, WIDTH - 64  # where the two number columns start
 TEXT, FAINT, FAINTER = QColor("#ffffff"), QColor("#8e8e93"), QColor("#48484a")
 TRACK = QColor("#2c2c2e")
 BLUE, AMBER, RED = QColor("#0a84ff"), QColor("#ffc36b"), QColor("#ff6b6b")
@@ -52,7 +58,7 @@ class SystemView(QWidget):
         self.sort = "cpu"
         self.shown = {"cpu": None, "memory": None, "gpu": None, "gpu memory": None}  # what the rings show now, moving
         self.icons = {}  # path -> its icon
-        self.setFixedSize(WIDE, HIGH)
+        self.setFixedSize(WIDTH, HIGH)
         self.setCursor(Qt.ArrowCursor)
 
     def there(self):
@@ -62,8 +68,11 @@ class SystemView(QWidget):
     def wanted_height(self, napping):
         return HIGH
 
+    def wanted_width(self):
+        return WIDTH
+
     def sizeHint(self):
-        return QSize(WIDE, HIGH)
+        return QSize(WIDTH, HIGH)
 
     # What it shows
 
@@ -96,8 +105,9 @@ class SystemView(QWidget):
         return f"{gb(r.chel_ram)} GB RAM" + (f" · {gb(r.chel_gpu)} GB GPU" if r.chel_gpu is not None else "")
 
     def foot_words(self):
+        """The disk, and the network."""
         r = self.reading
-        return f"C: {r.disk_free:.0f} GB free   {DOWN} {rate(r.down)}   {UP} {rate(r.up)}"
+        return f"C: {r.disk_free:.0f} GB free", f"{DOWN} {rate(r.down)}   {UP} {rate(r.up)}"
 
     def text(self):
         """What it shows, one line for each part. For the tests."""
@@ -109,7 +119,7 @@ class SystemView(QWidget):
         if not self.reading:
             return "\n".join(lines + ["Looking…"])
         lines += [f"{one.name} {one.cpu:.0f}% {one.memory:.1f} GB" for one in self.busiest()]
-        lines += [f"Chel  {self.chel_words()}", self.foot_words()]
+        lines += [f"Chel  {self.chel_words()}", *self.foot_words()]
         return "\n".join(lines)
 
     def ring_colour(self, percent):
@@ -158,22 +168,24 @@ class SystemView(QWidget):
         if not self.reading:
             p.setFont(font(13))
             p.setPen(FAINT)
-            p.drawText(QRectF(0, HEAD_TOP, WIDE, 40), Qt.AlignLeft | Qt.AlignVCenter, "Looking…")
+            p.drawText(QRectF(RIGHT, HEAD_TOP, WIDE, 20), Qt.AlignLeft | Qt.AlignVCenter, "Looking…")
             p.end()
             return
         self.draw_list(p)
         self.draw_chel(p)
         p.setFont(font(12))
         p.setPen(FAINT)
-        p.drawText(QRectF(0, FOOT_TOP, WIDE, 20), Qt.AlignLeft | Qt.AlignVCenter, self.foot_words())
+        for at, words in enumerate(self.foot_words()):
+            p.drawText(QRectF(0, FOOT_TOP + at * 18, LEFT, 18), Qt.AlignLeft | Qt.AlignVCenter, words)
         p.end()
 
     def draw_rings(self, p):
+        """Two rows of two, on the left."""
         names = {"cpu": "CPU", "memory": "Memory", "gpu": "GPU", "gpu memory": "GPU memory"}
-        column = WIDE / len(names)
+        column = LEFT / 2
         for at, ((key, name), under) in enumerate(zip(names.items(), self.under().values())):
-            middle = column * at + column / 2
-            box = QRectF(middle - RING / 2 + ARC / 2, ARC / 2, RING - ARC, RING - ARC)
+            middle, top = column * (at % 2) + column / 2, (at // 2) * (RINGS_HIGH + RINGS_GAP)
+            box = QRectF(middle - RING / 2 + ARC / 2, top + ARC / 2, RING - ARC, RING - ARC)
             p.setBrush(Qt.NoBrush)
             p.setPen(QPen(TRACK, ARC, Qt.SolidLine, Qt.RoundCap))
             p.drawEllipse(box)
@@ -183,18 +195,18 @@ class SystemView(QWidget):
                 p.drawArc(box, 90 * 16, -round(min(100, number) / 100 * 360 * 16))  # from the top, clockwise
             p.setPen(TEXT if number is not None else FAINT)
             p.setFont(font(15, QFont.DemiBold))
-            p.drawText(QRectF(middle - RING / 2, 0, RING, RING), Qt.AlignCenter, DASH if number is None else f"{number:.0f}%")
+            p.drawText(QRectF(middle - RING / 2, top, RING, RING), Qt.AlignCenter, DASH if number is None else f"{number:.0f}%")
             p.setFont(font(12, QFont.DemiBold))
             p.setPen(TEXT)
-            p.drawText(QRectF(middle - column / 2, RING + 6, column, 18), Qt.AlignCenter, name)
+            p.drawText(QRectF(middle - column / 2, top + RING + 6, column, 18), Qt.AlignCenter, name)
             p.setFont(font(11))
             p.setPen(FAINT)
-            p.drawText(QRectF(middle - column / 2, RING + 23, column, 16), Qt.AlignCenter, under)
+            p.drawText(QRectF(middle - column / 2, top + RING + 23, column, 16), Qt.AlignCenter, under)
 
     def draw_list(self, p):
         p.setFont(font(12))
         p.setPen(FAINT)
-        p.drawText(QRectF(0, HEAD_TOP, 120, 16), Qt.AlignLeft | Qt.AlignVCenter, "Busiest")
+        p.drawText(QRectF(RIGHT, HEAD_TOP, 120, 16), Qt.AlignLeft | Qt.AlignVCenter, "Busiest")
         for name, x, words in (("cpu", CPU_X, "CPU"), ("memory", MEMORY_X, "Memory")):
             p.setFont(font(12, QFont.DemiBold if self.sort == name else QFont.Normal))
             p.setPen(TEXT if self.sort == name else FAINT)
@@ -202,11 +214,11 @@ class SystemView(QWidget):
         y = ROWS_TOP
         for one in self.busiest():
             if (icon := self.icon(one.path)) and not icon.isNull():
-                p.drawPixmap(0, round(y + (ROW_HIGH - 16) / 2), icon)
+                p.drawPixmap(RIGHT, round(y + (ROW_HIGH - 16) / 2), icon)
             p.setFont(font(13))
             p.setPen(TEXT)
-            room = CPU_X - 26 - 8
-            p.drawText(QRectF(26, y, room, ROW_HIGH), Qt.AlignLeft | Qt.AlignVCenter,
+            room = CPU_X - RIGHT - 26 - 8
+            p.drawText(QRectF(RIGHT + 26, y, room, ROW_HIGH), Qt.AlignLeft | Qt.AlignVCenter,
                        p.fontMetrics().elidedText(one.name, Qt.ElideRight, room))
             p.setPen(TEXT if self.sort == "cpu" else FAINT)
             p.drawText(QRectF(CPU_X, y, 50, ROW_HIGH), Qt.AlignLeft | Qt.AlignVCenter, f"{one.cpu:.0f}%")
@@ -214,18 +226,22 @@ class SystemView(QWidget):
             p.drawText(QRectF(MEMORY_X, y, 64, ROW_HIGH), Qt.AlignLeft | Qt.AlignVCenter, f"{one.memory:.1f} GB")
             y += ROW_HIGH
 
+    def eye_size(self):
+        """Her little eyes: open while her AI is awake, two short lines while it sleeps."""
+        return (6, 10) if self.reading and self.reading.awake else (6, 2)
+
     def draw_chel(self, p):
+        """Her own share, under the rings: her eyes and her name, the numbers under them."""
         p.setPen(Qt.NoPen)
         p.setBrush(TRACK)
-        p.drawRect(QRectF(0, CHEL_TOP - 7, WIDE, 1))  # a thin line above her
+        p.drawRect(QRectF(0, CHEL_TOP - 8, LEFT, 1))  # a thin line above her
         p.setBrush(EYES)
-        middle = CHEL_TOP + 11
+        middle, (wide, high) = CHEL_TOP + 11, self.eye_size()
         for x in (2, 10):  # her two eyes, small
-            p.drawRoundedRect(QRectF(x, middle - 5, 6, 10), 3, 3)
+            p.drawRoundedRect(QRectF(x, middle - high / 2, wide, high), min(wide, high) / 2, min(wide, high) / 2)
         p.setFont(font(13, QFont.DemiBold))
         p.setPen(TEXT)
         p.drawText(QRectF(26, CHEL_TOP, 60, 22), Qt.AlignLeft | Qt.AlignVCenter, "Chel")
-        wide = p.fontMetrics().horizontalAdvance("Chel")
-        p.setFont(font(13))
+        p.setFont(font(12))
         p.setPen(FAINT)
-        p.drawText(QRectF(26 + wide + 8, CHEL_TOP, WIDE, 22), Qt.AlignLeft | Qt.AlignVCenter, self.chel_words())
+        p.drawText(QRectF(26, CHEL_TOP + 22, LEFT - 26, 18), Qt.AlignLeft | Qt.AlignVCenter, self.chel_words())
