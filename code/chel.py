@@ -25,6 +25,7 @@ import feelings
 import hands
 import log
 import memory
+import music
 import names
 import parts
 import presence
@@ -668,6 +669,7 @@ def main():
     feelings.load()
     brain.load()
     alarms.load()
+    music.start()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()

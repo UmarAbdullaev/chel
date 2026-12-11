@@ -1,0 +1,54 @@
+"""Checks what she makes of the song that plays, without Windows: the line in her note, the times, the app's name.
+
+Run: .venv\\Scripts\\python.exe tests\\test_music.py"""
+
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "code"))
+
+import music  # noqa: E402
+
+
+def song(**changes):
+    made = music.Song(app="Spotify", title="Blinding Lights", artist="The Weeknd", playing=True, position=64, length=200,
+                      read_at=time.monotonic(), cover=b"", changed_at=time.monotonic())
+    for key, value in changes.items():
+        setattr(made, key, value)
+    return made
+
+
+# The line in her note, as Umar approved it (11 December)
+assert music.line(song()) == 'Playing now: "Blinding Lights" by The Weeknd, in Spotify, at 1:04 of 3:20.', music.line(song())
+assert music.line(song(playing=False)) == 'Paused: "Blinding Lights" by The Weeknd, in Spotify, at 1:04 of 3:20.'
+assert music.line(song(artist="")) == 'Playing now: "Blinding Lights", in Spotify, at 1:04 of 3:20.'
+assert music.line(song(length=0)) == 'Playing now: "Blinding Lights" by The Weeknd, in Spotify.'
+assert music.line(None) == ""
+
+# Times
+assert music.clock(64) == "1:04"
+assert music.clock(5) == "0:05"
+assert music.clock(3723) == "1:02:03"
+assert music.clock(-3) == "0:00"
+
+# What the app is called
+for app_id, name in [("Spotify.exe", "Spotify"), ("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify"),
+                     ("Chrome", "Chrome"), ("MSEdge", "Edge"), ("chrome.exe", "Chrome"), ("firefox.exe", "Firefox"),
+                     ("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "Media Player"), ("", "a player")]:
+    assert music.app_name(app_id) == name, (app_id, music.app_name(app_id))
+
+# now(): the position moves on while it plays, not while it is paused, and never past the end
+music.last = song(read_at=time.monotonic() - 10)
+assert 73.5 < music.now().position < 75, music.now().position
+music.last = song(playing=False, read_at=time.monotonic() - 10)
+assert music.now().position == 64
+music.last = song(position=195, read_at=time.monotonic() - 10)
+assert music.now().position == 200
+music.last = None
+assert music.now() is None
+
+# Without a title there is nothing to show (a browser tab before it loaded)
+music.last = song(title="")
+assert music.now() is None
+print("All passed.")
