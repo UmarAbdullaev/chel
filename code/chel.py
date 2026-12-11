@@ -396,6 +396,47 @@ def try_voice():
         window.tell("rest")
 
 
+TOO_OLD = 30  # seconds: news from Claude Code that waited longer than this, because she was busy, isn't said any more
+
+
+def announce(news):
+    """Claude Code has news (claude.py, in its thread). She says it when she is free, see say_news()."""
+    words = claude.to_say(news, switched_on=settings.values["claude"] and settings.values["claude aloud"],
+                          fullscreen=presence.fullscreen(), in_front=claude.in_front)
+    if words:
+        wishes.put(("announce", (words, time.monotonic())))
+
+
+def say_news(words):
+    """Say Claude Code's news with fixed words. She doesn't remember saying this, like the voice you try."""
+    global speech
+    debug(f"says: {words}")
+    if voice.kind() == "none":
+        try:
+            read_silently(words, "neutral")
+        except Interrupted:
+            pass
+        window.tell("rest")
+        return
+    speaking = False
+
+    def watch():
+        nonlocal speaking
+        check()
+        if speech.started and not speaking:
+            speaking = True
+            window.tell("speaking", "neutral")
+            window.tell("words", words)
+
+    speech = voice.Speech()
+    try:
+        speech.finish(words, None, watch)
+        window.tell("done")
+    except Interrupted:
+        speech.stop()
+        window.tell("rest")
+
+
 def find_name(text, typed):
     """Find out if you say who you are."""
     try:
@@ -512,7 +553,7 @@ def sleep(only_until_back=False, why="", short=""):
                 window.tell("peek")
             time.sleep(0.02)  # short, so it sees a quick press
         wish = wishes.get()
-        if wish[0] != "nap":
+        if wish[0] not in ("nap", "announce"):  # Claude Code's news doesn't wake her
             gone = (time.time() - began) / 60
             return wish
 
@@ -645,7 +686,10 @@ def live():
                 asleep, slept = True, kind
                 wish = sleep(only_until_back=kind == "doze")
                 continue
-            if kind in ("say", "said"):
+            if kind == "announce":
+                if not asleep and time.monotonic() - text[1] < TOO_OLD:
+                    say_news(text[0])
+            elif kind in ("say", "said"):
                 answer(text, typed=kind == "say")
             elif kind == "poked":
                 react_awake() if was_asleep else react()
@@ -673,7 +717,7 @@ def main():
     alarms.load()
     music.start()
     alerts.start()
-    claude.start()
+    claude.start(announce)
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()

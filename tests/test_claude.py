@@ -96,4 +96,12 @@ assert claude.sentence([("needs", s["A"])]) == "Claude needs you in A."
 assert claude.sentence([("done", s["B"]), ("needs", s["A"])]) == "Claude needs you in A, and is done with B."
 assert claude.sentence([]) == ""
 
+# When she says it
+both = [("needs", s["A"]), ("done", s["B"])]
+assert claude.to_say(both, switched_on=False, fullscreen=False, in_front=lambda one: False) == ""
+assert claude.to_say(both, switched_on=True, fullscreen=True, in_front=lambda one: False) == ""
+assert claude.to_say([("done", s["A"])], switched_on=True, fullscreen=False, in_front=lambda one: True) == ""
+assert claude.to_say(both, switched_on=True, fullscreen=False, in_front=lambda one: one is s["A"]) == "Claude is done with B."
+assert claude.to_say(both, switched_on=True, fullscreen=False, in_front=lambda one: False) == "Claude needs you in A, and is done with B."
+
 print("claude: all good")

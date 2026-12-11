@@ -224,6 +224,13 @@ def sentence(news):
     return ""
 
 
+def to_say(news, *, switched_on, fullscreen, in_front):
+    """What she says about this news, or "": not when it is switched off, in a game, or about the window you are in."""
+    if not switched_on or fullscreen:
+        return ""
+    return sentence([(kind, s) for kind, s in news if not in_front(s)])
+
+
 def start(on_news=lambda news: None):
     """Start looking. Once. on_news gets each list of news, in the thread."""
     global started
