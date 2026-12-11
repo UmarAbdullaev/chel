@@ -53,25 +53,41 @@ def busy(cpu, memory_percent):
     return reading(cpu=cpu, memory=memory_percent * 32 / 100, memory_total=32)
 
 
-system.take(busy(95, 50))
-assert system.look() is None  # one read is a spike
-system.take(busy(94, 50))
-assert system.look() == "CPU 94% · Chrome", system.look()
-system.take(busy(40, 50))
-assert system.look() is None
-system.take(busy(50, 92))
-system.take(busy(91, 93))
-assert system.look() == "Memory 93% · Chel", system.look()  # the higher one; memory names the biggest by memory
-system.take(busy(None, 50))
-assert system.look() is None  # no CPU number is not a high read
+# By time, not by count (the final review): high on every read for 30 s. With the tab closed that is two reads
+system.take(busy(95, 50), 0)
+assert system.look(0) is None  # one read is a spike
+system.take(busy(94, 50), 30)
+assert system.look(30) == "CPU 94% · Chrome", system.look(30)
+system.take(busy(40, 50), 60)
+assert system.look(60) is None  # one read below and it goes
+system.take(busy(50, 92), 90)
+system.take(busy(91, 93), 120)
+assert system.look(120) == "Memory 93% · Chel", system.look(120)  # memory names the biggest by memory
+system.take(busy(None, 93), 150)
+assert system.look(150) == "Memory 93% · Chel"  # no CPU number changes nothing
 system.reset()
-system.take(busy(95, 50))
-system.take(busy(None, 50))
-system.take(busy(95, 50))
-assert system.look() is None  # the two high reads must be in a row
-system.take(busy(96, 50))
-system.take(reading(cpu=97, apps=[]))
-assert system.look() == "CPU 97%", system.look()  # no app known: just the number
+system.take(busy(95, 50), 0)
+system.take(busy(40, 50), 15)
+system.take(busy(95, 50), 30)
+assert system.look(30) is None  # the high reads must be in a row
+system.take(busy(96, 50), 60)
+system.take(reading(cpu=97, apps=[]), 61)
+assert system.look(61) == "CPU 97%", system.look(61)  # no app known: just the number
+# The tab open: a read every second. A 2-second spike while you look is not a warning
+system.reset()
+for second in range(3):
+    system.take(busy(95, 50), 200 + second)
+assert system.look(202) is None
+system.take(busy(30, 50), 203)
+for second in range(31):
+    system.take(busy(95, 50), 300 + second)
+assert system.look(330) == "CPU 95% · Chrome"  # 30 s of real load while you look: yes
+# An old warning doesn't stay when nothing reads any more (the warnings switched off, then on)
+assert system.look(330 + system.STALE + 1) is None
+system.take(busy(None, 50), 400)
+assert system.high_since["CPU"] is None  # 70 s after the last high read: it starts again
+system.reset()
+assert system.look(1) is None
 
 # How long the thread waits
 assert system.pause(True, False) == 1 and system.pause(True, True) == 1
@@ -142,6 +158,29 @@ print(f"one read: {took * 1000:.0f} ms; CPU {real.cpu}%, memory {real.memory:.1f
       f"GPU {real.gpu}% {real.gpu_memory}/{real.gpu_total} GB {real.temperature}°C, disk {real.disk_free:.0f} GB free, "
       f"busiest {[(one.name, one.cpu) for one in real.apps[:3]]}")
 assert took < .2, took
+# Cheap enough to read every second (the spec: about 1% of one core): all programs in one call, their paths read once
+started = time.perf_counter()
+for _ in range(10):
+    reader.read()
+each = (time.perf_counter() - started) / 10
+print(f"a read takes {each * 1000:.1f} ms")
+assert each < .008, each  # 1% of one core is 10 ms a second
+before_paths = dict(system.paths)
+reader.read()
+assert all(system.paths[key] == path for key, path in before_paths.items() if key in system.paths)
+assert any(one.path.lower().endswith(".exe") for one in reader.read().apps)  # paths still found, for the icons
 reader.close()
+
+# Asked about the PC while nothing reads (the tab closed, the warnings off): she reads once and answers
+settings.values["system warnings"] = False
+system.watch(False)
+system.latest, system.once = None, False  # the note checks above asked for a read before the thread was there
+system.wake.clear()
+system.start()
+time.sleep(.3)
+assert system.now() is None
+got = system.fresh(3)
+assert got is not None and got.memory_total > 0, got
+settings.values["system warnings"] = True
 
 print("system: all good")

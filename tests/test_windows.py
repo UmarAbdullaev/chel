@@ -947,6 +947,19 @@ def system_page():
             assert settings.values[key] is False, key
             page.switches[key].click()
             assert settings.values[key] is True, key
+        # A warning that shows goes when the warnings are switched off, and the reader wakes when they come back on
+        import system
+        from system import Reading
+        system.reset()
+        system.take(Reading(cpu=95, memory=1, memory_total=32, gpu=None, gpu_memory=None, gpu_total=None, temperature=None), 0)
+        system.take(Reading(cpu=96, memory=1, memory_total=32, gpu=None, gpu_memory=None, gpu_total=None, temperature=None), 30)
+        assert system.look(30) == "CPU 96%"
+        system.wake.clear()
+        page.switches["system warnings"].click()
+        assert system.look(30) is None
+        page.switches["system warnings"].click()
+        assert system.wake.is_set()
+        system.wake.clear()
     finally:
         made.close()
         settings.values["system"] = False

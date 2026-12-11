@@ -181,6 +181,6 @@ def note(text, more=""):
         info += f" {sessions}"
     if settings.values["calendar"] and (planned := google_calendar.line(text, datetime.now())):
         info += f" {planned}"
-    if settings.values["system"] and system.asked(text) and (pc := system.line(system.now())):
+    if settings.values["system"] and system.asked(text) and (pc := system.line(system.fresh())):
         info += f" {pc}"
     return f"({info}{more and ' ' + more})\n{text}"

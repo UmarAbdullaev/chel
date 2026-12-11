@@ -19,7 +19,7 @@ import log
 import usage
 
 LINE = 90  # percent: CPU or memory at or above this is high
-READS = 2  # high reads in a row before the warning shows. One read below and it goes
+LASTS = 29  # seconds of high reads in a row before the warning shows (two reads with the tab closed). One read below and it goes
 OPEN, CLOSED = 1, 30  # seconds between two reads, with the tab open and closed
 STALE = 60  # seconds: older numbers are not shown or said
 IDLE = {"idle", "system idle process"}  # not programs: the time the CPU had nothing to do
@@ -56,8 +56,11 @@ class Reading:
 latest, latest_at = None, 0
 tab_open = False
 wake = threading.Event()
-high = {"CPU": 0, "Memory": 0}  # high reads in a row
-last = None  # the reading the warning was worked out from
+once = False  # someone wants one read now, though nothing else reads
+read_done = threading.Event()
+high_since = {"CPU": None, "Memory": None}  # since when each has been high on every read
+said = {"CPU": None, "Memory": None}  # the last number of each
+last, last_at = None, None  # the reading the warning was worked out from, and when
 problems = set()  # each kind of problem goes to her log once
 
 
@@ -87,7 +90,9 @@ def group(before, after, seconds, cores, chel):
         old = before.get(pid)
         spent = used - old[2] if old and old[0] == exe and used >= old[2] else 0
         key = "Chel" if pid in chel else exe.lower()
-        one = apps.setdefault(key, App("Chel" if pid in chel else named(exe, path), path, 0, 0))
+        if key not in apps:
+            apps[key] = App("Chel" if pid in chel else named(exe, path), path, 0, 0)
+        one = apps[key]
         one.cpu += spent
         one.memory += memory
     for one in apps.values():
@@ -98,9 +103,10 @@ def group(before, after, seconds, cores, chel):
 # The warning next to her eyes
 
 def reset():
-    global last
-    high.update(CPU=0, Memory=0)
-    last = None
+    global last, last_at
+    high_since.update(CPU=None, Memory=None)
+    said.update(CPU=None, Memory=None)
+    last = last_at = None
 
 
 def percents(reading):
@@ -108,24 +114,30 @@ def percents(reading):
     return {"CPU": reading.cpu, "Memory": memory}
 
 
-def take(reading):
-    """Count the high reads in a row."""
-    global last
-    last = reading
+def take(reading, at=None):
+    """Note since when the CPU and memory have been high. A read without a number changes nothing; a long gap starts again."""
+    global last, last_at
+    at = time.monotonic() if at is None else at
+    if last_at is not None and at - last_at > STALE:
+        high_since.update(CPU=None, Memory=None)
     for kind, percent in percents(reading).items():
-        high[kind] = high[kind] + 1 if percent is not None and percent >= LINE else 0
+        if percent is None:
+            continue
+        said[kind] = percent
+        high_since[kind] = (high_since[kind] if high_since[kind] is not None else at) if percent >= LINE else None
+    last, last_at = reading, at
 
 
-def look():
-    """The warning: "CPU 94% · Chrome", or None."""
-    if not last:
+def look(at=None):
+    """The warning: "CPU 94% · Chrome", or None. Never from a reading older than a minute."""
+    at = time.monotonic() if at is None else at
+    if not last or at - last_at > STALE:
         return None
-    now = percents(last)
-    kinds = [kind for kind in high if high[kind] >= READS]
+    kinds = [kind for kind, since in high_since.items() if since is not None and last_at - since >= LASTS]
     if not kinds:
         return None
-    kind = max(kinds, key=lambda one: now[one])
-    words = f"{kind} {now[kind]:.0f}%"
+    kind = max(kinds, key=lambda one: said[one])
+    words = f"{kind} {said[kind]:.0f}%"
     if last.apps:
         busiest = last.apps[0] if kind == "CPU" else max(last.apps, key=lambda one: one.memory)
         words += f" · {busiest.name}"
@@ -177,15 +189,21 @@ def line(reading):
 
 kernel = ctypes.WinDLL("kernel32")
 kernel.OpenProcess.restype = ctypes.c_void_p
-kernel.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
 version = ctypes.WinDLL("version")
+ntdll = ctypes.WinDLL("ntdll")
+ntdll.NtQuerySystemInformation.restype = ctypes.c_long
 pdh = ctypes.WinDLL("pdh")
 
 
-class Entry(ctypes.Structure):  # PROCESSENTRY32W
-    _fields_ = [("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("pid", wintypes.DWORD), ("heap", ctypes.c_size_t),
-                ("module", wintypes.DWORD), ("threads", wintypes.DWORD), ("parent", wintypes.DWORD),
-                ("priority", ctypes.c_long), ("flags", wintypes.DWORD), ("exe", ctypes.c_wchar * 260)]
+class ProcessInfo(ctypes.Structure):  # the start of SYSTEM_PROCESS_INFORMATION, 64-bit
+    _fields_ = [("next", ctypes.c_ulong), ("threads", ctypes.c_ulong), ("private", ctypes.c_longlong),
+                ("faults", ctypes.c_ulong), ("most_threads", ctypes.c_ulong), ("cycles", ctypes.c_ulonglong),
+                ("created", ctypes.c_longlong), ("user", ctypes.c_longlong), ("kernel", ctypes.c_longlong),
+                ("name_length", ctypes.c_ushort), ("name_room", ctypes.c_ushort), ("name", ctypes.c_void_p),
+                ("priority", ctypes.c_long), ("pid", ctypes.c_void_p), ("parent", ctypes.c_void_p),
+                ("handles", ctypes.c_ulong), ("session", ctypes.c_ulong), ("key", ctypes.c_size_t),
+                ("most_virtual", ctypes.c_size_t), ("virtual", ctypes.c_size_t), ("page_faults", ctypes.c_ulong),
+                ("most_working_set", ctypes.c_size_t), ("working_set", ctypes.c_size_t)]
 
 
 class MemoryStatus(ctypes.Structure):  # MEMORYSTATUSEX
@@ -249,32 +267,48 @@ def description(path):
     return found
 
 
-def programs():
-    """pid -> (exe, path, CPU seconds, memory GB) for every program Windows lets her look at."""
-    found = {}
-    snapshot = kernel.CreateToolhelp32Snapshot(2, 0)  # the processes
-    if not snapshot or snapshot == ctypes.c_void_p(-1).value:
-        return found
+paths = {}  # (pid, when it started) -> its exe's path, read once per program
+
+
+def path_of(pid):
+    room, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+    handle = kernel.OpenProcess(0x1000, False, pid)  # only to look at it
+    if not handle:
+        return ""
     try:
-        entry = Entry()
-        entry.size = ctypes.sizeof(Entry)
-        more = kernel.Process32FirstW(ctypes.c_void_p(snapshot), ctypes.byref(entry))
-        while more:
-            pid, exe = entry.pid, entry.exe
-            if handle := kernel.OpenProcess(0x1000, False, pid):  # only to look at it
-                handle = ctypes.c_void_p(handle)
-                made, ended, spent_kernel, spent_user = (wintypes.FILETIME() for _ in range(4))
-                if kernel.GetProcessTimes(handle, ctypes.byref(made), ctypes.byref(ended), ctypes.byref(spent_kernel),
-                                          ctypes.byref(spent_user)):
-                    room, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
-                    path = room.value if kernel.QueryFullProcessImageNameW(handle, 0, room, ctypes.byref(size)) else ""
-                    held = usage.Memory(ctypes.sizeof(usage.Memory))
-                    used = held.now / GB if kernel.K32GetProcessMemoryInfo(handle, ctypes.byref(held), held.size) else 0
-                    found[pid] = (exe, path, seconds(spent_kernel) + seconds(spent_user), used)
-                kernel.CloseHandle(handle)
-            more = kernel.Process32NextW(ctypes.c_void_p(snapshot), ctypes.byref(entry))
+        return room.value if kernel.QueryFullProcessImageNameW(ctypes.c_void_p(handle), 0, room, ctypes.byref(size)) else ""
     finally:
-        kernel.CloseHandle(ctypes.c_void_p(snapshot))
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+
+
+def programs():
+    """pid -> (exe, path, CPU seconds, memory GB) for every program, from one call to Windows (like Task Manager).
+    A pid that was reused counts as a new program, because its start time is part of the path's key."""
+    size = ctypes.c_ulong(1 << 20)
+    while True:
+        room = ctypes.create_string_buffer(size.value)
+        status = ntdll.NtQuerySystemInformation(5, room, size, ctypes.byref(size))  # SystemProcessInformation
+        if status != 0xC0000004 - (1 << 32):  # not "too small"
+            break
+        size.value += 1 << 16
+    found, alive = {}, set()
+    if status:
+        return found
+    at = 0
+    while True:
+        one = ProcessInfo.from_buffer(room, at)
+        pid = one.pid or 0
+        exe = ctypes.wstring_at(one.name, one.name_length // 2) if one.name else ("Idle" if pid == 0 else "")
+        key = pid, one.created
+        alive.add(key)
+        if key not in paths:
+            paths[key] = path_of(pid) if pid > 4 else ""
+        found[pid] = (exe, paths[key], (one.kernel + one.user) / 1e7, one.working_set / GB)
+        if not one.next:
+            break
+        at += one.next
+    for gone in set(paths) - alive:
+        del paths[gone]
     return found
 
 
@@ -421,6 +455,18 @@ def now():
     return latest if latest and time.monotonic() - latest_at < STALE else None
 
 
+def fresh(wait=1.5):
+    """The last reading, or one read now (at most wait seconds) when there is none: for her note."""
+    global once
+    if (reading := now()) is not None:
+        return reading
+    read_done.clear()
+    once = True
+    wake.set()
+    read_done.wait(wait)
+    return now()
+
+
 def watch(open):
     """The window says whether the System tab is open. Opening it reads at once."""
     global tab_open
@@ -436,12 +482,12 @@ def problem(text):
 
 
 def run():
-    global latest, latest_at
+    global latest, latest_at, once
     import settings
     reader = None
     while True:
         wait = pause(tab_open, settings.values.get("system warnings", True))
-        if wait is None:
+        if wait is None and not once:
             wake.wait()
             wake.clear()
             continue
@@ -452,6 +498,10 @@ def run():
             take(latest)
         except Exception as error:  # a broken read must not stop the thread
             problem(f"{type(error).__name__}: {error}")
+        once = False
+        read_done.set()
+        if wait is None:
+            continue
         wake.wait(wait)
         wake.clear()
 

@@ -4,6 +4,7 @@ system.py reads the PC, system_view.py and systeming.py show it."""
 from PySide6.QtWidgets import QWidget
 
 import settings
+import system
 from looks import Card, Row, Switch, page
 from settings import SETTINGS, values
 
@@ -48,3 +49,6 @@ class SystemPage(QWidget):
     def change(self, key, on):
         values[key] = on
         settings.save()
+        if key == "system warnings":
+            system.reset()  # an old warning doesn't come back
+            system.wake.set()  # the reader may be waiting for this
