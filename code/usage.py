@@ -82,6 +82,12 @@ def video(programs):
         pdh.PdhCloseQuery(query)
 
 
+def share():
+    """Her own (RAM GB, video card GB or None), read now. For the system monitor, which has its own thread."""
+    programs = [os.getpid(), *leash.programs()]
+    return ram(programs), video(programs)
+
+
 def look():
     global now, busy
     try:
