@@ -226,15 +226,19 @@ class SystemView(QWidget):
             p.drawText(QRectF(MEMORY_X, y, 64, ROW_HIGH), Qt.AlignLeft | Qt.AlignVCenter, f"{one.memory:.1f} GB")
             y += ROW_HIGH
 
+    def eye_size(self):
+        """Her little eyes: open while her AI is awake, two short lines while it sleeps."""
+        return (6, 10) if self.reading and self.reading.awake else (6, 2)
+
     def draw_chel(self, p):
         """Her own share, under the rings: her eyes and her name, the numbers under them."""
         p.setPen(Qt.NoPen)
         p.setBrush(TRACK)
         p.drawRect(QRectF(0, CHEL_TOP - 8, LEFT, 1))  # a thin line above her
         p.setBrush(EYES)
-        middle = CHEL_TOP + 11
+        middle, (wide, high) = CHEL_TOP + 11, self.eye_size()
         for x in (2, 10):  # her two eyes, small
-            p.drawRoundedRect(QRectF(x, middle - 5, 6, 10), 3, 3)
+            p.drawRoundedRect(QRectF(x, middle - high / 2, wide, high), min(wide, high) / 2, min(wide, high) / 2)
         p.setFont(font(13, QFont.DemiBold))
         p.setPen(TEXT)
         p.drawText(QRectF(26, CHEL_TOP, 60, 22), Qt.AlignLeft | Qt.AlignVCenter, "Chel")

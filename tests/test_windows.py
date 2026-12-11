@@ -872,6 +872,7 @@ def system_tab():
         assert 34 < view.shown["cpu"] < 94, view.shown
         view.move_on(1)
         assert view.shown["cpu"] == 94
+        assert view.eye_size() == (6, 10)  # awake: open
         assert "CPU 94%" in view.text()
 
         # Colours: blue, amber from 80, red from 90, grey without a number
@@ -885,6 +886,7 @@ def system_tab():
         shown = view.text()
         assert "GPU \u2013" in shown and "GPU memory \u2013" in shown, shown
         assert "Chel  0.3 GB RAM · AI asleep" in shown, shown
+        assert view.eye_size() == (6, 2)  # asleep: her little eyes are closed, two short lines (Umar, 11 December)
 
         # A picture, drawn off screen, for Umar
         now[0] = sample
