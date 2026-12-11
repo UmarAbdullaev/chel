@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QMessageBox, QScrollArea
 import parts
 import settings
 import startup
-from looks import Card, button, size, text
+from looks import ItemCard as Card, button, size, text
 from settings import values
 
 EVERY = 300  # milliseconds between two looks at what changed, only while the page is shown or a setup downloads

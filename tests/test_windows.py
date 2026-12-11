@@ -291,7 +291,30 @@ def island_music():
     settings.values["hides"] = 0
 
 
-for test in (pages, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def kit():
+    """The parts every page is made of (the redesign, 11 December)."""
+    import looks
+    from PySide6.QtWidgets import QFrame
+    switch = looks.Switch("Body")
+    seen = []
+    switch.toggled.connect(seen.append)
+    assert not switch.isChecked() and switch.accessibleName() == "Body"
+    switch.click()
+    assert switch.isChecked() and seen == [True]
+    switch.setFocus()
+    QTest.keyClick(switch, Qt.Key_Space)
+    assert not switch.isChecked()
+    card = looks.Card(looks.Row("A"), looks.Row("B", "about B", looks.Switch("B")))
+    assert len([one for one in card.findChildren(QFrame) if one.objectName() == "line"]) == 1
+    card.add(looks.Row("C"))
+    assert len([one for one in card.findChildren(QFrame) if one.objectName() == "line"]) == 2
+    assert looks.button("Use", lambda: None, main=True).objectName() == "main"
+    assert looks.button("Delete", lambda: None).objectName() == ""
+    group = looks.Group("Look", card)
+    assert group.title.text() == "Look"
+
+
+for test in (pages, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")
