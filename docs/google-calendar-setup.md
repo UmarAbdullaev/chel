@@ -34,7 +34,9 @@ Chel only reads your calendar. She never adds, changes or deletes events. You do
 
 ## The 7 days
 
-While your app's **Publishing status** is **Testing**, Google ends the sign-in after 7 days and the Calendar page says "Sign in again". To stop that: **Audience** → **Publish app** → **Confirm**. Nothing changes for you except that the warning stays at sign-in. Google's review only matters if you give Chel to other people.
+While your app's **Publishing status** is **Testing**, Google ends the sign-in after 7 days, and the Calendar page says "Google ended the sign-in. Sign in again." Click **Sign in with Google** again; it takes a few seconds.
+
+Google only lets you switch to **In production** after the **Branding** page has a home page and a privacy policy on a website you own (an "authorized domain"). Chel has no website, so it stays in Testing for now (11 December).
 
 ## Signing out
 
