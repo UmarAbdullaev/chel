@@ -41,6 +41,11 @@ assert sum(orange(image, x, y) for x in range(32) for y in range(32)) > 120  # r
 # Rays: between two rays, near the edge, there is nothing
 assert any(image.pixelColor(x, y).alpha() == 0 for x in range(4, 28) for y in range(4, 28))
 
+# It is the real spark from claude_icon.png, tinted orange: its long upper-left ray is there
+assert spark.PICTURE.name == "claude_icon.png" and spark.PICTURE.exists()
+big = drawn(lambda p: spark.draw(p, QRectF(0, 0, 300, 300)), 300)
+assert orange(big, 80, 85) and orange(big, 100, 40) and orange(big, 150, 150) and big.pixelColor(20, 280).alpha() == 0
+
 # icon(): the spark for SPARK, otherwise the font letter as before
 image = drawn(lambda p: spark.icon(p, QRectF(0, 0, 32, 32), spark.SPARK, QColor("#ffffff")))
 assert orange(image, 16, 16)
