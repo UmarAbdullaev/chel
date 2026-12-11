@@ -52,6 +52,7 @@ mine = ""  # his email: the id of his primary calendar
 wanted = set()  # first days of months the tab wants read
 lock = threading.Lock()
 started = False
+fresh = False  # he just signed in: read at once
 said = set()  # the problems already in her log, each only once
 
 
@@ -170,6 +171,25 @@ def want(month):
         wanted.add(month)
 
 
+def signed_in_again():
+    """He signed in (again) in settings: read at once."""
+    global fresh, problem
+    problem, fresh = "", True
+
+
+def forget():
+    """He signed out: forget his events and email here and in calendar.json."""
+    global events, read_at, mine
+    with lock:
+        events, read_at, mine = [], 0.0, ""
+        extra.clear()
+    wanted.clear()
+    try:
+        FILE.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def note_problem(kind, error):
     global problem
     problem = kind
@@ -183,10 +203,10 @@ def round_(now):
     global events, read_at, problem
     try:
         for month in sorted(wanted):
+            wanted.discard(month)  # tried once; the tab asks again when he goes there again
             got = read(month, add_months(month, 1), now)
             with lock:
                 extra[month] = got
-            wanted.discard(month)
         got = read(*months_around(date.today()), now)
     except google_signin.SignedOut as error:
         note_problem("signed out", error)
@@ -194,8 +214,11 @@ def round_(now):
     except (OSError, ValueError) as error:  # no internet, or Google answered something odd
         note_problem("offline", error)
         return False
+    first, last = months_around(date.today())
     with lock:
         events, read_at = got, time.time()
+        for month in [one for one in extra if first <= one < last]:
+            del extra[month]  # read with the usual range now: it would show twice
     problem = ""
     said.clear()
     try:
@@ -214,13 +237,15 @@ def start():
 
 
 def watch():
+    global fresh
     last_read, last_check = 0.0, time.time()
     while True:
         try:
             now = time.time()
             slept = now - last_check > JUMP
             last_check = now
-            if google_signin.signed_in() and (now - last_read >= EVERY or slept or wanted or problem == "signed out"):
+            if google_signin.signed_in() and (now - last_read >= EVERY or slept or wanted or fresh or problem == "signed out"):
+                fresh = False
                 round_(now)
                 last_read = now
         except Exception as error:  # never stop looking
@@ -231,8 +256,9 @@ def watch():
 # ---------- What's on a day ----------
 
 def everything():
+    first, last = months_around(date.today())
     with lock:
-        return events + [one for month in extra.values() for one in month]
+        return events + [one for month, found in extra.items() if not first <= month < last for one in found]
 
 
 def touches(one, day):
@@ -259,6 +285,13 @@ def busy_days(first, last):
 
 
 def soon(now):
+    try:
+        return soon_now(now)
+    except Exception:  # never stop her frame loop over the calendar
+        return None
+
+
+def soon_now(now):
     """What shows next to her eyes: (title, "8 min") for the next event within 15 minutes, else (title, "now") for one
     that started less than 5 minutes ago, else None. Never all-day events."""
     timed = [one for one in everything() if not one.all_day]

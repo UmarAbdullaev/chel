@@ -639,7 +639,7 @@ def calendar_tab():
                          {"kind": "timer", "what": "", "long": 60, "at": "2026-12-11T14:40:00", "set": ""}]
         view = CalendarView(clock=lambda: now)
         assert view.there()
-        assert view.clock.text() == "14:32  Friday 11 December · Week 50", view.clock.text()
+        assert view.clock.text() == "14:32  Friday 11 December", view.clock.text()
         days = view.days()
         assert len(days) == 42 and days[0][0] == date(2026, 11, 30) and days[0][3]  # Monday first, November faint
         today = [one for one in days if one[1]]
@@ -649,6 +649,10 @@ def calendar_tab():
         assert view.lines() == [("15:00", "Standup", False), ("18:00", "call mum", True),
                                 ("all day", "Trip", False), ("10:00", "Dentist", False)], view.lines()  # 9:00 is over, no timer
         assert view.note.isHidden() and view.more.isHidden()
+        assert view.clock.isHidden() and not view.list.isHidden()  # something on: the day, not the clock
+        assert view.wanted_width() == 546 and island.panel_width() == 308
+        island.show_tab("calendar")
+        assert island.panel_width() == 546
         view.pick(date(2026, 12, 12))
         assert view.picked == date(2026, 12, 12) and [title for _, title, _ in view.lines()] == ["Trip", "Dentist"]
         view.pick(date(2026, 12, 12))
@@ -661,16 +665,28 @@ def calendar_tab():
         google_calendar.events += [E(f"Thing {n}", datetime(2026, 12, 11, 16, n), datetime(2026, 12, 11, 17), False, "", "")
                                    for n in range(5)]
         view.move_on(0)
-        assert len(view.lines()) == 6 and view.more.text() == "+3 more" and not view.more.isHidden(), view.more.text()
+        assert len(view.lines()) == 5 and view.more.text() == "+4 more" and not view.more.isHidden(), view.more.text()
         google_calendar.read_at = now.timestamp() - 40 * 60
         view.move_on(0)
         assert view.note.text() == "As of 13:52" and not view.note.isHidden(), view.note.text()
+        later = view.now
+        view.now = lambda: datetime(2026, 12, 11, 15, 10)
+        view.move_on(0)
+        assert ("now", "Standup", False) in view.lines(), view.lines()  # fits the narrow time column
+        view.now = lambda: 1 / 0  # a broken clock: one log line, she keeps going
+        view.move_on(0)
+        view.move_on(0)
+        assert view.broken
+        view.now = later
         google_signin.signed_in = lambda: False
         google_calendar.events = []
         view.move_on(0)
         assert view.lines() == [("18:00", "call mum", True)] and view.note.text() == "Connect Google Calendar in settings"
+        alarms.alarms = []
+        view.move_on(0)
+        assert view.lines() == [] and not view.clock.isHidden() and view.list.isHidden()  # nothing on: the time and date
         view.resize(view.sizeHint())
-        assert view.grab().width() == 308
+        assert view.grab().width() == 546
     finally:
         (google_calendar.events, google_calendar.read_at, google_calendar.want, google_signin.signed_in,
          alarms.alarms) = real
@@ -679,6 +695,7 @@ def calendar_tab():
 
 def calendar_page():
     """The Calendar page: two switches, the client file, the Google sign-in (with a made-up Google)."""
+    from datetime import datetime
     import looks
     real = (google_signin.client, google_signin.take_client_file, google_signin.sign_in, google_signin.sign_out,
             google_signin.signed_in, google_calendar.mine)
@@ -701,8 +718,16 @@ def calendar_page():
         state["signed"] = True
         page.refresh()
         assert page.who.text() == "Signed in as umar@example.com" and page.sign.text() == "Sign out"
+        google_calendar.events = [google_calendar.Event("Old", datetime.now(), datetime.now(), False, "", "")]
         page.sign.click()
-        assert state["calls"] == ["out"] and page.sign.text() == "Sign in with Google"
+        import time
+        for _ in range(50):
+            if state["calls"]:
+                break
+            time.sleep(.02)
+        assert state["calls"] == ["out"] and google_calendar.events == []  # signed out in a thread, his events forgotten
+        page.refresh()
+        assert page.sign.text() == "Sign in with Google"
         page.signed("denied")
         assert page.who.text() == "Couldn't sign in: denied.", page.who.text()
         page.switches["calendar beside"].click()

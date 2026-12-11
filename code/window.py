@@ -35,6 +35,7 @@ from tabs import HIGH as TABS_HIGH, Tabs
 from talk import Bottom, Talk
 
 CLOSED, OPEN = 90, 620  # how high the window is
+PANEL_WIDE = 308  # pixels, the tabs inside her when she's open (the Calendar is wider)
 OPEN_AFTER = .22  # seconds the mouse has to be on her until she opens
 CLOSE_AFTER = .06  # the same for closing
 STAY_OPEN = 8  # seconds she stays open after you clicked "Open" on her icon next to the clock, until the mouse is on her
@@ -136,7 +137,7 @@ class Window(Acting, QWidget):
 
     def make_panel(self):
         self.panel = QWidget(self)
-        self.panel.setFixedWidth(308)
+        self.panel.setFixedWidth(PANEL_WIDE)
         self.fade = QGraphicsOpacityEffect(self.panel)
         self.panel.setGraphicsEffect(self.fade)
         self.panel.hide()
@@ -164,6 +165,11 @@ class Window(Acting, QWidget):
         return (["talk"] + (["music"] if self.music.there() else [])
                 + (["claude"] if values["claude"] and self.claude.there() else [])
                 + (["calendar"] if values["calendar"] else []))
+
+    def panel_width(self):
+        """How wide the open tab wants her: 308 pixels, or wider for the Calendar (two sides, like the reference)."""
+        view = self.views[self.view]
+        return view.wanted_width() if hasattr(view, "wanted_width") else PANEL_WIDE
 
     def show_tab(self, name):
         names = self.tabs_now()
@@ -377,7 +383,7 @@ class Window(Acting, QWidget):
             floats = values["floating"]
             high = (AROUND_NAPPING if face.napping else AROUND) + self.views[self.view].wanted_height(face.napping)
             high += TABS_HIGH + GAP if len(names) > 1 else 0
-            size = 340, high, 32 if floats else 26, 30, 28 if face.napping else 50
+            size = self.panel_width() + 32, high, 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False
             chime.play("dropped")
@@ -425,8 +431,9 @@ class Window(Acting, QWidget):
             panel.hide()
             return
         self.views[self.view].move_on(dt)
+        panel.setFixedWidth(self.panel_width())
         panel.setFixedHeight(panel.layout().sizeHint().height())
-        panel.move(round(n["x"] - 154), round(n["y"] + n["h"] - 14 - panel.height()))
+        panel.move(round(n["x"] - panel.width() / 2), round(n["y"] + n["h"] - 14 - panel.height()))
         self.fade.setEnabled(seen < .99)
         self.fade.setOpacity(seen)
         panel.show()

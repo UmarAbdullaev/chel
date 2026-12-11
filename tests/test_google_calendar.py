@@ -131,6 +131,28 @@ gc.round_(0)
 assert date(2027, 6, 1) in gc.extra and not gc.wanted
 assert not any(word in " ".join(written) for word in ("Standup", "Trip", "Room 4", "Late call"))
 
+# A far month that can't be read isn't tried again and again
+gc.read = offline
+gc.want(date(2027, 8, 1))
+gc.round_(0)
+assert date(2027, 8, 1) not in gc.wanted
+gc.read = real_read
+# A far month that is now in the usual range isn't shown twice
+gc.extra[gc.months_around(date.today())[0]] = [gc.Event("Twice", datetime(2026, 1, 1), datetime(2026, 1, 1, 1), False, "", "")]
+assert "Twice" not in [one.title for one in gc.everything()]
+gc.round_(0)
+assert gc.months_around(date.today())[0] not in gc.extra
+# Signing in again reads at once; signing out forgets his events and email
+gc.problem = "signed out"
+gc.signed_in_again()
+assert gc.fresh and gc.problem == ""
+gc.save()
+gc.forget()
+assert gc.events == [] and gc.mine == "" and gc.read_at == 0 and not gc.FILE.exists()
+# soon() never stops her frame loop
+gc.events = [gc.Event("Bad", "not a time", "x", False, "", "")]
+assert gc.soon(datetime(2026, 12, 11, 14)) is None
+
 # ---------- Days, soon, and her note ----------
 gc.extra.clear()
 standup = gc.Event("Standup", datetime(2026, 12, 11, 15), datetime(2026, 12, 11, 16), False, "", "")

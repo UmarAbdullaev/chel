@@ -7,16 +7,20 @@ from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 import alarms
 import google_calendar
 import google_signin
+import log
 from island import font
 from tabs import icon_font
 from talk import WIDE
 
-MOST = 6  # lines in the list, then "+3 more"
+MOST = 5  # lines in the list, then "+3 more"
+LEFT = 220  # pixels, the left side: the day's things, or the clock
+GAP = 18  # pixels between the left side and the month
+WIDTH = LEFT + GAP + WIDE  # the whole tab, wider than the others, like the reference
 CELL_HIGH = 26  # pixels, one day in the month
 LINE_HIGH = 34  # pixels, one thing in the list
 TEXT, FAINT, FAINTER = QColor("#ffffff"), QColor("#8e8e93"), QColor("#48484a")
@@ -30,7 +34,77 @@ def first_of(day):
 
 
 def week_words(now):
-    return f"{now:%H:%M}  {now:%A} {now.day} {now:%B} · Week {now.isocalendar().week}"
+    return f"{now:%H:%M}  {now:%A} {now.day} {now:%B}"
+
+
+def short(when):
+    """The time for the tab's narrow column: "now (until 16:00)" is "now", "until 01:00" is "– 01:00"."""
+    return "now" if when.startswith("now") else when.replace("until", "–")
+
+
+class Clock(QWidget):
+    """The left side when nothing is on: the time big, its seconds faint, and the date."""
+
+    def __init__(self):
+        super().__init__()
+        self.now = datetime.now()
+        self.setFixedSize(LEFT, 130)
+
+    def show_time(self, now):
+        if now.replace(microsecond=0) != self.now.replace(microsecond=0):
+            self.now = now
+            self.update()
+
+    def text(self):
+        return week_words(self.now)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        now = self.now
+        big = font(46, QFont.Bold)
+        p.setFont(big)
+        p.setPen(TEXT)
+        time_text = f"{now:%H:%M}"
+        wide = p.fontMetrics().horizontalAdvance(time_text)
+        p.drawText(QRectF(4, 18, LEFT, 60), Qt.AlignLeft | Qt.AlignBottom, time_text)
+        p.setFont(font(16, QFont.DemiBold))
+        p.setPen(FAINTER)
+        p.drawText(QRectF(4 + wide + 4, 18, 40, 54), Qt.AlignLeft | Qt.AlignBottom, f"{now:%S}")
+        p.setFont(font(15, QFont.DemiBold))
+        p.setPen(FAINT)
+        p.drawText(QRectF(4, 82, LEFT, 24), Qt.AlignLeft | Qt.AlignVCenter, f"{now:%A}, {now.day} {now:%B}")
+        p.end()
+
+
+class Arrow(QWidget):
+    """‹ or ›: a month back or ahead. Drawn here, so the settings' button style can't squeeze it."""
+
+    def __init__(self, letter, words, do):
+        super().__init__()
+        self.letter, self.do, self.hover = letter, do, False
+        self.setFixedSize(28, 24)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAccessibleName(words)
+        self.setToolTip(words)
+
+    def enterEvent(self, _):
+        self.hover = True
+        self.update()
+
+    def leaveEvent(self, _):
+        self.hover = False
+        self.update()
+
+    def mousePressEvent(self, _):
+        self.do()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setPen(TEXT if self.hover else FAINT)
+        p.setFont(icon_font())
+        p.drawText(self.rect(), Qt.AlignCenter, self.letter)
+        p.end()
 
 
 class Month(QWidget):
@@ -85,7 +159,7 @@ class Lines(QWidget):
     def __init__(self):
         super().__init__()
         self.shown = []
-        self.setFixedWidth(WIDE)
+        self.setFixedWidth(LEFT)
 
     def show_lines(self, shown):
         self.shown = shown
@@ -100,7 +174,7 @@ class Lines(QWidget):
             if kind == "head":
                 p.setPen(FAINT)
                 p.setFont(font(11, QFont.DemiBold))
-                p.drawText(QRectF(10, y, WIDE - 20, 22), Qt.AlignLeft | Qt.AlignBottom, rest[0])
+                p.drawText(QRectF(4, y, LEFT - 8, 22), Qt.AlignLeft | Qt.AlignBottom, rest[0])
                 y += 22
                 continue
             when, title, mine, colour, place = rest
@@ -117,7 +191,7 @@ class Lines(QWidget):
             p.drawText(QRectF(24, y, 64, LINE_HIGH), Qt.AlignLeft | Qt.AlignVCenter, when)
             p.setPen(TEXT)
             p.setFont(font(13, QFont.DemiBold))
-            room = WIDE - 100
+            room = LEFT - 92
             top = QRectF(92, y + (2 if place else 0), room, LINE_HIGH / 2 + 6 if place else LINE_HIGH)
             p.drawText(top, Qt.AlignLeft | (Qt.AlignBottom if place else Qt.AlignVCenter),
                        p.fontMetrics().elidedText(title, Qt.ElideRight, room))
@@ -134,25 +208,17 @@ class CalendarView(QWidget):
     def __init__(self, clock=datetime.now):
         super().__init__()
         self.now = clock
-        self.setFixedWidth(WIDE)
+        self.setFixedWidth(WIDTH)
         self.month = first_of(self.now().date())
         self.picked = None
-        self.clock = QLabel()
-        self.clock.setFont(font(14))
-        self.clock.setStyleSheet("color: #ffffff;")
+        self.clock = Clock()
         self.title = QLabel()
         self.title.setFont(font(13, QFont.DemiBold))
         self.title.setStyleSheet("color: #ffffff;")
-        self.back, self.ahead = QPushButton("‹"), QPushButton("›")
-        for made, do, words in ((self.back, self.previous, "Last month"), (self.ahead, self.next, "Next month")):
-            made.setFlat(True)
-            made.setFixedSize(26, 22)
-            made.setCursor(Qt.PointingHandCursor)
-            made.setStyleSheet("color: #8e8e93; font-size: 16px; border: none;")
-            made.setAccessibleName(words)
-            made.clicked.connect(do)
+        self.back = Arrow("\ue76b", "Last month", self.previous)
+        self.ahead = Arrow("\ue76c", "Next month", self.next)
         head = QHBoxLayout(spacing=0)
-        head.setContentsMargins(10, 0, 4, 0)
+        head.setContentsMargins(10, 0, 0, 0)
         head.addWidget(self.title)
         head.addStretch()
         head.addWidget(self.back)
@@ -163,20 +229,27 @@ class CalendarView(QWidget):
         for label in (self.more, self.note):
             label.setFont(font(12))
             label.setStyleSheet("color: #8e8e93;")
-            label.setAlignment(Qt.AlignCenter)
+            label.setWordWrap(True)
+            label.setFixedWidth(LEFT)
             label.hide()
-        column = QVBoxLayout(self, spacing=4)
-        column.setContentsMargins(0, 0, 0, 0)
-        clock_row = QHBoxLayout()
-        clock_row.setContentsMargins(10, 0, 10, 2)
-        clock_row.addWidget(self.clock)
-        column.addLayout(clock_row)
-        column.addLayout(head)
-        column.addWidget(self.grid)
-        column.addWidget(self.list)
-        column.addWidget(self.more)
-        column.addWidget(self.note)
+        left = QVBoxLayout(spacing=4)
+        left.setContentsMargins(0, 0, 0, 0)
+        left.addWidget(self.clock)
+        left.addWidget(self.list)
+        left.addWidget(self.more)
+        left.addWidget(self.note)
+        left.addStretch()
+        right = QVBoxLayout(spacing=4)
+        right.setContentsMargins(0, 0, 0, 0)
+        right.addLayout(head)
+        right.addWidget(self.grid)
+        right.addStretch()
+        both = QHBoxLayout(self, spacing=GAP)
+        both.setContentsMargins(0, 0, 0, 0)
+        both.addLayout(left)
+        both.addLayout(right)
         self.shown_lines = []
+        self.broken = False
         self.move_on(0)
 
     def there(self):
@@ -186,8 +259,11 @@ class CalendarView(QWidget):
     def wanted_height(self, napping):
         return self.sizeHint().height()
 
+    def wanted_width(self):
+        return WIDTH
+
     def sizeHint(self):
-        return QSize(WIDE, self.layout().sizeHint().height())
+        return QSize(WIDTH, self.layout().sizeHint().height())
 
     # ---------- The month ----------
 
@@ -236,7 +312,7 @@ class CalendarView(QWidget):
 
     def things(self, day, now):
         """("thing", when, title, mine, colour, place) for that day, in time order. Places only for a picked day."""
-        found = [((0, one.start) if one.all_day else (1, one.start), google_calendar.when(one, day, now),
+        found = [((0, one.start) if one.all_day else (1, one.start), short(google_calendar.when(one, day, now)),
                   google_calendar.cut(one.title), False, one.colour, one.place if self.picked else "")
                  for one in google_calendar.on(day, now)]
         found += [((1, at), f"{at:%H:%M}", google_calendar.cut(what), True, "", "")
@@ -248,8 +324,16 @@ class CalendarView(QWidget):
         return [tuple(one[1:4]) for one in self.shown_lines if one[0] == "thing"]
 
     def move_on(self, dt):
+        try:
+            self.show_now()
+        except Exception as error:  # never stop her: one log line, the tab keeps what it had
+            if not self.broken:
+                self.broken = True
+                log.write(f"calendar tab: {type(error).__name__}: {error}")
+
+    def show_now(self):
         now = self.now()
-        self.clock.setText(week_words(now))
+        self.clock.show_time(now)
         self.title.setText(f"{self.month:%B %Y}")
         today = now.date()
         days = [self.picked] if self.picked else [today, today + timedelta(1)]
@@ -267,6 +351,8 @@ class CalendarView(QWidget):
             shown.append(("head", "Nothing that day"))
         self.shown_lines = shown
         self.list.show_lines(shown)
+        self.list.setVisible(bool(shown))
+        self.clock.setVisible(not shown)  # nothing on today or tomorrow: the time and date, like the reference
         self.more.setText(f"+{left} more" if left else "")
         self.more.setVisible(left > 0)
         note = self.note_words(now)

@@ -98,7 +98,8 @@ class CalendarPage(QWidget):
 
     def sign_in_or_out(self):
         if google_signin.signed_in():
-            google_signin.sign_out()
+            google_calendar.forget()
+            threading.Thread(target=google_signin.sign_out, daemon=True, name="google sign-out").start()
             self.refresh()
             return
         self.waiting, self.why = True, ""
@@ -109,5 +110,5 @@ class CalendarPage(QWidget):
     def signed(self, why):
         self.waiting, self.why = False, why
         if not why:
-            google_calendar.problem = ""
+            google_calendar.signed_in_again()
         self.refresh()

@@ -202,13 +202,13 @@ def token(now):
 def sign_out():
     """Ask Google to end the sign-in (if it can't be reached, never mind), and forget it here."""
     global access
-    with keeping:
+    with keeping:  # forgotten here at once; Google is told afterwards, so a slow network holds nobody up
         refresh = vault.load(VAULT)
-        if refresh:
-            try:
-                post(REVOKE, {"token": refresh})
-            except (OSError, ValueError):
-                pass
         vault.forget(VAULT)
         access = ""
+    if refresh:
+        try:
+            post(REVOKE, {"token": refresh})
+        except (OSError, ValueError):
+            pass
     log.write("Google: signed out")
