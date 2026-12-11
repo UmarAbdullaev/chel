@@ -63,6 +63,8 @@ class ChelPage(QWidget):
         rows.setColumnStretch(1, 1)
         self.controls = {}
         for key, (name, _, _, slider) in SETTINGS.items():
+            if key in settings.PAGE:
+                continue
             if slider:
                 low, high, step, _ = slider
                 control = QSlider(Qt.Horizontal, minimum=0, maximum=(high - low) // step, pageStep=1)

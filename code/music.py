@@ -70,13 +70,19 @@ def clock(seconds):
     return f"{hours}:{rest // 60:02}:{rest % 60:02}" if hours else f"{rest // 60}:{rest % 60:02}"
 
 
+# After the line in her note. Without it the 4B brought up the song in 5 of 12 messages that weren't about it, with it in 1
+# (tests/test_song.py, 11 December). Approved by Umar. LFM3 still does it in half of them
+ONLY_ASKED = "Only bring up the music if they ask about it."
+
+
 def line(song):
     """The line about it in her note, see feelings.note(). Umar approved this wording on 11 December."""
     if not song:
         return ""
-    by = f" by {song.artist}" if song.artist else ""
+    title, artist = " ".join(song.title.split()), " ".join(song.artist.split())  # on one line, or her note would end early
+    by = f" by {artist}" if artist else ""
     at = f", at {clock(song.position)} of {clock(song.length)}" if song.length else ""
-    return f'{"Playing now" if song.playing else "Paused"}: "{song.title}"{by}, in {song.app}{at}.'
+    return f'{"Playing now" if song.playing else "Paused"}: "{title}"{by}, in {song.app}{at}.'
 
 
 def app_name(app_id):

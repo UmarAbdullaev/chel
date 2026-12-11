@@ -8,6 +8,7 @@ import threading
 import time
 from pathlib import Path
 
+import music
 import settings
 
 FILE = Path(__file__).parents[1] / "feelings.json"
@@ -163,8 +164,10 @@ def upset(now):
 
 
 def note(text, more=""):
-    """Put the time, her mood and more in front of your message."""
+    """Put the time, her mood, what plays and more in front of your message."""
     info, now = time.strftime(INFO), mood()
     if level(now)[0] != "normal":
         info += f" Your mood: {level(now)[0]}" + (f", because {saved["why"]}." if upset(now) else ".")
+    if song := music.line(music.now()):
+        info += f" {song} {music.ONLY_ASKED}"
     return f"({info}{more and ' ' + more})\n{text}"

@@ -874,6 +874,9 @@ Things noticed along the way, not built or tested. Each would need its own test 
 - [ ] More ideas from HeyyCzer/windows-dynamic-island (10 December), not picked for the upgrade (see "The upgrade" below), none tried:
   - A local web address that scripts can send messages to, which she shows or says (like their `/notify`).
   - Read out new WhatsApp/Teams messages. Windows only lets registered apps read notifications, and without paying for signing that needs Developer Mode.
+- [ ] LFM3 and the song: it brings the song up in half the messages, whatever the wording (11 December). Maybe put the song in her note only when your message is about music (song, music, track, playing, who sings...): no new wording, and nothing to bring up otherwise. Not tested.
+- [ ] Real bars for the music: listen to what the PC plays (WASAPI loopback, not in sounddevice) instead of made-up bars. Decided 11 December: not now.
+- [ ] The music a little quieter while she talks, and back after.
 - [ ] Qwen4-35B-A3B (official, Apache 2.0, out 3 December 2026), seen in a Telegram post on 10 December. A big mixture-of-experts model that uses only about 3B per word, so it could think much better than the 4B at a similar speed. The post's "LookAtMyQuant" build (shinmegamiboson) is not a fit: 5 days old, its own runtime instead of llama.cpp, tested only by its author on 263 questions, and it needs 14.7 GB on the card for the main version. Worth trying later: a normal GGUF from unsloth or bartowski in llama.cpp, with the experts on the processor (`--n-cpu-moe`), on the PC with 8 GB of video card and 32 GB of RAM. Not for the laptop light version. Untested: speed to the first word, RAM next to her voice, and the deciding test.
 
 ## The upgrade (discussing since 10 December)
@@ -899,6 +902,19 @@ Decided (10 December):
 
 Decided (11 December): one settings window called "Chel", with its pages in a list on the left: Chel (the preview, look, behaviour, voice, Reset, Quit), Memories and Components. Each page is its own file, so new tools can get a page later. The island keeps only the text, the input, Nap and a gear that opens the window. "Shy" and "Stays out for" are one slider, "Hides after": Never, or 2 to 30 seconds.
 Done (11 December): "Upgrade 1: Shy and Stays out for become one setting", "Upgrade 1: settings in one window", "Upgrade 2: each part of the island in its own file" (window.py: the window; acting.py: how she acts; talk.py: the talk view. A new tool is a new view file with wanted_height() and move_on()). Checked by hand by Umar (11 December): all works. Plan: `docs/superpowers/plans/2026-12-11-upgrade-1-2.md`.
+
+Now playing (11 December, design approved by Umar: `docs/superpowers/specs/2026-12-11-now-playing-design.md`, plan `docs/superpowers/plans/2026-12-11-now-playing.md`). Done: "Now playing 1: reading the song" (winrt, in its own thread), "Now playing 2: tabs and the Music tab", "Now playing 3: bars next to her eyes" (made-up bars), and a fix: previous and next go grey when the player has no other song (one video, a movie, one file), because Windows quietly ignores a skip then. Umar saw videos and Media Player sounds show too: as meant, Windows reports every player the same.
+Task 4, she knows the song: the line goes at the end of her note, and a Music page in settings has the "Show what's playing" switch. The song test (`tests/test_song.py`, 6 questions about the music and 6 messages that aren't, 2 seeds, checked by words):
+- 4B: 12/12 about the music, 12/12 without the song's name in the others. But 4 of those 12 still bring up "that song" ("How's that song making you feel?"), and once "Is the music paused?" got "Yes, I just paused it for you!".
+- LFM3 (her model now): 12/12 about the music, only 7/12 without it: "Hi", "How are you?" and "Thanks" get "just vibing to Blinding Lights". It also made up "track number three out of your current session".
+- Then, with a stricter check (no "song", "music", "track" or "Spotify" either), two fixes, approved to test by Umar. Messages not about music without the song, of 12:
+
+  | | song at the end (first try) | A: song before "Only mention environment info..." | B: at the end, plus "Only bring up the music if they ask about it." |
+  |---|---|---|---|
+  | 4B | 7 | 5 | 11 |
+  | LFM3 | 6 | 5 | 6 |
+
+  Every setup knew the song when asked (12/12). B is in her note now ("Now playing 4: she knows the song"). LFM3 is not fixed: "Hi", "How are you?" and "Thanks" still get "just vibing to Blinding Lights".
 
 The Python packages were 517 MB, mostly PySide6 (213 MB) and Playwright (116 MB). Playwright is gone (Strip 4, 10 December): 399 MB now.
 Decided (10 December): after Task 5 of the stripping, cut the Qt parts she doesn't use. Postponed (11 December): not for now. She only imports QtCore, QtGui and QtWidgets, but PySide6 brings 89 Qt DLLs: QML and Quick, Designer, a 20 MB software OpenGL, 15 MB of translations. Likely about 150 MB less. Two ways: delete them after the install (simple, but check she still starts: platform and image plugins), or ship her built with Nuitka or PyInstaller, which only take what she imports and leave out pip (13 MB). Not tried.

@@ -4,6 +4,7 @@ Her real files are not touched: settings, memory, chat and feelings are pointed 
 and the test checks that her real settings.json is the same afterwards.
 Run: .venv\\Scripts\\python.exe tests\\test_windows.py"""
 
+import json
 import os
 import sys
 import tempfile
@@ -38,8 +39,9 @@ from window import Window  # noqa: E402
 
 def pages():
     made = SettingsWindow(Face())
-    assert list(made.pages) == ["chel", "memories", "components"], list(made.pages)
-    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Components"]
+    assert list(made.pages) == ["chel", "memories", "music", "components"], list(made.pages)
+    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Components"]
+    assert "music" not in made.chel.controls  # it is on the Music page
     made.open()
     assert made.page() == "chel"
     made.open("components")
@@ -47,6 +49,12 @@ def pages():
     made.hide()
     made.open()
     assert made.page() == "components"  # the one you saw last
+    made.open("music")
+    assert made.music.show_it.isChecked()
+    made.music.show_it.setChecked(False)
+    assert settings.values["music"] is False and json.loads(settings.FILE.read_text())["music"] is False
+    made.music.show_it.setChecked(True)
+    assert settings.values["music"] is True
     made.close()
 
 

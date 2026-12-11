@@ -10,6 +10,7 @@ from chel_page import ChelPage
 from island import font
 from looks import STYLE
 from memories_page import MemoriesPage
+from music_page import MusicPage
 from workshop import ComponentsPage
 
 SIZE = 820, 740  # how big the window opens
@@ -27,16 +28,16 @@ class SettingsWindow(QWidget):
         self.setStyleSheet(STYLE)
         self.resize(*SIZE)
         self.setMinimumSize(*SMALLEST)
-        self.chel, self.memories, self.components = ChelPage(face), MemoriesPage(), ComponentsPage()
-        self.pages = {"chel": self.chel, "memories": self.memories, "components": self.components}
+        self.chel, self.memories, self.music, self.components = ChelPage(face), MemoriesPage(), MusicPage(), ComponentsPage()
+        self.pages = {"chel": self.chel, "memories": self.memories, "music": self.music, "components": self.components}
 
         self.list = QListWidget()
         self.list.setFixedWidth(LIST)
         self.list.setAccessibleName("Pages")
         self.stack = QStackedWidget()
-        for page, name in zip(self.pages.values(), ("Chel", "Memories", "Components")):
+        for page, name in zip(self.pages.values(), ("Chel", "Memories", "Music", "Components")):
             self.list.addItem(name)
-            if page is self.chel:  # the others scroll by themselves
+            if page in (self.chel, self.music):  # the others scroll by themselves
                 page.setObjectName("inside")
                 page.setAttribute(Qt.WA_StyledBackground)
                 scroll = QScrollArea(widgetResizable=True, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff)

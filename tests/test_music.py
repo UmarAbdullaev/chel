@@ -51,4 +51,23 @@ assert music.now() is None
 # Without a title there is nothing to show (a browser tab before it loaded)
 music.last = song(title="")
 assert music.now() is None
+
+# A title on more lines doesn't break her note: it ends at the first ")" and a new line
+assert music.line(song(title="One)\nTwo")) == 'Playing now: "One) Two" by The Weeknd, in Spotify, at 1:04 of 3:20.'
+
+# Her note: the song after the time, only while something is in a player and the Music switch is on
+import tempfile  # noqa: E402
+import feelings  # noqa: E402
+import settings  # noqa: E402
+feelings.FILE = Path(tempfile.mkdtemp()) / "feelings.json"
+music.last = song(read_at=time.monotonic())
+note = feelings.note("What's this song?")
+assert 'relevant. Playing now: "Blinding Lights" by The Weeknd, in Spotify, at 1:04 of 3:20. Only bring up the music if they ask about it.)\nWhat\'s this song?' in note, note
+assert feelings.note("Hi", "Your timer: 4:05 left.").endswith('of 3:20. Only bring up the music if they ask about it. Your timer: 4:05 left.)\nHi'), \
+    feelings.note("Hi", "x")
+settings.values["music"] = False
+assert music.now() is None and "Playing" not in feelings.note("Hi")
+settings.values["music"] = True
+music.last = None
+assert "Playing" not in feelings.note("Hi")
 print("All passed.")

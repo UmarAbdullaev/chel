@@ -19,7 +19,9 @@ SETTINGS = {
     "eyes": ("Eyes", 95, "rest", (70, 130, 5, "%")),
     # Shy: she hides behind the edge this many seconds after the mouse leaves her. The lowest step means never, saved as 0
     "hides": ("Hides after", 0, "hide", (1, 30, 1, " s")),
+    "music": ("Show what's playing", True, "", None),  # the Music tab, the bars next to her eyes, and the song in her note
 }
+PAGE = {"music": "music"}  # the page of the settings window a setting is on, if not the Chel page
 START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it
