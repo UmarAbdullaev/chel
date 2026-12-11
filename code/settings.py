@@ -20,8 +20,14 @@ SETTINGS = {
     # Shy: she hides behind the edge this many seconds after the mouse leaves her. The lowest step means never, saved as 0
     "hides": ("Hides after", 0, "hide", (1, 30, 1, " s")),
     "music": ("Show what's playing", True, "", None),  # the Music tab, the bars next to her eyes, and the song in her note
+    # Next to her eyes, see alerts.py
+    "alert battery": ("Low battery", True, "", None),
+    "alert charger": ("Charger", True, "", None),
+    "alert headphones": ("Headphones", True, "", None),
+    "alert volume": ("Volume", True, "", None),
 }
-PAGE = {"music": "music"}  # the page of the settings window a setting is on, if not the Chel page
+PAGE = {"music": "music", "alert battery": "alerts", "alert charger": "alerts", "alert headphones": "alerts",
+        "alert volume": "alerts"}  # the page of the settings window a setting is on, if not the Chel page
 # The group on the Chel page, and its icon in Segoe Fluent Icons (the redesign, 11 December)
 GROUP = {"body": ("Look", "\ue7f8"), "floating": ("Look", "\ue8a7"), "light": ("Look", "\ue706"), "size": ("Look", "\ue740"),
          "eyes": ("Look", "\ue890"), "bubble": ("Behaviour", "\ue8bd"), "hello": ("Behaviour", "\ue8e1"),

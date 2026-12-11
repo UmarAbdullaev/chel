@@ -14,6 +14,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QGuiApplication, QPainter
 from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QWidget
 
+import alerts
 import chime
 import feelings
 import music
@@ -111,6 +112,7 @@ class Window(Acting, QWidget):
         self.seen, self.area, self.styles = None, QRectF(), None
         self.last = self.checked = self.sound_ready = 0
         self.busy_until = 0
+        self.alert, self.alert_seen, self.alert_sleepy = None, None, False  # see acting.react_to_alert()
         self.settings_window = SettingsWindow(self.face)
         self.settings_window.components.awake = lambda: not self.off
         self.settings_window.components.again.connect(self.wake_again)
@@ -370,6 +372,8 @@ class Window(Acting, QWidget):
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False
             chime.play("dropped")
+        self.alert = alerts.look(time.monotonic())
+        self.react_to_alert(self.alert)
         loading = 1 if self.just_loaded else self.progress() if self.loading else None
         face.awake, face.mood = loading or 0, feelings.mood()
         if feelings.changed is not self.felt:
@@ -383,7 +387,8 @@ class Window(Acting, QWidget):
             self.mood_sound = ""
         live.update(dt, values["place"] * self.width(), self.width(), size,
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
-                    (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm(), self.song())
+                    (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm(), self.song(),
+                    alert=self.alert)
         self.move_panel(dt)
 
         seen = live.looks_like()

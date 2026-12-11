@@ -8,6 +8,7 @@ import threading
 import time
 from pathlib import Path
 
+import alerts
 import music
 import settings
 
@@ -170,4 +171,6 @@ def note(text, more=""):
         info += f" Your mood: {level(now)[0]}" + (f", because {saved["why"]}." if upset(now) else ".")
     if music.asked(text) and (song := music.line(music.now())):
         info += f" {song} {music.ONLY_ASKED}"
+    if alerts.asked(text) and (battery := alerts.line(alerts.now())):
+        info += f" {battery}"
     return f"({info}{more and ' ' + more})\n{text}"

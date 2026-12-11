@@ -39,8 +39,8 @@ from window import Window  # noqa: E402
 
 def pages():
     made = SettingsWindow(Face())
-    assert list(made.pages) == ["chel", "memories", "music", "components"], list(made.pages)
-    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Components"]
+    assert list(made.pages) == ["chel", "memories", "music", "alerts", "components"], list(made.pages)
+    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Components"]
     assert "music" not in made.chel.controls  # it is on the Music page
     made.open()
     assert made.page() == "chel"
@@ -337,6 +337,62 @@ def beside_row():
     assert not row.shown() and row.width() == 0 and row.text() == ""
 
 
+def island_alerts():
+    """Battery, charger, headphones and volume next to her eyes (11 December)."""
+    from island import Island
+    import alerting
+
+    def wide(alert=None, song=None, alarm=None, seconds=2, hides=0):
+        settings.values["hides"] = hides
+        face = Face()
+        face.napping = False
+        island = Island(face)
+        for _ in range(int(seconds * 50)):
+            face.time += .02
+            island.update(.02, 500, 1000, song=song, alarm=alarm, alert=alert)
+        return island
+
+    plain = wide()
+    assert not plain.beside and plain.row.text() == ""
+    for alert in [("battery", "18%", "warm"), ("battery", "9%", "red"), ("charger", "64%", "green"),
+                  ("headphones", "AirPods", ""), ("volume", "62", ""), ("volume", "Muted", "")]:
+        island = wide(alert)
+        assert island.beside and island.alerting in island.row.chosen, alert
+        assert island.now["w"] > plain.now["w"] + 20, (alert, island.now["w"])
+        assert alert[1] in island.row.text(), (alert, island.row.text())
+    # A low battery with a song and a timer: all three
+    three = wide(("battery", "18%", "warm"), song=(True, "Blinding Lights · The Weeknd", 60), alarm=("count", 240, 300))
+    assert three.timing and three.music and three.alerting in three.row.chosen
+    # A volume change has the row alone for its seconds, after a running timer
+    once = wide(("volume", "62", ""), song=(True, "Blinding Lights · The Weeknd", 60), alarm=("count", 240, 300))
+    assert once.timing and not once.music and once.row.chosen == [once.alerting]
+    # One-offs bring her out while she is shy, a low battery doesn't keep her out
+    assert wide(("volume", "62", ""), seconds=3, hides=2).beside
+    assert not wide(("battery", "18%", "warm"), seconds=8, hides=2).beside
+    # A long name is cut
+    look = alerting.Look()
+    look.update(("headphones", "H" * 60, ""), 0, .02)
+    assert look.width() <= alerting.WIDEST + 40, look.width()
+    settings.values["hides"] = 0
+
+
+def alerts_page():
+    """The Alerts page: a switch for each, saved."""
+    import looks
+    made = SettingsWindow(Face())
+    assert "alerts" in made.pages
+    switches = made.alerts.findChildren(looks.Switch)
+    assert len(switches) == 4, len(switches)
+    for key, switch in made.alerts.switches.items():
+        assert switch.isChecked() == settings.values[key]
+        switch.click()
+        assert settings.values[key] is False, key
+        assert json.loads(settings.FILE.read_text(encoding="utf-8"))[key] is False
+        switch.click()
+    assert set(made.alerts.switches) == {"alert battery", "alert charger", "alert headphones", "alert volume"}
+    made.close()
+
+
 def kit():
     """The parts every page is made of (the redesign, 11 December)."""
     import looks
@@ -398,7 +454,7 @@ def chel_page_look():
     made.close()
 
 
-for test in (beside_row, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+for test in (beside_row, island_alerts, alerts_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")

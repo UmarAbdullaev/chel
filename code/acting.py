@@ -133,6 +133,26 @@ class Acting:
             strength = clamp(abs(amount) / 30, .7 if turned else .3, 1)
             self.face.jolt = strength if amount > 0 else -strength
 
+    def react_to_alert(self, alert):
+        """Her face: happy when you plug in, a glance at new headphones, sleepy while the battery is very low."""
+        face, kind = self.face, alert[0] if alert else ""
+        resting = face.state == "rest" and not face.napping and not self.dozing and not self.off
+        if alert != self.alert_seen and resting:
+            if kind == "charger" and (not self.alert_seen or self.alert_seen[0] != "charger"):
+                face.show("happy")
+                self.then(1.2, lambda: face.show("neutral"))
+            elif kind == "headphones" and (not self.alert_seen or self.alert_seen[0] != "headphones"):
+                face.glance, face.glance_at = [.55, .08], face.time + 1.5  # toward them, next to her eyes
+        self.alert_seen = alert
+        red = kind == "battery" and alert[2] == "red"
+        if red and resting and face.look == "neutral":
+            face.show("sleepy")
+            self.alert_sleepy = True
+        elif self.alert_sleepy and not red:
+            self.alert_sleepy = False
+            if resting and face.look == "sleepy":
+                face.show("neutral")
+
     def then(self, seconds, action):
         self.plan.append((self.face.time + seconds, action))
 

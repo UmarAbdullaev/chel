@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QListWidget, QListWidgetItem, QScrol
                                QStyledItemDelegate, QVBoxLayout, QWidget)
 
 import looks
+from alerts_page import AlertsPage
 from chel_page import ChelPage
 from island import font
 from looks import STYLE
@@ -21,7 +22,7 @@ SMALLEST = 640, 420  # how small you can make it
 LIST = 220  # how wide the list of pages is
 # Each page: its name in the list, and its icon in Segoe Fluent Icons
 NAMES = {"chel": ("Chel", "\ue76e"), "memories": ("Memories", "\ue8f1"), "music": ("Music", "\ue8d6"),
-         "components": ("Components", "\uea86")}
+         "alerts": ("Alerts", ""), "components": ("Components", "\uea86")}
 MARK = 3, 16  # the accent line left of the open page, wide and high
 
 
@@ -65,8 +66,10 @@ class SettingsWindow(QWidget):
         self.setStyleSheet(STYLE)
         self.resize(*SIZE)
         self.setMinimumSize(*SMALLEST)
-        self.chel, self.memories, self.music, self.components = ChelPage(face), MemoriesPage(), MusicPage(), ComponentsPage()
-        self.pages = {"chel": self.chel, "memories": self.memories, "music": self.music, "components": self.components}
+        self.chel, self.memories, self.music, self.alerts = ChelPage(face), MemoriesPage(), MusicPage(), AlertsPage()
+        self.components = ComponentsPage()
+        self.pages = {"chel": self.chel, "memories": self.memories, "music": self.music, "alerts": self.alerts,
+                      "components": self.components}
 
         self.list = QListWidget()
         self.list.setAccessibleName("Pages")
@@ -78,7 +81,7 @@ class SettingsWindow(QWidget):
             item = QListWidgetItem(name)
             item.setData(Qt.UserRole, icon)
             self.list.addItem(item)
-            if page in (self.chel, self.music):  # the others scroll by themselves
+            if page in (self.chel, self.music, self.alerts):  # the others scroll by themselves
                 page.setObjectName("inside")
                 page.setAttribute(Qt.WA_StyledBackground)
                 scroll = QScrollArea(widgetResizable=True, horizontalScrollBarPolicy=Qt.ScrollBarAlwaysOff)
