@@ -153,6 +153,7 @@ class Window(Acting, QWidget):
         self.bottom.typed.connect(self.typed.emit)
         self.bottom.napping.connect(self.press_nap)
         self.bottom.gear.connect(self.open_settings)
+        self.bottom.quitting.connect(lambda: self.pressed.emit("quit"))
         self.bottom.input.installEventFilter(self)
         column = QVBoxLayout(self.panel, spacing=GAP)
         column.setContentsMargins(0, 0, 0, 0)
@@ -292,7 +293,7 @@ class Window(Acting, QWidget):
         if self.carried or self.dropped:  # she only opens again after the mouse has left her
             over = False
         field = self.focusWidget()
-        typing = isinstance(field, QLineEdit) and field.hasFocus() and self.in_front() and field.text() not in ("", field.property("fact"))
+        typing = self.bottom.menu_open or isinstance(field, QLineEdit) and field.hasFocus() and self.in_front() and field.text() not in ("", field.property("fact"))
         if over:
             self.open_until = 0
         if over or self.open and (mine or typing or now < self.open_until):

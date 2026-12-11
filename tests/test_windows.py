@@ -132,11 +132,18 @@ def memories_edit():
 def island_has_only_talk():
     island = Window()
     assert not hasattr(island, "options") and not hasattr(island, "memories")
-    gear = [one for one in island.bottom.findChildren(type(island.bottom.nap)) if one.toolTip() == "Settings"]
-    assert len(gear) == 1, "no gear on the island"
-    gear[0].click()
+    # One "More" button; its menu says what each thing does, in words
+    bottom = island.bottom
+    assert bottom.more.toolTip() == "More" and [a.text() for a in bottom.menu.actions() if a.text()] == ["Nap", "Settings", "Quit Chel"]
+    from PySide6.QtWidgets import QPushButton
+    assert [b.toolTip() for b in bottom.findChildren(QPushButton)] == ["More"], "no moon or gear any more"
+    bottom.menu.actions()[1].trigger()
     assert island.settings_window.isVisible()
     island.settings_window.close()
+    pressed = []
+    island.pressed.connect(pressed.append)
+    bottom.menu.actions()[3].trigger()
+    assert pressed == ["quit"]
 
 
 def parts_opens_components():
@@ -205,13 +212,13 @@ def moments():
     told("nap")
     assert shown() == "Going to sleep" and island.face.napping
     told("off", "Napping.", "")
-    assert island.off and island.bottom.nap.toolTip() == "Wake up" and shown() == "Napping."
+    assert island.off and island.bottom.nap.text() == "Wake up" and shown() == "Napping."
     island.moment("peek", "", "")
     assert island.face.look == "peeking"
     later()
     assert island.face.look == "asleep"
     island.moment("waking", "", "")
-    assert island.face.state == "waking" and island.loading and not island.off and island.bottom.nap.toolTip() == "Nap"
+    assert island.face.state == "waking" and island.loading and not island.off and island.bottom.nap.text() == "Nap"
     assert shown() == "Waking up. You can already talk or type."
     told("awake")
     assert island.face.state == "rest" and not island.loading and shown() == hint

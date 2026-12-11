@@ -3,14 +3,20 @@ to talk to her: the input, Nap and the gear.
 
 Every tab is a widget with wanted_height(napping) and move_on(dt), see window.py."""
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout, QWidget
 
 HINT = "Hold right Ctrl and talk, or type."
 LONGEST = 400  # letters of her answer that fit. Of a longer one you see the end
 WIDE = 308  # how wide the tabs are, in pixels
 LOWEST = 42  # the place for her words is at least this high
-MOON, GEAR = "\ue708", "\ue713"  # Nap and Settings, in Segoe Fluent Icons
+MORE = "\ue712"  # three dots, in Segoe Fluent Icons: the menu with Nap, Settings and Quit
+MENU_STYLE = """
+QMenu { background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 10px; padding: 5px; color: #ffffff; font-size: 13px; }
+QMenu::item { padding: 7px 26px 7px 12px; border-radius: 6px; }
+QMenu::item:selected { background: #3a3a3c; }
+QMenu::separator { height: 1px; background: #3a3a3c; margin: 4px 6px; }
+"""
 
 
 def button(text, do, icon=""):
@@ -51,10 +57,12 @@ class Talk(QWidget):
 
 
 class Bottom(QWidget):
-    """The row under every tab: the input to type to her, Nap and the gear."""
+    """The row under every tab: the input to type to her, and "⋯": a menu with Nap (or Wake up), Settings and Quit Chel.
+    One menu with words instead of a moon and a gear, because a moon didn't say "nap" or "wake up" (Umar, 11 December)."""
     typed = Signal(str)  # you typed something to her
     napping = Signal()  # you pressed Nap, or Wake up
     gear = Signal()  # you want her settings
+    quitting = Signal()  # you pressed Quit Chel
 
     def __init__(self):
         super().__init__()
@@ -62,11 +70,20 @@ class Bottom(QWidget):
         self.input = QLineEdit(placeholderText="Type to Chel", maxLength=2000)
         self.input.setAccessibleName("Type to Chel")
         self.input.returnPressed.connect(self.send)
-        self.nap = button("Nap", self.napping.emit, MOON)
+        self.menu = QMenu(self)
+        self.menu.setWindowFlags(self.menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.menu.setAttribute(Qt.WA_TranslucentBackground)  # so its corners are round
+        self.menu.setStyleSheet(MENU_STYLE)
+        self.nap = self.menu.addAction("Nap", self.napping.emit)
+        self.menu.addAction("Settings", self.gear.emit)
+        self.menu.addSeparator()
+        self.menu.addAction("Quit Chel", self.quitting.emit)
+        self.more = button("More", self.open_menu, MORE)
+        self.menu_open = False  # she stays open while it is
         row = QHBoxLayout(self, spacing=8)
         row.setContentsMargins(0, 0, 0, 0)
-        for one in (self.input, self.nap, button("Settings", self.gear.emit, GEAR)):
-            row.addWidget(one)
+        row.addWidget(self.input)
+        row.addWidget(self.more)
 
     def send(self):
         text = self.input.text().strip()
@@ -74,7 +91,16 @@ class Bottom(QWidget):
         if text:
             self.typed.emit(text)
 
+    def open_menu(self):
+        """The menu, just above the button, right edges together."""
+        size = self.menu.sizeHint()
+        at = self.more.mapToGlobal(self.more.rect().topRight())
+        self.menu_open = True
+        try:
+            self.menu.exec(at - QPoint(size.width(), size.height() + 6))
+        finally:
+            self.menu_open = False
+
     def asleep(self, off):
         """Nap becomes Wake up while everything is switched off."""
-        self.nap.setToolTip("Wake up" if off else "Nap")
-        self.nap.setAccessibleName(self.nap.toolTip())
+        self.nap.setText("Wake up" if off else "Nap")
