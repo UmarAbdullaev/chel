@@ -99,7 +99,7 @@ def memories_edit():
 def island_has_only_talk():
     island = Window()
     assert not hasattr(island, "options") and not hasattr(island, "memories")
-    gear = [one for one in island.talk.findChildren(type(island.nap)) if one.toolTip() == "Settings"]
+    gear = [one for one in island.talk.findChildren(type(island.talk.nap)) if one.toolTip() == "Settings"]
     assert len(gear) == 1, "no gear on the island"
     gear[0].click()
     assert island.settings_window.isVisible()
@@ -113,7 +113,79 @@ def parts_opens_components():
     island.settings_window.close()
 
 
-for test in (pages, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components):
+def moments():
+    """How she acts on what chel.py tells her. Written before window.py was split, so the split changes nothing."""
+    import chime
+    import window
+    chime.play = chime.get_ready = lambda *_: None  # quiet
+    island = Window()
+    pressed = []
+    island.pressed.connect(pressed.append)
+
+    def shown():
+        return island.talk.label.text() if hasattr(island.talk, "label") else island.label.text()
+
+    def later(seconds=6):
+        """Time goes on, and she does what she planned."""
+        island.tick()
+        island.face.time += seconds
+        for _ in range(3):
+            island.tick()
+
+    def told(name, text="", more=""):
+        island.moment(name, text, more)
+        later()
+
+    hint = window.HINT if hasattr(window, "HINT") else __import__("talk").HINT
+    told("rest")
+    assert island.face.state == "rest" and shown() == hint
+    told("listening")
+    assert island.face.state == "listening" and shown() == "Listening"
+    told("thinking", "text")
+    assert island.face.state == "thinking" and shown() == "You: text"
+    told("speaking", "happy")
+    assert island.face.state == "speaking"
+    told("words", "Hi there")
+    assert shown() == "Hi there"
+    told("step", "search", "weather")
+    assert island.step == ("search", "weather")
+    told("done")
+    assert island.face.state == "rest" and island.step is None
+    told("ringing", "Tea is ready")
+    assert island.face.state == "rest" and shown() == "Tea is ready"
+    island.moment("trouble", "No internet", "")
+    assert island.note == "No internet" and shown() == "No internet"
+    later()
+    assert island.note == ""  # she calmed down
+    island.moment("annoyed", "", "")
+    assert island.face.state == "thinking" and shown() == "You keep poking her"
+    told("rest")
+
+    # Five quick clicks: the fourth annoys her
+    island.tick()
+    x = island.live.now["x"]
+    for _ in range(5):
+        island.poke(x, 10)
+    assert pressed == ["poked"], pressed
+    told("rest")
+
+    told("nap")
+    assert shown() == "Going to sleep" and island.face.napping
+    told("off", "Napping.", "")
+    assert island.off and island.talk.nap.text() == "Wake up" and shown() == "Napping."
+    island.moment("peek", "", "")
+    assert island.face.look == "peeking"
+    later()
+    assert island.face.look == "asleep"
+    island.moment("waking", "", "")
+    assert island.face.state == "waking" and island.loading and not island.off and island.talk.nap.text() == "Nap"
+    assert shown() == "Waking up. You can already talk or type."
+    told("awake")
+    assert island.face.state == "rest" and not island.loading and shown() == hint
+    island.settings_window.close()
+
+
+for test in (pages, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments):
     test()
     print(f"{test.__name__}: passed")
 
