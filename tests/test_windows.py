@@ -64,8 +64,8 @@ def pages():
             p.end()
             light = sum(image.pixelColor(x, y).lightness() > 170 for x in range(60, 220) for y in range(40))
             assert light > 20, (made.list.item(at).text(), selected, light)
-    assert list(made.pages) == ["chel", "memories", "music", "alerts", "claude", "calendar", "components"], list(made.pages)
-    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Claude Code", "Calendar", "Components"]
+    assert list(made.pages) == ["chel", "memories", "music", "alerts", "claude", "calendar", "system", "components"], list(made.pages)
+    assert [made.list.item(at).text() for at in range(made.list.count())] == ["Chel", "Memories", "Music", "Alerts", "Claude Code", "Calendar", "System", "Components"]
     assert "music" not in made.chel.controls  # it is on the Music page
     made.open()
     assert made.page() == "chel"
@@ -934,7 +934,25 @@ def island_system():
     image.save(str(ROOT / "docs" / "upgrade" / "pictures" / "system_beside.png"))
 
 
-for test in (island_system, system_tab, tab_icons, calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+def system_page():
+    """The System page: the tab and the warnings, each a switch (11 December)."""
+    settings.values["system"] = settings.values["system warnings"] = True
+    made = SettingsWindow(Face())
+    page = made.pages["system"]
+    page.refresh()
+    try:
+        assert set(page.switches) == {"system", "system warnings"}
+        for key in page.switches:
+            page.switches[key].click()
+            assert settings.values[key] is False, key
+            page.switches[key].click()
+            assert settings.values[key] is True, key
+    finally:
+        made.close()
+        settings.values["system"] = False
+
+
+for test in (system_page, island_system, system_tab, tab_icons, calendar_tab, calendar_page, island_calendar, beside_row, island_alerts, alerts_page, claude_tab, island_claude, claude_page, pages, chel_page_look, island_open_no_song_name, kit, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
              island_music):
     test()
     print(f"{test.__name__}: passed")
