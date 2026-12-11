@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QW
 
 import chime
 import feelings
+import music
 import presence
 import settings
 from acting import Acting
@@ -170,6 +171,13 @@ class Window(Acting, QWidget):
 
     def press_nap(self):
         self.pressed.emit("wake" if self.off else "nap")
+
+    def song(self):
+        """What plays, for next to her eyes, see playing.py."""
+        song = music.now()
+        if not song:
+            return None
+        return song.playing, f"{song.title} · {song.artist}" if song.artist else song.title, time.monotonic() - song.changed_at
 
     def tell(self, moment, text="", more=""):
         """Tell her what is happening. This works from everywhere, also while other things run."""
@@ -364,7 +372,7 @@ class Window(Acting, QWidget):
             self.mood_sound = ""
         live.update(dt, values["place"] * self.width(), self.width(), size,
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
-                    (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm())
+                    (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm(), self.song())
         self.move_panel(dt)
 
         seen = live.looks_like()

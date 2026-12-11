@@ -234,7 +234,48 @@ def music_tab():
         music.now, music.control, music.jump = real_now, real_control, real_jump
 
 
-for test in (pages, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab):
+def island_music():
+    """Bars and the song name next to her eyes."""
+    from island import Island
+    import playing
+
+    def wide(song=None, alarm=None, seconds=2, hides=0):
+        settings.values["hides"] = hides
+        face = Face()
+        face.napping = False  # awake, as when music plays and you work
+        island = Island(face)
+        for _ in range(int(seconds * 50)):
+            face.time += .02
+            island.update(.02, 500, 1000, song=song, alarm=alarm)
+        return island
+
+    plain = wide().now["w"]
+    bars = wide(song=(True, "Blinding Lights · The Weeknd", 60))
+    assert bars.music and bars.playing.kind == "bars" and bars.now["w"] > plain + 10, (bars.now["w"], plain)
+    name = wide(song=(True, "Blinding Lights · The Weeknd", 1))
+    assert name.playing.kind == "name" and name.now["w"] > bars.now["w"]
+    timer = wide(alarm=("count", 240, 300)).now["w"]
+    both = wide(song=(True, "Blinding Lights · The Weeknd", 60), alarm=("count", 240, 300))
+    assert both.timing and both.music and both.now["w"] > timer + 10, (both.now["w"], timer)
+    ringing = wide(song=(True, "Blinding Lights · The Weeknd", 60), alarm=("ring", "Tea", 1))
+    assert ringing.timing and not ringing.music  # a timer that rings has her body alone
+
+    # Paused: the bars stand still, and go after a while
+    paused = wide(song=(False, "Blinding Lights · The Weeknd", 60))
+    assert paused.playing.kind == "bars" and paused.playing.text() == "bars -1"
+    gone = wide(song=(False, "Blinding Lights · The Weeknd", 60), seconds=playing.PAUSED_FOR + 2)
+    assert not gone.music and abs(gone.now["w"] - plain) < 1
+
+    # Shy: the bars don't keep her out, a new song does
+    shy = wide(song=(True, "Blinding Lights · The Weeknd", 60), seconds=8, hides=2)
+    assert not shy.music, "the bars kept her out"
+    new = wide(song=(True, "Blinding Lights · The Weeknd", 1), seconds=3, hides=2)
+    assert new.music and new.out_until > new.face.time
+    settings.values["hides"] = 0
+
+
+for test in (pages, hides_slider, reset, memories_edit, island_has_only_talk, parts_opens_components, moments, music_tab,
+             island_music):
     test()
     print(f"{test.__name__}: passed")
 
