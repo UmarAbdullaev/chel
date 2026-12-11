@@ -91,6 +91,30 @@ plain = system.line(reading(gpu=None, gpu_memory=None, gpu_total=None, chel_gpu=
 assert plain == "PC: CPU 34%, memory 19.5 of 32 GB (61%). Chel uses 2.2 GB RAM.", plain
 assert system.line(reading(awake=False, chel_ram=0.3, chel_gpu=None)).endswith("Chel uses 0.3 GB RAM, her AI is asleep.")
 
+# Her note gets the line only when you ask about the PC, and only while the System switch is on
+import feelings  # noqa: E402
+import settings  # noqa: E402
+real_now = system.now
+system.now = lambda: reading()
+try:
+    settings.values["system"] = True
+    assert "PC: CPU 34%" in feelings.note("why is my pc so slow"), feelings.note("why is my pc so slow")
+    assert "PC:" not in feelings.note("hi")
+    settings.values["system"] = False
+    assert "PC:" not in feelings.note("why is my pc so slow")
+    settings.values["system"] = True
+    system.now = lambda: None
+    assert "PC:" not in feelings.note("why is my pc so slow")  # nothing read yet: no line
+finally:
+    system.now = real_now
+
+# Numbers older than a minute are not shown or said (the tab closed and the warnings off: nothing reads)
+system.latest, system.latest_at = reading(), time.monotonic()
+assert system.now() is system.latest
+system.latest_at = time.monotonic() - 61
+assert system.now() is None
+system.latest = None
+
 # Her own share, read right away
 ram, gpu = usage.share()
 assert 0 < ram < 64 and (gpu is None or gpu >= 0), (ram, gpu)

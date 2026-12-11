@@ -14,6 +14,7 @@ import claude
 import google_calendar
 import music
 import settings
+import system
 
 FILE = Path(__file__).parents[1] / "feelings.json"
 
@@ -180,4 +181,6 @@ def note(text, more=""):
         info += f" {sessions}"
     if settings.values["calendar"] and (planned := google_calendar.line(text, datetime.now())):
         info += f" {planned}"
+    if settings.values["system"] and system.asked(text) and (pc := system.line(system.now())):
+        info += f" {pc}"
     return f"({info}{more and ' ' + more})\n{text}"

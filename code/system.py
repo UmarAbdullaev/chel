@@ -21,6 +21,7 @@ import usage
 LINE = 90  # percent: CPU or memory at or above this is high
 READS = 2  # high reads in a row before the warning shows. One read below and it goes
 OPEN, CLOSED = 1, 30  # seconds between two reads, with the tab open and closed
+STALE = 60  # seconds: older numbers are not shown or said
 IDLE = {"idle", "system idle process"}  # not programs: the time the CPU had nothing to do
 GB = 1024 ** 3
 
@@ -52,7 +53,7 @@ class Reading:
 
 
 # What she read last, and whether the tab is open
-latest = None
+latest, latest_at = None, 0
 tab_open = False
 wake = threading.Event()
 high = {"CPU": 0, "Memory": 0}  # high reads in a row
@@ -412,7 +413,8 @@ class Reader:
 # The thread
 
 def now():
-    return latest
+    """The last reading, or None if there is none from the last minute."""
+    return latest if latest and time.monotonic() - latest_at < STALE else None
 
 
 def watch(open):
@@ -430,7 +432,7 @@ def problem(text):
 
 
 def run():
-    global latest
+    global latest, latest_at
     import settings
     reader = None
     while True:
@@ -442,6 +444,7 @@ def run():
         try:
             reader = reader or Reader()
             latest = reader.read()
+            latest_at = time.monotonic()
             take(latest)
         except Exception as error:  # a broken read must not stop the thread
             problem(f"{type(error).__name__}: {error}")
