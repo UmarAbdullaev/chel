@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication
 
 import actions
 import alarms
+import alerts
 import body
 import brain
 import chime
@@ -670,6 +671,7 @@ def main():
     brain.load()
     alarms.load()
     music.start()
+    alerts.start()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()
