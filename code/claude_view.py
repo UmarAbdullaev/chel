@@ -10,6 +10,8 @@ from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QAbstractButton, QLabel, QVBoxLayout, QWidget
 
 import claude
+import limits
+from settings import values
 from island import font
 from tabs import icon_font
 from talk import WIDE
@@ -126,3 +128,6 @@ class ClaudeView(QWidget):
         left = len(sessions) - MOST
         self.more.setText(f"+{left} more" if left > 0 else "")
         self.more.setVisible(left > 0)
+        shown = limits.text(limits.read(now)) if values["claude limits"] else ""
+        self.limits.setText(shown)
+        self.limits.setVisible(bool(shown))

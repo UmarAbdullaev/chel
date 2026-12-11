@@ -51,6 +51,7 @@ START["speech"] = ""  # what makes her voice: "mimvox", "light" or "none"
 START["ears"] = ""  # the folder of her hearing
 START["mimvox"] = ""  # the folder of Mimvox, if she can't find it herself
 START["name"] = ""  # your name, as soon as you tell her, see names.py
+START["old status line"] = {}  # Claude Code's status line before "Plan limits" was switched on, see limits.py
 
 OLD_STAY = 8  # "Stays out for" before 11 December, when it was its own setting next to "Shy"
 NEVER = 2  # "Hides after" below this means she doesn't hide

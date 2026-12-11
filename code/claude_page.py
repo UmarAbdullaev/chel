@@ -4,6 +4,8 @@ claude.py reads the sessions, claude_view.py and clauding.py show them, limits.p
 from PySide6.QtWidgets import QWidget
 
 import claude
+import limits
+import log
 import settings
 from looks import Card, Row, Switch, page, text
 from settings import SETTINGS, values
@@ -57,5 +59,12 @@ class ClaudePage(QWidget):
         super().showEvent(event)
 
     def change(self, key, on):
+        if key == "claude limits":
+            try:
+                limits.switch_on() if on else limits.switch_off()
+            except (OSError, ValueError) as error:  # Claude Code's settings file can't be read or written
+                log.write(f"plan limits: couldn't switch {'on' if on else 'off'} ({type(error).__name__}: {error})")
+                self.refresh()
+                return
         values[key] = on
         settings.save()

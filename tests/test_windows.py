@@ -431,6 +431,18 @@ def claude_tab():
         shown[0] = open_ + [S(10 + i, f"More {i}", "x", "idle", now - 9999, True) for i in range(4)]
         view.move_on(0)
         assert len(view.rows()) == 5 and view.more.text() == "+2 more" and not view.more.isHidden(), view.more.text()
+        import limits
+        real_read = limits.read
+        limits.read = lambda now: {"seven_day": {"used": 30, "resets_at": now + 99}}
+        try:
+            view.move_on(0)
+            assert view.limits.isHidden()  # the switch is off
+            settings.values["claude limits"] = True
+            view.move_on(0)
+            assert not view.limits.isHidden() and view.limits.text() == "Week: 30%", view.limits.text()
+            settings.values["claude limits"] = False
+        finally:
+            limits.read = real_read
         settings.values["claude"] = False
         island.tick()
         assert "claude" not in island.tabs_now()
@@ -489,6 +501,21 @@ def claude_page():
     page.switches["claude aloud"].click()
     assert settings.values["claude aloud"] is False
     page.switches["claude aloud"].click()
+    # Plan limits: the switch puts her step in Claude Code's status line and takes it out again
+    import limits
+    calls = []
+    real_on, real_off = limits.switch_on, limits.switch_off
+    limits.switch_on, limits.switch_off = (lambda: calls.append("on")), (lambda: calls.append("off"))
+    try:
+        page.switches["claude limits"].click()
+        assert calls == ["on"] and settings.values["claude limits"] is True
+        page.switches["claude limits"].click()
+        assert calls == ["on", "off"] and settings.values["claude limits"] is False
+        limits.switch_on = lambda: (_ for _ in ()).throw(OSError("no"))  # Claude Code's file can't be written
+        page.switches["claude limits"].click()
+        assert settings.values["claude limits"] is False and not page.switches["claude limits"].isChecked()
+    finally:
+        limits.switch_on, limits.switch_off = real_on, real_off
     made.close()
 
 

@@ -4,6 +4,7 @@ __pycache__/
 settings.json
 feelings.json
 alarms.json
+limits.json
 memory*.json
 chat*.json
 *.json.new
