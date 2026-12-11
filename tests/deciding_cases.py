@@ -47,6 +47,18 @@ CASES = [
     (HI, "Stop the video for a second.", ["media"]),
     (MUSIC, "Go back to the previous song.", ["media"]),
     (MUSIC, "Keep playing.", ["media", "talk"]),
+    # From Umar's run with real music (11 December): questions about the music pressed play, or searched the web
+    (HI, "What is playing?", ["talk"]),
+    (MUSIC, "What song is it?", ["talk"]),
+    (MUSIC, "What song is it playing?", ["talk"]),
+    (MUSIC, "Who sings this?", ["talk"]),
+    (MUSIC, "Is the music paused?", ["talk"]),
+    (MUSIC, "Why did you skip again?", ["talk"]),
+    (MUSIC, "Why did you play it again?", ["talk"]),
+    (MUSIC, "Tell me about the music.", ["talk"]),
+    (MUSIC, "Can you switch to other one?", ["media"]),
+    (MUSIC, "Play it again.", ["media"]),
+    (MUSIC, "Yeah, play the song again.", ["media"]),
     # ---- timer and alarm ----
     (HI, "Set the timer for 10 seconds.", ["timer"]),
     (HI, "Set a 20 second timer.", ["timer"]),

@@ -114,6 +114,11 @@ CALLS = [one["function"]["name"] for one in TOOLS]
 MINE = re.compile(r"\b(what|which|any|how many|list|show|tell me)\b.*\b(timers?|alarms?|reminders?)\b"
                   r"|\b(timers?|alarms?|reminders?)\b.*\b(do i have|have i got|are (there|running|left|set))\b")
 WEB = re.compile(r"\b(web|internet|online|google|search|look (it )?up)\b")  # unless they ask for the web
+# "What is playing?" and "Is the music paused?" pressed play on LFM3 (Umar's run, 11 December). A question about the music
+# never presses a key or searches: she knows the song from her note (music.line()). "How about the next song?" is no question
+ASKS = re.compile(r"^(?:(?:and|so|but|ok|okay|yeah|hey|chel)\W+)*(?:what|what's|whats|who|who's|which|whose|is|was|are|why|"
+                  r"tell me about|name)\b(?! don't| not)")
+MUSIC = re.compile(r"\b(?:songs?|music|tracks?|tunes?|play\w*|paus\w*|skip\w*|sings?|singers?|artists?|albums?|listen\w*)\b")
 
 # ---------- What Python knows without the AI ----------
 
@@ -203,6 +208,9 @@ def choose(text, call, turns=()):
             some.append(one)
     if MINE.search(text.lower()) and not WEB.search(text.lower()):  # the 4B also opened the calendar for it
         some = [one for one in some if one["action"] not in ("lookup", "open")]
+    small = text.lower().strip()
+    if ASKS.match(small) and MUSIC.search(small) and not WEB.search(small):
+        some = [one for one in some if one["action"] not in ("media", "lookup")]
     asked = bool(some)  # then she checks she doesn't say she did it
     return some[:MOST]
 

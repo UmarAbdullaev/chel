@@ -82,3 +82,21 @@ settings.values["music"] = True
 music.last = None
 assert "Playing" not in feelings.note("Hi")
 print("All passed.")
+
+# Deciding: a question about the music never presses a key or searches the web. LFM3 pressed play for "What is playing?"
+import actions  # noqa: E402
+
+
+def decided(text, tools):
+    return [one["action"] for one in actions.choose(text, lambda *_: tools)]
+
+
+PLAY, LOOK = [("media", {"what": "play"})], [("lookup", {"what": "song"})]
+for question in ("What is playing?", "Is the music paused?", "What song is it?", "Who sings this?", "Why did you skip again?",
+                 "why did you play it again?", "Tell me about the music.", "What's this track?", "And what song was it?"):
+    assert decided(question, PLAY) == [] and decided(question, LOOK) == [], question
+for command in ("Play it again.", "Pause the music.", "Can you play some music?", "How about the next song?",
+                "Why don't you play some music?", "Skip this one."):
+    assert decided(command, PLAY) == ["media"], command
+assert decided("What's the weather?", LOOK) == ["lookup"]  # other questions keep their lookup
+print("Deciding about the music: passed.")
