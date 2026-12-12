@@ -22,8 +22,9 @@ from urllib.error import HTTPError
 
 import settings
 import usage
+import home
 
-MODELS = Path(__file__).parents[1] / "models"
+MODELS = home.models()
 LOADING = MODELS / "downloads"  # what is not finished yet
 TRIES = 5  # how often she tries again when the connection breaks, each time from where it stopped
 ROOM = 300_000_000  # bytes that have to stay free on the disk

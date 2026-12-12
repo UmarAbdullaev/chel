@@ -150,5 +150,26 @@ try:
 finally:
     chel.body.sleep, chel.ring = real_sleep, real_ring
 
+# ---------- Piece 2: her files in the user folder ----------
+import home  # noqa: E402
+
+assert settings.FILE != REAL or REAL.parent == home.DATA  # settings live in DATA now
+assert REAL.parent == home.DATA and REAL.parent != home.APP
+old, new = TEMP / "old", TEMP / "new"
+(old / "logs").mkdir(parents=True)
+(old / "settings.json").write_text('{"size": 90}')
+(old / "memory.json").write_text("{}")
+(old / "memory-broken-20261201-101010.json").write_text("{}")
+(old / "logs" / "chel.log").write_text("x")
+(old / "models").mkdir()
+new.mkdir()
+(new / "memory.json").write_text('{"kept": 1}')  # already in the new place: never overwritten
+moved = home.move_old(old, new)
+assert sorted(moved) == ["logs", "memory-broken-20261201-101010.json", "settings.json"], moved
+assert (new / "settings.json").read_text() == '{"size": 90}' and (new / "logs" / "chel.log").exists()
+assert (new / "memory.json").read_text() == '{"kept": 1}' and (old / "memory.json").exists()
+assert (old / "models").is_dir() and not (new / "models").exists()  # her parts stay where they are
+assert home.move_old(old, new) == []  # only once
+
 assert (REAL.read_bytes() if REAL.exists() else None) == real_before, "her real settings.json changed"
 print("shipping: all good")

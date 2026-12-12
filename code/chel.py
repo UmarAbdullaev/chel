@@ -24,6 +24,7 @@ import chime
 import claude
 import google_calendar
 import clips
+import home
 import shelf
 import system
 import ears
@@ -778,7 +779,10 @@ def main():
     ctypes.windll.kernel32.CreateMutexW(None, False, "Chel is running")
     if ctypes.windll.kernel32.GetLastError() == 183:  # it existed already
         sys.exit("Chel is already running.")
+    moved = home.move_old()  # her files used to be next to her code
     log.start()
+    if moved:
+        log.write(f"moved to {home.DATA}: {', '.join(moved)}")
     settings.load()
     log.write(f"settings: {settings.values}")
     feelings.load()

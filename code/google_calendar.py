@@ -18,10 +18,11 @@ from pathlib import Path
 import events as told
 import google_signin
 import log
+import home
 
 ROOT = Path(__file__).parents[1]
 API = "https://www.googleapis.com/calendar/v3"
-FILE = ROOT / "calendar.json"  # what she read last (not in git)
+FILE = home.file("calendar.json")  # what she read last (not in git)
 EVERY = 600  # seconds between two reads
 STALE = 1800  # seconds: older than this, the tab says "As of 14:20"
 JUMP = 120  # seconds: the clock jumped more than this between two checks, so the PC slept. Read again

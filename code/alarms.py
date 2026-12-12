@@ -14,8 +14,9 @@ from pathlib import Path
 import chime
 import events
 import memory
+import home
 
-FILE = Path(__file__).parents[1] / "alarms.json"
+FILE = home.file("alarms.json")
 RING_FOR = 60  # seconds a timer or alarm rings if nobody stops it. Then she says it
 PAUSE = .5  # seconds between two rings
 LATE = 120  # seconds it may still ring late, like after the laptop slept. Later, she tells you she missed it

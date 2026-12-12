@@ -7,8 +7,9 @@ settings.json, so it is still there after a restart. A file that was moved or de
 import json
 import re
 from pathlib import Path
+import home
 
-FILE = Path(__file__).parents[1] / "shelf.json"
+FILE = home.file("shelf.json")
 MOST = 24  # files on the shelf; the oldest goes when a new one comes
 
 items = []  # paths, as strings, newest first

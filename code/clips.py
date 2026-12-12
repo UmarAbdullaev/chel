@@ -16,8 +16,9 @@ from ctypes import wintypes
 import settings
 from dataclasses import dataclass, field
 from pathlib import Path
+import home
 
-FILE = Path(__file__).parents[1] / "clipboard.dat"
+FILE = home.file("clipboard.dat")
 MOST = 10  # things in the list; the oldest goes when a new one comes
 LONGEST = 20_000  # characters; longer text is skipped, it is rarely worth copying again
 BIGGEST = 6_000_000  # bytes of PNG; bigger pictures are skipped, so the saved file stays small

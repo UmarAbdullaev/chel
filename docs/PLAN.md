@@ -1096,3 +1096,10 @@ Piece 1, done:
 - [x] Tests: tests/test_shipping.py.
 
 Hand check (not tried live): delete settings.json (or start a fresh copy), start her: does she come out and ask? Not now, then switch Talk to Chel on in settings. Her eyes off.
+
+Piece 2, done:
+- [x] `code/home.py`: her program stays where it is; everything she writes goes to %LOCALAPPDATA%\Chel (CHEL_HOME moves it). At the start, `home.move_old()` moves settings, memory, chat, feelings, timers, shelf, clipboard history, calendar copy, limits and logs over once, never overwriting. The models folder stays next to her code when it's already there (19 GB), so this copy keeps using it; a new install keeps them in %LOCALAPPDATA%\Chel\models.
+- [x] Forget.cmd cleans both places, and now also forgets the shelf, the clipboard history and the calendar copy.
+- [x] Tests: tests/test_shipping.py (moving, never overwriting, models stay).
+
+Hand check: start her once; her files move to %LOCALAPPDATA%\Chel and she remembers you, the shelf and the clipboard.
