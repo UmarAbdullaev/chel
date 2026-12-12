@@ -8,6 +8,8 @@ Needs: pip install PySide6-Essentials"""
 
 import ctypes
 import time
+from pathlib import Path
+from datetime import datetime
 from ctypes import wintypes
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
@@ -17,6 +19,9 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QW
 import alerts
 import chime
 import claude
+import shelf
+import system
+import google_calendar
 import feelings
 import music
 import presence
@@ -25,13 +30,17 @@ from acting import Acting
 from face import Face, clamp
 from island import Island, font
 from settings import values
+from calendar_view import CalendarView
 from claude_view import ClaudeView
+from shelf_view import ShelfView
+from system_view import SystemView
 from music_view import MusicView
 from settings_window import SettingsWindow
 from tabs import HIGH as TABS_HIGH, Tabs
 from talk import Bottom, Talk
 
 CLOSED, OPEN = 90, 620  # how high the window is
+PANEL_WIDE = 308  # pixels, the tabs inside her when she's open (the Calendar is wider)
 OPEN_AFTER = .22  # seconds the mouse has to be on her until she opens
 CLOSE_AFTER = .06  # the same for closing
 STAY_OPEN = 8  # seconds she stays open after you clicked "Open" on her icon next to the clock, until the mouse is on her
@@ -74,6 +83,7 @@ QPushButton#plain:disabled { color: #48484a; background: transparent; }
 
 class Window(Acting, QWidget):
     typed = Signal(str)  # you typed something to her
+    shelved = Signal(list)  # you dropped these files on her shelf: their names
     pressed = Signal(str)  # you pressed "nap", "wake" or "quit", or "poked" her until she was annoyed
     told = Signal(str, str, str)
 
@@ -82,6 +92,7 @@ class Window(Acting, QWidget):
         self.setWindowTitle("Chel")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAcceptDrops(True)  # files dropped on her go on the shelf
         self.setFont(font(13))
         self.setStyleSheet(STYLE)
         self.face = Face()
@@ -133,20 +144,24 @@ class Window(Acting, QWidget):
 
     def make_panel(self):
         self.panel = QWidget(self)
-        self.panel.setFixedWidth(308)
+        self.panel.setFixedWidth(PANEL_WIDE)
         self.fade = QGraphicsOpacityEffect(self.panel)
         self.panel.setGraphicsEffect(self.fade)
         self.panel.hide()
 
-        self.talk, self.music, self.claude = Talk(), MusicView(), ClaudeView()
-        self.views = {"talk": self.talk, "music": self.music, "claude": self.claude}  # the tabs, in this order
+        self.talk, self.music, self.claude, self.calendar = Talk(), MusicView(), ClaudeView(), CalendarView()
+        self.views = {"talk": self.talk, "music": self.music, "claude": self.claude,
+                      "calendar": self.calendar, "system": SystemView(), "shelf": ShelfView()}  # the tabs, in this order
+        self.watching = False  # is the System tab open, so system.py reads every second?
         self.view = "talk"  # the open one. It stays open for the next time she opens
+        self.calendar.open_settings = self.open_settings  # its "Set up Google Calendar" link
         self.tabs = Tabs(self.views)
         self.tabs.picked.connect(self.show_tab)
         self.bottom = Bottom()
         self.bottom.typed.connect(self.typed.emit)
         self.bottom.napping.connect(self.press_nap)
         self.bottom.gear.connect(self.open_settings)
+        self.bottom.quitting.connect(lambda: self.pressed.emit("quit"))
         self.bottom.input.installEventFilter(self)
         column = QVBoxLayout(self.panel, spacing=GAP)
         column.setContentsMargins(0, 0, 0, 0)
@@ -155,9 +170,27 @@ class Window(Acting, QWidget):
         self.show_tab("talk")
 
     def tabs_now(self):
-        """The tabs to show now: the Chel tab, Music while something is in a player, Claude while a session is open."""
+        """The tabs to show now: the Chel tab, Music while something is in a player, Claude while a session is open,
+        and the Calendar and System always while their switches are on."""
         return (["talk"] + (["music"] if self.music.there() else [])
-                + (["claude"] if values["claude"] and self.claude.there() else []))
+                + (["claude"] if values["claude"] and self.claude.there() else [])
+                + (["calendar"] if values["calendar"] else [])
+                + (["system"] if values["system"] else [])
+                + (["shelf"] if values["shelf"] and self.views["shelf"].there() else []))
+
+    def watch_system(self):
+        """Tell system.py whether the System tab is open now. When it closes, its list goes back to sorting by CPU."""
+        watching = self.open and self.view == "system"
+        if watching != self.watching:
+            self.watching = watching
+            system.watch(watching)
+            if not watching:
+                self.views["system"].sort = "cpu"
+
+    def panel_width(self):
+        """How wide the open tab wants her: 308 pixels, or wider for the Calendar (two sides, like the reference)."""
+        view = self.views[self.view]
+        return view.wanted_width() if hasattr(view, "wanted_width") else PANEL_WIDE
 
     def show_tab(self, name):
         names = self.tabs_now()
@@ -233,6 +266,51 @@ class Window(Acting, QWidget):
         if event.button() == Qt.LeftButton:
             self.grabbed = event.position()
 
+    # ---------- The shelf: files dragged onto her ----------
+
+    def files_in(self, data):
+        """The files being dragged, or [] if it isn't files (text, a link, one of her own tiles)."""
+        if not values["shelf"] or not data.hasUrls():
+            return []
+        return [url.toLocalFile() for url in data.urls() if url.isLocalFile() and url.toLocalFile()]
+
+    def dragEnterEvent(self, event):
+        """Files dragged onto her: she opens on the Shelf tab. Anything else: she stays as she is."""
+        if not self.files_in(event.mimeData()):
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        shelf_view = self.views["shelf"]
+        shelf_view.dragging = True
+        if not self.open:
+            self.come_out()
+        self.show_tab("shelf")
+
+    def dragMoveEvent(self, event):
+        """Only on her: the rest of her window is the top of your screen."""
+        if self.open and self.panel.geometry().contains(event.position().toPoint()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, _):
+        self.views["shelf"].dragging = False
+        self.open_until = time.perf_counter() + 1  # a moment to come back, then she closes as usual
+        if self.view == "shelf" and not shelf.items:
+            self.show_tab("talk")
+
+    def dropEvent(self, event):
+        shelf_view = self.views["shelf"]
+        shelf_view.dragging = False
+        added = shelf.add(self.files_in(event.mimeData()))
+        if added:
+            event.setDropAction(Qt.LinkAction)  # the files stay where they are
+            event.accept()
+            self.face.show("happy")
+            self.then(1.2, lambda: self.face.show("neutral"))
+            self.shelved.emit([Path(one).name for one in shelf.items[:added]])  # she may say something about it
+        self.show_tab("shelf" if shelf.items else "talk")
+
     def mouseMoveEvent(self, event):
         if self.grabbed and not self.carried and (event.position() - self.grabbed).manhattanLength() > 8:
             self.pick_up()
@@ -273,8 +351,9 @@ class Window(Acting, QWidget):
         right = max(body.right, bubble.right) if bubble else body.right
         over = body.left - 4 < x < right + 4 and 0 <= y < n["y"] + n["h"] + 4
         mine = self.grabbed or QGuiApplication.mouseButtons() != Qt.NoButton  # you are holding something of hers
-        if over and not self.open and not mine and user.GetAsyncKeyState(1) & 0x8000:
-            over = False  # you are dragging something else past her
+        passing = over and not self.open and not mine and user.GetAsyncKeyState(1) & 0x8000
+        if passing:
+            over = False  # you are dragging something else past her: she stays shut, unless it is files (see dragEnterEvent)
         self.dropped = self.dropped and (over or n["y"] > 12)
         if self.carried or self.dropped:  # she only opens again after the mouse has left her
             over = False
@@ -299,7 +378,8 @@ class Window(Acting, QWidget):
         if (over or self.open) and now - self.sound_ready > 1:
             self.sound_ready = now
             chime.get_ready()
-        self.set_styles(clicks=bool(over or self.open or self.carried), focus=self.in_front())
+        # While something is dragged past her she takes the mouse, so Windows asks her whether she wants it
+        self.set_styles(clicks=bool(over or self.open or self.carried or passing and values["shelf"]), focus=self.in_front())
 
     def set_styles(self, clicks, focus):
         """Let clicks go through to the app below her, except when the mouse is on her."""
@@ -328,7 +408,8 @@ class Window(Acting, QWidget):
             self.seen = self.styles = None
         if hide:
             return
-        user.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x13)  # stay above other windows that are always on top
+        if not user.GetAsyncKeyState(1) & 0x8000:  # not while you drag: the picture of what you drag would go behind her
+            user.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x13)  # stay above other windows that are always on top
         face = self.face
         if face.state == "rest" and not face.napping and not self.plan and not self.dozing and presence.away() > CLOSE_EYES:
             self.dozing = True
@@ -367,11 +448,12 @@ class Window(Acting, QWidget):
         names = self.tabs_now()
         if self.view not in names or self.tabs.isVisible() != (len(names) > 1):
             self.show_tab(self.view)  # its player closed, or a player opened
+        self.watch_system()
         if self.open:
             floats = values["floating"]
             high = (AROUND_NAPPING if face.napping else AROUND) + self.views[self.view].wanted_height(face.napping)
             high += TABS_HIGH + GAP if len(names) > 1 else 0
-            size = 340, high, 32 if floats else 26, 30, 28 if face.napping else 50
+            size = self.panel_width() + 32, high, 32 if floats else 26, 30, 28 if face.napping else 50
         if self.falling and live.now["y"] < 25:  # just before she hits the edge, because a sound needs a moment to start
             self.falling = False
             chime.play("dropped")
@@ -391,7 +473,9 @@ class Window(Acting, QWidget):
         live.update(dt, values["place"] * self.width(), self.width(), size,
                     abs(mouse.x() - middle) ** 2 + mouse.y() ** 2 < 150 ** 2, "", self.note, self.words(),
                     (mouse.x(), mouse.y()) if self.carried else None, loading, self.step, self.alarm(), self.song(),
-                    alert=self.alert, claude=claude.look(time.monotonic()) if values["claude"] else None)
+                    alert=self.alert, claude=claude.look(time.monotonic()) if values["claude"] else None,
+                    soon=google_calendar.soon(datetime.now()) if values["calendar"] and values["calendar beside"] else None,
+                    system=system.look() if values["system warnings"] else None)
         self.move_panel(dt)
 
         seen = live.looks_like()
@@ -415,11 +499,13 @@ class Window(Acting, QWidget):
         n, panel = self.live.now, self.panel
         seen = clamp(n["panel"] * 1.6 - .6, 0, 1)
         if seen < .02:
+            self.bottom.close_menu()  # closed with her
             panel.hide()
             return
         self.views[self.view].move_on(dt)
+        panel.setFixedWidth(self.panel_width())
         panel.setFixedHeight(panel.layout().sizeHint().height())
-        panel.move(round(n["x"] - 154), round(n["y"] + n["h"] - 14 - panel.height()))
+        panel.move(round(n["x"] - panel.width() / 2), round(n["y"] + n["h"] - 14 - panel.height()))
         self.fade.setEnabled(seen < .99)
         self.fade.setOpacity(seen)
         panel.show()

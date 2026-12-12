@@ -22,6 +22,9 @@ import body
 import brain
 import chime
 import claude
+import google_calendar
+import shelf
+import system
 import ears
 import feelings
 import hands
@@ -52,6 +55,8 @@ HIDDEN = POKED, HELLO, BACK, WOKE  # you didn't really say these. Neither what s
 
 # She doesn't always say something when she wakes up. How often she does, by her mood. Upset moods: OTHERWISE.
 BACK_CHANCE = {"happy": 0.6, "normal": 0.4}
+SHELF_CHANCE = {"happy": 0.6, "normal": 0.45}  # how often she says something when you drop files on her; less when upset
+SHELF_QUIET = 90  # seconds: after saying something about a drop, she lets the next ones go without a word
 OTHERWISE = 0.15
 LONG_GONE, MORE = 3 * 60, 0.2  # after this many minutes away, she is this much more likely to say something
 
@@ -583,6 +588,21 @@ def wants_to_greet():
     return random.random() < chance
 
 
+def wants_to_comment():
+    """You dropped files on her. Does she say something? Sometimes, less when upset, and not again right away."""
+    global commented
+    now = time.monotonic()
+    if now - commented < SHELF_QUIET or presence.fullscreen():
+        return False
+    if random.random() >= SHELF_CHANCE.get(feelings.level()[0], OTHERWISE):
+        return False
+    commented = now
+    return True
+
+
+commented = -SHELF_QUIET  # when she last said something about a drop
+
+
 def greeting(kind, new):
     """What she is told to say something about now that she is awake, or None if she doesn't feel like it.
 
@@ -709,6 +729,9 @@ def live():
                 answer(text, typed=kind == "say")
             elif kind == "poked":
                 react_awake() if was_asleep else react()
+            elif kind == "shelved":
+                if not asleep and wants_to_comment():
+                    answer(shelf.dropped(text))
             wish = wait()
         except Exception as error:  # for example the AI crashed. Switch everything off, so that waking her starts clean
             if speech:
@@ -734,6 +757,10 @@ def main():
     music.start()
     alerts.start()
     claude.start(announce)
+    google_calendar.load()
+    shelf.load()
+    google_calendar.start()
+    system.start()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     window = Window()
@@ -742,6 +769,7 @@ def main():
     window.stop_ringing, window.alarm = alarms.stop, alarms.state
     window.typed.connect(lambda text: wishes.put(("say", text)))
     window.pressed.connect(lambda name: app.quit() if name == "bye" else wishes.put((name, "")))
+    window.shelved.connect(lambda names: wishes.put(("shelved", names)))
     tray = Tray(window)
     signal.signal(signal.SIGINT, lambda *_: wishes.put(("quit", "")))  # Ctrl+C in the console
     life = threading.Thread(target=live, daemon=True)

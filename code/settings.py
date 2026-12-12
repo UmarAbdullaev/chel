@@ -29,13 +29,21 @@ SETTINGS = {
     "claude": ("Show Claude Code", True, "", None),
     "claude aloud": ("Say it out loud", True, "", None),
     "claude limits": ("Plan limits", False, "", None),
+    # The calendar, see google_calendar.py
+    "calendar": ("Show the calendar", True, "", None),
+    "calendar beside": ("Next to her eyes", True, "", None),
+    # The system monitor, see system.py
+    "system": ("Show the system monitor", True, "", None),
+    "system warnings": ("Warnings next to her eyes", True, "", None),
+    "shelf": ("Shelf for dropped files", True, "", None),  # see shelf.py
 }
 PAGE = {"music": "music", "alert battery": "alerts", "alert charger": "alerts", "alert headphones": "alerts",
-        "alert volume": "alerts", "claude": "claude", "claude aloud": "claude", "claude limits": "claude"}  # the page of the settings window a setting is on, if not the Chel page
+        "alert volume": "alerts", "claude": "claude", "claude aloud": "claude", "claude limits": "claude",
+        "calendar": "calendar", "calendar beside": "calendar", "system": "system", "system warnings": "system"}  # the page of the settings window a setting is on, if not the Chel page
 # The group on the Chel page, and its icon in Segoe Fluent Icons (the redesign, 11 December)
 GROUP = {"body": ("Look", "\ue7f8"), "floating": ("Look", "\ue8a7"), "light": ("Look", "\ue706"), "size": ("Look", "\ue740"),
          "eyes": ("Look", "\ue890"), "bubble": ("Behaviour", "\ue8bd"), "hello": ("Behaviour", "\ue8e1"),
-         "feelings": ("Behaviour", "\ue76e"), "grow": ("Behaviour", "\ue71e"), "hides": ("Behaviour", "\ued1a")}
+         "feelings": ("Behaviour", "\ue76e"), "grow": ("Behaviour", "\ue71e"), "hides": ("Behaviour", "\ued1a"), "shelf": ("Behaviour", "\ue7b8")}
 START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it

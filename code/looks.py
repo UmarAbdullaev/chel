@@ -188,7 +188,8 @@ class Row(QWidget):
         words.addWidget(self.title)
         self.about = text(about, "second")
         self.about.setFont(font(12))
-        self.about.setVisible(bool(about))
+        if not about:
+            self.about.hide()  # never setVisible(True) here: before it is in the row, that shows it as a window of its own
         words.addWidget(self.about)
         words.addStretch()
         row.addLayout(words, 1)
