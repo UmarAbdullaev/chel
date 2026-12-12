@@ -1109,3 +1109,12 @@ Piece 3, done:
 - [x] 375 MB → 161 MB. Her 19 GB of models are not bundled: she downloads what fits the PC after "Yes" at the first start.
 - [x] Every code file is used; nothing to remove there.
 - [x] Test: tests/test_cut.py copies her packages, cuts the copy, then starts her pieces from it alone (-S): all of her imports, her pages draw, pictures read and write. About 15 s.
+
+Piece 4, done:
+- [x] Google: no "How to set it up" or "Choose file…" any more. Her Google app's file stays next to her program, out of git; the installer bundles it. A copy without it says "Google Calendar isn't included in this copy of Chel."
+- [x] Voices: GLaDOS, Jarvis, Clove and Fortune are no longer offered in Components (film/game characters or unknown recordings). A copy that has one keeps it.
+- [x] docs/THIRD-PARTY.md: what comes with her and what she downloads, with licences.
+- [ ] Umar decides: eSpeak NG is GPL-3.0, so bundling it means sharing Chel's code under a GPL-compatible licence, or downloading eSpeak separately. Ryan and HFC female are non-commercial. Amy/Alan's Mimic 3 licence to check.
+- [ ] Umar decides: the Google app's ID and secret in git, or kept out (now: out).
+
+Note: the memory note "test only with Chel, not Jarvis/Ultron/GLaDOS" is old; the other personalities were removed in "Strip 1 and 2".

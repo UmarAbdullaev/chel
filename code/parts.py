@@ -43,6 +43,7 @@ class Part:
     files: list = field(default_factory=list)  # what to download: (address, size in bytes, SHA-256)
     needs: str = ""  # a file in that folder. Without it, the part is not complete
     make: object = None  # for parts that aren't ready to use: make(part, files, folder) puts them together in the folder
+    offered: bool = True  # False: not in Components to download (see NOT_OFFERED), but it still works if it is there
 
     @property
     def path(self):
@@ -54,6 +55,11 @@ class Part:
 
     def there(self):
         return (self.path / self.needs).exists() if self.needs else self.path.is_file()
+
+
+# Voices made from a film's or a game's character, or from recordings nobody says may be used (shipping, 12 December).
+# Not offered to download, so Chel doesn't hand them out. A copy that already has one keeps using it.
+NOT_OFFERED = ["glados", "vits-piper-en_GB-jarvis-high", "vits-piper-en_US-clove", "vits-piper-en_US-fortune-multi"]
 
 
 def piper(name, about, voice, size, check):
@@ -180,6 +186,9 @@ ALL = {
 # What to download to start with. Both only differ in the AI, and Mimvox is not in it, because it has its own setup.
 LIGHT = ["llama", "qwen-2b", "amy", "parakeet"]
 FULL = ["llama", "qwen-4b", "amy", "parakeet"]
+
+for _id in NOT_OFFERED:
+    ALL[_id].offered = False
 
 
 # ---------- What is there, and what you picked ----------

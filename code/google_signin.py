@@ -14,7 +14,6 @@ import hashlib
 import html
 import json
 import secrets
-import shutil
 import threading
 import time
 import urllib.error
@@ -28,7 +27,9 @@ import log
 import vault
 
 ROOT = Path(__file__).parents[1]
-CLIENT = ROOT / "google_client.json"  # the client file from Google Cloud Console (not in git)
+# Chel's own Google app (a "Desktop app" client from Google Cloud Console), next to her program. The installer bundles it;
+# it is not in git. Without it, a copy of her has no Google Calendar. Making one: docs/google-calendar-setup.md
+CLIENT = ROOT / "google_client.json"
 VAULT = "Chel/Google"  # the refresh token's name in Credential Manager
 SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -53,18 +54,6 @@ def client():
         return {"client_id": keys["client_id"], "client_secret": keys["client_secret"]}
     except (OSError, ValueError, KeyError, TypeError):
         return None
-
-
-def take_client_file(path):
-    """Copy the client file Umar downloaded to hers. Only a desktop app's file (with "installed" in it) is taken."""
-    try:
-        if not json.loads(Path(path).read_text(encoding="utf-8"))["installed"]["client_id"]:
-            return False
-        shutil.copyfile(path, CLIENT)
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-    log.write("Google: the client file was taken")
-    return True
 
 
 def signed_in():

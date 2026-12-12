@@ -171,5 +171,31 @@ assert (new / "memory.json").read_text() == '{"kept": 1}' and (old / "memory.jso
 assert (old / "models").is_dir() and not (new / "models").exists()  # her parts stay where they are
 assert home.move_old(old, new) == []  # only once
 
+# ---------- Piece 4: cleanup for strangers ----------
+# Voices from films and games are not offered; the ones with a known licence are
+offered = {id for id, part in parts.ALL.items() if part.kind == "voice" and part.offered}
+assert not offered & set(parts.NOT_OFFERED) and {"amy", "cori", "kokoro"} <= offered
+import workshop  # noqa: E402
+
+listed = []
+page = workshop.ComponentsPage()
+real_card, real_there = workshop.ComponentsPage.part_card, parts.Part.there
+workshop.ComponentsPage.part_card = lambda self, id, *a: listed.append(id)
+try:
+    parts.Part.there = lambda self: False  # a stranger's PC: nothing downloaded
+    page.make()
+    assert "amy" in listed and not set(listed) & set(parts.NOT_OFFERED), listed
+    listed.clear()
+    parts.Part.there = lambda self: self is parts.ALL["glados"]  # a copy that already has one keeps it
+    page.make()
+    assert "glados" in listed and "vits-piper-en_GB-jarvis-high" not in listed
+finally:
+    workshop.ComponentsPage.part_card, parts.Part.there = real_card, real_there
+
+# Google: no setup steps or "Choose file" for strangers
+import google_signin  # noqa: E402
+
+assert not hasattr(google_signin, "take_client_file")
+
 assert (REAL.read_bytes() if REAL.exists() else None) == real_before, "her real settings.json changed"
 print("shipping: all good")

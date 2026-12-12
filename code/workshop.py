@@ -138,7 +138,7 @@ class ComponentsPage(QWidget):
                     f"Now: {speeches[parts.pick('speech', speeches)]}.")
         self.mimvox_card()
         for id, part in parts.ALL.items():
-            if part.kind == "voice":
+            if part.kind == "voice" and (part.offered or part.there()):
                 self.part_card(id)
 
         ears = parts.ears()

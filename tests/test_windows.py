@@ -39,7 +39,7 @@ settings.values["system"] = False  # the same for the System tab
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLineEdit  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton  # noqa: E402
 
 app = QApplication([])
 
@@ -715,7 +715,7 @@ def calendar_tab():
         real_client, real_sign = google_signin.client, google_signin.sign_in
         try:
             google_signin.client = lambda: None
-            assert view.note_words(now) == ("Set up Google Calendar", "settings")
+            assert view.note_words(now) == ("Google Calendar isn't included in this copy", "")
             opened = []
             view.open_settings = opened.append
             view.clicked("settings")
@@ -746,10 +746,10 @@ def calendar_tab():
 
 
 def calendar_page():
-    """The Calendar page: two switches, the client file, the Google sign-in (with a made-up Google)."""
+    """The Calendar page: two switches and the Google sign-in (with a made-up Google). No setup steps for strangers."""
     from datetime import datetime
     import looks
-    real = (google_signin.client, google_signin.take_client_file, google_signin.sign_in, google_signin.sign_out,
+    real = (google_signin.client, google_signin.sign_in, google_signin.sign_out,
             google_signin.signed_in, google_calendar.mine)
     state = {"client": False, "signed": False, "calls": []}
     google_signin.client = lambda: {"client_id": "x"} if state["client"] else None
@@ -761,13 +761,13 @@ def calendar_page():
         page = made.calendar
         assert set(page.switches) == {"calendar", "calendar beside"} and len(page.findChildren(looks.Switch)) == 2
         assert all(one.isChecked() for one in page.switches.values())
-        # Not set up: the guide and the file, no sign-in yet
-        assert not page.setup.isHidden() and not page.file_row.isHidden() and page.account.isHidden()
-        assert page.guide.text() == "How to set it up" and page.choose.text() == "Choose file…"
+        # A copy of her without her Google app: it says so, no sign-in, no setup steps
+        assert page.sign.isHidden() and page.who.text() == "Google Calendar isn't included in this copy of Chel."
+        assert not any(one.text() in ("How to set it up", "Choose file…") for one in page.findChildren(QPushButton))
         assert not [one for one in page.findChildren(type(page.who)) if "docs/" in one.text()], "no file paths on the page"
         state["client"] = True
         page.refresh()
-        assert page.setup.isHidden() and page.file_row.isHidden() and not page.account.isHidden()  # set up: just the sign-in
+        assert not page.sign.isHidden()  # with it: just the sign-in
         assert page.sign.isEnabled() and page.sign.text() == "Sign in with Google" and page.who.text() == "Not signed in."
         google_calendar.mine = "umar@example.com"
         page.signed("")  # what the sign-in thread sends when it worked
@@ -791,7 +791,7 @@ def calendar_page():
         page.switches["calendar beside"].click()
         made.close()
     finally:
-        (google_signin.client, google_signin.take_client_file, google_signin.sign_in, google_signin.sign_out,
+        (google_signin.client, google_signin.sign_in, google_signin.sign_out,
          google_signin.signed_in, google_calendar.mine) = real
         settings.values["calendar"] = False
 

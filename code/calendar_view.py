@@ -392,7 +392,7 @@ class CalendarView(QWidget):
             return "Finish signing in in your browser\u2026", ""
         if not google_signin.signed_in() and (not google_calendar.events or google_calendar.problem == "signed out"):
             if google_signin.client() is None:
-                return "Set up Google Calendar", "settings"  # the one-time setup, on the settings page
+                return "Google Calendar isn't included in this copy", ""  # see google_signin.CLIENT
             if self.signing:
                 return f"Couldn't sign in: {self.signing}. Try again", "sign"
             if google_calendar.problem == "signed out":
