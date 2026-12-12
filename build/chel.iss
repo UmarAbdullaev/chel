@@ -1,6 +1,7 @@
 ; Chel's installer, made by build/build.py from build/out/Chel. Inno Setup 6.
-; Only for you (no admin), in your own Programs folder. Her memories, settings and downloaded parts are in
-; %LOCALAPPDATA%\Chel; the uninstaller asks whether they go too (see [Code]).
+; You pick the folder (Umar, 12 December). Normally only for you, without admin, in your own Programs folder
+; (%LOCALAPPDATA%\Programs\Chel); "for all users" asks for admin and goes to Program Files. Her memories, settings and
+; downloaded parts are always in %LOCALAPPDATA%\Chel; the uninstaller asks whether they go too (see [Code]).
 
 #ifndef Version
   #define Version "0.1.0"
@@ -11,10 +12,13 @@ AppId={{6C2E4F0A-8B1D-4E57-9A3C-C4E15E1A0C11}
 AppName=Chel
 AppVersion={#Version}
 AppPublisher=Umar Abdullaev
-DefaultDirName={localappdata}\Programs\Chel
+DefaultDirName={autopf}\Chel
+AppendDefaultDirName=yes
 DisableProgramGroupPage=yes
-DisableDirPage=yes
+DisableDirPage=no
+DirExistsWarning=no
 PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
@@ -38,7 +42,7 @@ Type: filesandordirs; Name: "{app}\code"
 Type: filesandordirs; Name: "{app}\python"
 
 [Icons]
-Name: "{userprograms}\Chel"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\code\chel.py"""; WorkingDir: "{app}"; IconFilename: "{app}\chel.ico"
+Name: "{autoprograms}\Chel"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\code\chel.py"""; WorkingDir: "{app}"; IconFilename: "{app}\chel.ico"
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\code\chel.py"""; WorkingDir: "{app}"; Description: "Start Chel"; Flags: postinstall nowait skipifsilent
@@ -51,6 +55,29 @@ Type: filesandordirs; Name: "{app}\python"
 { Uninstalling: her program, the Start menu entry, "Start with Windows" and her leftover search folders always go.
   Everything she saved (memories, settings, the shelf, the clipboard history, her downloaded parts, the Google sign-in)
   goes too if you say yes, so the PC is as before. A silent uninstall keeps it, unless /DELETEDATA is given. }
+
+{ Installing: never into a folder that has other things in it, because an update replaces the code and python folders in there }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Dir: String;
+  Found: TFindRec;
+begin
+  Result := '';
+  Dir := ExpandConstant('{app}');
+  if FileExists(Dir + '\unins000.exe') or not DirExists(Dir) then
+    exit;  { an update of Chel, or a new folder }
+  if FindFirst(Dir + '\*', Found) then
+  begin
+    try
+      repeat
+        if (Found.Name <> '.') and (Found.Name <> '..') then
+          Result := 'The folder ' + Dir + ' already has other files in it. Pick an empty folder, or a new one.';
+      until (Result <> '') or not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
+  end;
+end;
 
 function DataFolder(): String;
 begin
@@ -113,6 +140,8 @@ begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Chel');
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'Chel');
     DeleteSearchFolders();
-    DelTree(ExpandConstant('{app}'), True, True, True);  { what she made in there herself, like __pycache__ }
+    { only her own folders: the code folder's __pycache__ is in [UninstallDelete]. The install folder itself goes
+      once it is empty, never with something of yours still in it }
+    RemoveDir(ExpandConstant('{app}'));
   end;
 end;

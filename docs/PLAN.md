@@ -1137,3 +1137,5 @@ Choosing a model file anywhere (Umar, 12 December), done:
 - [ ] Not tried by hand. The installer in build/out was built before this: run build/build.py again for it.
 
 Separate folders (Umar, 12 December): the copy from git keeps its files next to its code, as before piece 2; only an installed copy (with its own Python, see `home.installed()`) uses %LOCALAPPDATA%\Chel. So testing the installer, and uninstalling it with "delete everything", never touches his own Chel. The one-time move (`home.move_old`) is gone, nothing was ever moved. Both copies can't run at once (the "Chel is running" mutex), so quit the repo copy before trying the installed one.
+
+Install folder (Umar: "where did it install it? why isn't it customizable", 12 December): the folder page is on. Normally %LOCALAPPDATA%\Programs\Chel, for you only, no admin; the first page also offers "for all users" (admin, Program Files). It refuses a folder that already has other files in it, and uninstalling only removes her own files, so a badly picked folder never loses anything (tests/test_installer.py). The installer test refuses to run while a real Chel install is on the PC: uninstall yours first.

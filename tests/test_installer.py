@@ -49,6 +49,14 @@ def uninstall(*extra):
 
 assert not registered(), "Chel is installed on this PC already; this test would remove it"
 try:
+    # Never into a folder with other things in it: an update replaces code and python in there
+    busy = temp / "my stuff"
+    (busy / "code").mkdir(parents=True)
+    (busy / "code" / "mine.py").write_text("mine")
+    run = subprocess.run([str(SETUP), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={busy}"], env=env, timeout=300)
+    assert run.returncode != 0 and (busy / "code" / "mine.py").read_text() == "mine" and not registered()
+    assert not (busy / "python").exists()
+
     print(f"installing {SETUP.name}", flush=True)
     install()
     # She runs from there, with her own Python
