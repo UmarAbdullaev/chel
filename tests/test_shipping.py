@@ -150,26 +150,19 @@ try:
 finally:
     chel.body.sleep, chel.ring = real_sleep, real_ring
 
-# ---------- Piece 2: her files in the user folder ----------
+# ---------- Piece 2: where her files are ----------
 import home  # noqa: E402
 
-assert settings.FILE != REAL or REAL.parent == home.DATA  # settings live in DATA now
-assert REAL.parent == home.DATA and REAL.parent != home.APP
-old, new = TEMP / "old", TEMP / "new"
-(old / "logs").mkdir(parents=True)
-(old / "settings.json").write_text('{"size": 90}')
-(old / "memory.json").write_text("{}")
-(old / "memory-broken-20261201-101010.json").write_text("{}")
-(old / "logs" / "chel.log").write_text("x")
-(old / "models").mkdir()
-new.mkdir()
-(new / "memory.json").write_text('{"kept": 1}')  # already in the new place: never overwritten
-moved = home.move_old(old, new)
-assert sorted(moved) == ["logs", "memory-broken-20261201-101010.json", "settings.json"], moved
-assert (new / "settings.json").read_text() == '{"size": 90}' and (new / "logs" / "chel.log").exists()
-assert (new / "memory.json").read_text() == '{"kept": 1}' and (old / "memory.json").exists()
-assert (old / "models").is_dir() and not (new / "models").exists()  # her parts stay where they are
-assert home.move_old(old, new) == []  # only once
+# This copy (from git) keeps them next to its code, as always; an installed copy in %LOCALAPPDATA%\Chel
+assert not home.installed() and home.DATA == home.APP and REAL.parent == home.APP and parts.MODELS == home.APP / "models"
+built = TEMP / "built"
+(built / "python").mkdir(parents=True)
+(built / "python" / "python312._pth").write_text("..\\code")
+local = {"LOCALAPPDATA": str(TEMP / "local")}
+assert home.installed(built) and home.data_folder(built, local) == TEMP / "local" / "Chel"
+assert home.data_folder(home.APP, local) == home.APP
+assert home.data_folder(built, {**local, "CHEL_HOME": str(TEMP / "x")}) == TEMP / "x"  # for both copies
+assert home.data_folder(home.APP, {"CHEL_HOME": str(TEMP / "x")}) == TEMP / "x"
 
 # ---------- Piece 4: cleanup for strangers ----------
 # Voices from films and games are not offered; the ones with a known licence are

@@ -1135,3 +1135,5 @@ Choosing a model file anywhere (Umar, 12 December), done:
 - [x] Components, under AI: "Choose a model file…" picks a .gguf anywhere; it stays where it is, she remembers the path ("own ais" in settings) and uses it. Its card says where it is, with Use and Forget (Forget never deletes the file). A moved or deleted file just isn't listed. The picture part (mmproj) is refused with a short note.
 - [x] Tests: tests/test_shipping.py.
 - [ ] Not tried by hand. The installer in build/out was built before this: run build/build.py again for it.
+
+Separate folders (Umar, 12 December): the copy from git keeps its files next to its code, as before piece 2; only an installed copy (with its own Python, see `home.installed()`) uses %LOCALAPPDATA%\Chel. So testing the installer, and uninstalling it with "delete everything", never touches his own Chel. The one-time move (`home.move_old`) is gone, nothing was ever moved. Both copies can't run at once (the "Chel is running" mutex), so quit the repo copy before trying the installed one.
