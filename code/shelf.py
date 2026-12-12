@@ -5,6 +5,7 @@ settings.json, so it is still there after a restart. A file that was moved or de
 """
 
 import json
+import re
 from pathlib import Path
 
 FILE = Path(__file__).parents[1] / "shelf.json"
@@ -62,6 +63,35 @@ def clear():
     items = []
     save()
     touch()
+
+
+ASKS = re.compile(r"\b(shelf|shelved|(drop|dropped|gave|give|put) (on|to)? ?you)\b")
+
+
+def asked(text):
+    return bool(ASKS.search(text.lower()))
+
+
+def names(found, most=3):
+    """'photo.png', 'photo.png and report.pdf', or 'a.png, b.pdf, c.txt and 2 more'."""
+    shown = found[:most]
+    left = len(found) - len(shown)
+    if left:
+        return ", ".join(shown) + f" and {left} more"
+    return shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+
+
+def line():
+    """For her note when he asks about the shelf: what is on it, newest first."""
+    if not items:
+        return "Your shelf is empty."
+    return f"On your shelf ({len(items)}, newest first): {names([Path(one).name for one in items], 8)}."
+
+
+def dropped(found):
+    """What she is told when he drops files on her, as if he had typed it."""
+    what = f"a file, {found[0]}" if len(found) == 1 else f"{len(found)} files: {names(found)}"
+    return f"*just dropped {what} on your shelf. Say something short about it*"
 
 
 def tidy():

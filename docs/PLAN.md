@@ -1054,6 +1054,8 @@ Umar's ask: drag files onto her to park them, drag them out later. He took the d
 - [x] The Shelf tab (shelf_view.py): tiles with the file's icon and name, drag one out, double-click opens it, the small cross on hover takes it off, "Clear all". Only there while something is on it, or while files are dragged over her.
 - [x] Dragging files over her: she takes the mouse while something is dragged past her, opens on the Shelf tab with a blue dashed frame ("Let go to keep them here"), and keeps them. Text or links dragged past her: she stays shut, as before.
 - [x] Switch "Shelf for dropped files" on the Chel page (Behaviour), on by default.
+- [x] 12 December, after Umar's first try: the dragged file's picture went behind her (she put herself on top every frame); now she doesn't while the mouse button is down.
+- [x] She notices: on a drop she sometimes says something short about it (about half the time, less when upset, not again within 90 s, never asleep or over a fullscreen game). Only the file names reach her, never the folders, and they aren't logged. Asked about the shelf ("what's on my shelf?", "what did I drop on you?"), her note lists what's on it.
 - [x] Tests: tests/test_shelf.py (offscreen, never her real shelf.json). Pictures: docs/upgrade/pictures/shelf_tab.png, shelf_drop.png.
 
 Hand check (not tried live):
@@ -1062,3 +1064,4 @@ Hand check (not tried live):
 3. Drag some text or a link from the browser past her: she should stay shut.
 4. Restart her: are the files still there? Delete one of them: is it gone from the shelf?
 5. Drag files past her quickly without stopping: does she get in the way?
+6. Drop a few files several times: does she sometimes say something about them, and not every time? Ask her what's on your shelf.

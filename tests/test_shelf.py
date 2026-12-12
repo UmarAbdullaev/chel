@@ -143,5 +143,33 @@ island.dragEnterEvent(event)
 assert not event.isAccepted()  # switched off: no shelf
 settings.values["shelf"] = True
 
+# ---------- What she knows and is told ----------
+assert shelf.names(["a.png"]) == "a.png" and shelf.names(["a.png", "b.pdf"]) == "a.png and b.pdf"
+assert shelf.names(["a", "b", "c", "d", "e"]) == "a, b, c and 2 more"
+assert shelf.dropped(["photo.png"]) == "*just dropped a file, photo.png on your shelf. Say something short about it*"
+assert shelf.dropped(["a.png", "b.pdf"]).startswith("*just dropped 2 files: a.png and b.pdf")
+assert shelf.asked("what's on my shelf?") and shelf.asked("what did I drop on you") and not shelf.asked("hello there")
+shelf.clear()
+assert shelf.line() == "Your shelf is empty."
+shelf.add(files[:2])
+assert shelf.line() == f"On your shelf (2, newest first): {Path(files[0]).name} and {Path(files[1]).name}."
+import feelings  # noqa: E402
+feelings.FILE = TEMP / "feelings.json"
+assert shelf.line() in feelings.note("what's on my shelf?") and "On your shelf" not in feelings.note("how are you?")
+settings.values["shelf"] = False
+assert "On your shelf" not in feelings.note("what's on my shelf?")
+settings.values["shelf"] = True
+
+# A drop tells her the names (only the names, never the folders), so she may say something
+heard = []
+island.shelved.connect(heard.append)
+shelf.clear()
+data = carrying(files[2:4])
+island.dropEvent(QDropEvent(QPointF(5, 5), Qt.CopyAction | Qt.LinkAction, data, Qt.LeftButton, Qt.NoModifier))
+assert heard == [[Path(files[2]).name, Path(files[3]).name]], heard
+gone = carrying([str(TEMP / "not there.txt")])
+island.dropEvent(QDropEvent(QPointF(5, 5), Qt.CopyAction, gone, Qt.LeftButton, Qt.NoModifier))
+assert len(heard) == 1  # nothing kept: nothing to say
+
 assert (REAL.read_bytes() if REAL.exists() else None) == real_before, "her real shelf.json changed"
 print("shelf: all good")

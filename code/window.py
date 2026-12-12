@@ -8,6 +8,7 @@ Needs: pip install PySide6-Essentials"""
 
 import ctypes
 import time
+from pathlib import Path
 from datetime import datetime
 from ctypes import wintypes
 
@@ -82,6 +83,7 @@ QPushButton#plain:disabled { color: #48484a; background: transparent; }
 
 class Window(Acting, QWidget):
     typed = Signal(str)  # you typed something to her
+    shelved = Signal(list)  # you dropped these files on her shelf: their names
     pressed = Signal(str)  # you pressed "nap", "wake" or "quit", or "poked" her until she was annoyed
     told = Signal(str, str, str)
 
@@ -306,6 +308,7 @@ class Window(Acting, QWidget):
             event.accept()
             self.face.show("happy")
             self.then(1.2, lambda: self.face.show("neutral"))
+            self.shelved.emit([Path(one).name for one in shelf.items[:added]])  # she may say something about it
         self.show_tab("shelf" if shelf.items else "talk")
 
     def mouseMoveEvent(self, event):
@@ -405,7 +408,8 @@ class Window(Acting, QWidget):
             self.seen = self.styles = None
         if hide:
             return
-        user.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x13)  # stay above other windows that are always on top
+        if not user.GetAsyncKeyState(1) & 0x8000:  # not while you drag: the picture of what you drag would go behind her
+            user.SetWindowPos(int(self.winId()), -1, 0, 0, 0, 0, 0x13)  # stay above other windows that are always on top
         face = self.face
         if face.state == "rest" and not face.napping and not self.plan and not self.dozing and presence.away() > CLOSE_EYES:
             self.dozing = True

@@ -14,6 +14,7 @@ import claude
 import google_calendar
 import music
 import settings
+import shelf
 import system
 
 FILE = Path(__file__).parents[1] / "feelings.json"
@@ -183,4 +184,6 @@ def note(text, more=""):
         info += f" {planned}"
     if settings.values["system"] and system.asked(text) and (pc := system.line(system.fresh())):
         info += f" {pc}"
+    if settings.values["shelf"] and shelf.asked(text):
+        info += f" {shelf.line()}"
     return f"({info}{more and ' ' + more})\n{text}"
