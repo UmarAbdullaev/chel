@@ -76,7 +76,7 @@ class ShelfView(QWidget):
 
     def icon(self, path):
         if path not in self.icons:
-            self.icons[path] = QFileIconProvider().icon(QFileInfo(path)).pixmap(ICON, ICON)
+            self.icons[path] = QFileIconProvider().icon(QFileInfo(path)).pixmap(ICON * 2, ICON * 2)
         return self.icons[path]
 
     # Drawing
@@ -102,7 +102,8 @@ class ShelfView(QWidget):
                 p.setBrush(HOVER)
                 p.drawRoundedRect(box.adjusted(3, 2, -3, -2), 10, 10)
             picture = self.icon(path)
-            p.drawPixmap(round(box.center().x() - ICON / 2), round(box.top() + 8), picture)
+            # into a fixed box: with a scaled screen Windows gives a bigger icon than asked for
+            p.drawPixmap(QRectF(box.center().x() - ICON / 2, box.top() + 8, ICON, ICON), picture, QRectF(picture.rect()))
             p.setPen(TEXT)
             p.setFont(font(11))
             name = Path(path).name

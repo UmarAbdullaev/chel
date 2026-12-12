@@ -18,6 +18,7 @@ PICTURE_ROW = 60  # pixels, a picture
 THUMB = 52  # its little picture
 FOOT = 26  # the line under the list
 CROSS = 16
+FILE_ICON = 18  # pixels, a file's icon
 FLASH = 1.2  # seconds "Copied" shows on the line you clicked
 TEXT, FAINT, HOVER, BLUE, GREEN = QColor("#ffffff"), QColor("#8e8e93"), QColor("#1c1c1e"), QColor("#0a84ff"), QColor("#30d158")
 
@@ -99,7 +100,7 @@ class ClipsView(QWidget):
                 picture = QPixmap.fromImage(QImage.fromData(clip.png, "PNG"))
                 self.thumbs[key] = picture.scaled(THUMB * 2, THUMB, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             else:
-                self.thumbs[key] = QFileIconProvider().icon(QFileInfo(clip.files[0])).pixmap(18, 18)
+                self.thumbs[key] = QFileIconProvider().icon(QFileInfo(clip.files[0])).pixmap(FILE_ICON * 2, FILE_ICON * 2)
         return self.thumbs[key]
 
     # Drawing
@@ -126,18 +127,19 @@ class ClipsView(QWidget):
             left = 10
             if clip.kind == "image":
                 picture = self.thumb(clip)
-                spot = QRectF(left, box.top() + (box.height() - picture.height()) / 2, picture.width(), picture.height())
+                wide, high = picture.deviceIndependentSize().width(), picture.deviceIndependentSize().height()
+                spot = QRectF(left, box.top() + (box.height() - high) / 2, wide, high)
                 rounded = QPainterPath()
                 rounded.addRoundedRect(spot, 6, 6)
                 p.save()
                 p.setClipPath(rounded)
-                p.drawPixmap(spot.topLeft(), picture)
+                p.drawPixmap(spot, picture, QRectF(picture.rect()))
                 p.restore()
-                left += picture.width() + 10
+                left += wide + 10
             elif clip.kind == "files":
-                icon = self.thumb(clip)
-                p.drawPixmap(round(left), round(box.center().y() - icon.height() / 2), icon)
-                left += icon.width() + 8
+                icon = self.thumb(clip)  # drawn into a fixed box: with a scaled screen Windows gives a bigger one
+                p.drawPixmap(QRectF(left, box.center().y() - FILE_ICON / 2, FILE_ICON, FILE_ICON), icon, QRectF(icon.rect()))
+                left += FILE_ICON + 8
             p.setPen(FAINT if clip.kind == "image" else TEXT)
             p.setFont(font(13))
             room = box.width() - left - right - 16
