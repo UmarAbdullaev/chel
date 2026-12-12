@@ -12,4 +12,7 @@ voices*.json
 .venv/
 calendar.json
 shelf.json
+clipboard.dat
 google_client.json
+build/tools/
+build/out/

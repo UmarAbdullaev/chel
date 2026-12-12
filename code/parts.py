@@ -22,8 +22,9 @@ from urllib.error import HTTPError
 
 import settings
 import usage
+import home
 
-MODELS = Path(__file__).parents[1] / "models"
+MODELS = home.models()
 LOADING = MODELS / "downloads"  # what is not finished yet
 TRIES = 5  # how often she tries again when the connection breaks, each time from where it stopped
 ROOM = 300_000_000  # bytes that have to stay free on the disk
@@ -42,6 +43,7 @@ class Part:
     files: list = field(default_factory=list)  # what to download: (address, size in bytes, SHA-256)
     needs: str = ""  # a file in that folder. Without it, the part is not complete
     make: object = None  # for parts that aren't ready to use: make(part, files, folder) puts them together in the folder
+    offered: bool = True  # False: not in Components to download (see NOT_OFFERED), but it still works if it is there
 
     @property
     def path(self):
@@ -53,6 +55,12 @@ class Part:
 
     def there(self):
         return (self.path / self.needs).exists() if self.needs else self.path.is_file()
+
+
+# Not offered to download, so Chel doesn't hand it out: GLaDOS is made from the Portal games (shipping, 12 December).
+# A copy that already has it keeps using it. Jarvis, Clove and Fortune stay offered (Umar, 12 December), though nobody
+# says what their recordings are (see docs/THIRD-PARTY.md).
+NOT_OFFERED = ["glados"]
 
 
 def piper(name, about, voice, size, check):
@@ -180,6 +188,9 @@ ALL = {
 LIGHT = ["llama", "qwen-2b", "amy", "parakeet"]
 FULL = ["llama", "qwen-4b", "amy", "parakeet"]
 
+for _id in NOT_OFFERED:
+    ALL[_id].offered = False
+
 
 # ---------- What is there, and what you picked ----------
 
@@ -198,6 +209,10 @@ def ais():
     for file in sorted(MODELS.glob("*.gguf")):
         if file not in known and "mmproj" not in file.name:  # that is only the part of an AI that looks at pictures
             found[file.name] = file.stem, file
+    for one in settings.values["own ais"]:  # chosen anywhere on the PC. Moved or deleted: not there
+        file = Path(one)
+        if file.suffix.lower() == ".gguf" and file.is_file() and file not in known and file.parent != MODELS:
+            found[str(file)] = file.stem, file
     return found
 
 

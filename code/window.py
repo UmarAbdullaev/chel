@@ -14,11 +14,13 @@ from ctypes import wintypes
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QGuiApplication, QPainter
-from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QWidget
 
 import alerts
 import chime
 import claude
+import clips
+import parts
 import shelf
 import system
 import google_calendar
@@ -32,6 +34,7 @@ from island import Island, font
 from settings import values
 from calendar_view import CalendarView
 from claude_view import ClaudeView
+from clips_view import ClipsView
 from shelf_view import ShelfView
 from system_view import SystemView
 from music_view import MusicView
@@ -68,6 +71,8 @@ QLineEdit { padding: 0 16px; placeholder-text-color: #8e8e93; selection-backgrou
 QPushButton:hover { background: #2c2c2e; }
 QPushButton:pressed { background: #3a3a3c; }
 QPushButton:disabled { color: #48484a; }
+QPushButton#main { background: #0a84ff; font-weight: 600; }
+QPushButton#main:hover { background: #409cff; }
 QPushButton#icon { min-width: 36px; max-width: 36px; padding: 0; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
                    font-size: 14px; }
 QPushButton#play { min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; border-radius: 22px; padding: 0;
@@ -79,6 +84,30 @@ QPushButton#plain { min-width: 44px; max-width: 44px; min-height: 44px; max-heig
 QPushButton#plain:hover { background: #1c1c1e; }
 QPushButton#plain:disabled { color: #48484a; background: transparent; }
 """
+
+
+def png_bytes(image):
+    """A picture as PNG, for the clipboard history."""
+    from PySide6.QtCore import QBuffer, QIODevice
+    buffer = QBuffer()
+    buffer.open(QIODevice.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(buffer.data())
+
+
+def talking():
+    """Is her AI switched on? Not before you answered the first-start question."""
+    return values["talk"] and values["asked"]
+
+
+def first_cost():
+    """What Yes to "Do you want to talk to me?" means here."""
+    if parts.ready():
+        return "Everything I need is already on this PC."
+    from workshop import SETUPS
+    needed = SETUPS["full" if parts.big_card() else "light"][2]
+    missing = sum(parts.ALL[one].size for one in needed if not parts.ALL[one].there())
+    return f"I'd download {missing / 1e9:.1f} GB for that. You can keep using your PC meanwhile."
 
 
 class Window(Acting, QWidget):
@@ -93,6 +122,7 @@ class Window(Acting, QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAcceptDrops(True)  # files dropped on her go on the shelf
+        QApplication.clipboard().dataChanged.connect(self.copied)  # clipboard history, see clips.py
         self.setFont(font(13))
         self.setStyleSheet(STYLE)
         self.face = Face()
@@ -132,6 +162,11 @@ class Window(Acting, QWidget):
         self.settings_window.chel.quit.connect(lambda: self.pressed.emit("quit"))
         self.settings_window.chel.voice_changed.connect(lambda: self.try_voice())
         self.make_panel()
+        self.talking = talking()  # is her AI switched on (and was the first-start question answered)?
+        self.talk.answered.connect(self.first_answer)
+        if not values["asked"]:
+            self.talk.ask_first(first_cost())
+            QTimer.singleShot(1500, self.come_out)  # she asks by herself
         self.told.connect(self.moment)
         self.fit()
         QGuiApplication.primaryScreen().geometryChanged.connect(self.fit)
@@ -151,7 +186,8 @@ class Window(Acting, QWidget):
 
         self.talk, self.music, self.claude, self.calendar = Talk(), MusicView(), ClaudeView(), CalendarView()
         self.views = {"talk": self.talk, "music": self.music, "claude": self.claude,
-                      "calendar": self.calendar, "system": SystemView(), "shelf": ShelfView()}  # the tabs, in this order
+                      "calendar": self.calendar, "system": SystemView(), "shelf": ShelfView(),
+                      "clips": ClipsView()}  # the tabs, in this order
         self.watching = False  # is the System tab open, so system.py reads every second?
         self.view = "talk"  # the open one. It stays open for the next time she opens
         self.calendar.open_settings = self.open_settings  # its "Set up Google Calendar" link
@@ -169,14 +205,45 @@ class Window(Acting, QWidget):
             column.addWidget(one)
         self.show_tab("talk")
 
+    # ---------- Her AI switched on or off, and the first-start question ----------
+
+    def first_answer(self, yes):
+        """You answered "Do you want to talk to me?". Yes: she gets the parts that fit this PC by herself."""
+        values["asked"], values["talk"] = True, yes
+        settings.save()
+        if yes and not parts.ready():
+            self.settings_window.components.start_setup("full" if parts.big_card() else "light")
+        if not yes:
+            self.talk.say("OK. You can switch me on later in Settings, Talk to Chel.")
+            self.open_until = time.perf_counter() + 4
+        self.follow_talk()
+
+    def follow_talk(self):
+        """Tell her life when her AI was switched on or off in settings."""
+        now = talking()
+        if now != self.talking:
+            self.talking = now
+            self.pressed.emit("wake" if now else "talk off")
+            self.show_tab(self.view)
+        components = self.settings_window.components
+        if self.off and components.wanted:  # she is getting her parts: how far
+            done, total = components.progress()
+            self.talk.say(f"Getting my parts: {done / 1e9:.1f} of {total / 1e9:.1f} GB. You can keep using your PC.")
+
     def tabs_now(self):
         """The tabs to show now: the Chel tab, Music while something is in a player, Claude while a session is open,
         and the Calendar and System always while their switches are on."""
-        return (["talk"] + (["music"] if self.music.there() else [])
+        chel = talking() or not self.talk.question.isHidden() or self.settings_window.components.wanted
+        others = self.other_tabs()
+        return (["talk"] if chel or not others else []) + others
+
+    def other_tabs(self):
+        return ((["music"] if self.music.there() else [])
                 + (["claude"] if values["claude"] and self.claude.there() else [])
                 + (["calendar"] if values["calendar"] else [])
                 + (["system"] if values["system"] else [])
-                + (["shelf"] if values["shelf"] and self.views["shelf"].there() else []))
+                + (["shelf"] if values["shelf"] and self.views["shelf"].there() else [])
+                + (["clips"] if values["clipboard"] and self.views["clips"].there() else []))
 
     def watch_system(self):
         """Tell system.py whether the System tab is open now. When it closes, its list goes back to sorting by CPU."""
@@ -265,6 +332,25 @@ class Window(Acting, QWidget):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self.grabbed = event.position()
+
+    def copied(self):
+        """You copied something somewhere: into the clipboard history, if it is text and not private."""
+        if not values["clipboard"]:
+            return
+        data = QApplication.clipboard().mimeData()
+        if data is None:
+            return
+        formats = data.formats()
+        no = clips.says_no(formats, data.data)  # a password manager's "don't keep this"
+        files = [url.toLocalFile() for url in data.urls() if url.isLocalFile()] if data.hasUrls() else []
+        if files:  # files first: Explorer puts their names as text too
+            clips.copied_files(files, formats, no=no)
+        elif data.hasText() and data.text().strip():  # then text: Word and Excel put a picture of it too
+            clips.copied(data.text(), formats, no=no)
+        elif data.hasImage():
+            image = QApplication.clipboard().image()
+            if not image.isNull():
+                clips.copied_image(png_bytes(image), formats, no=no)
 
     # ---------- The shelf: files dragged onto her ----------
 
@@ -399,6 +485,8 @@ class Window(Acting, QWidget):
 
     def check_around(self):
         """Once a second: is there a fullscreen game, are you still there, and is she on something light?"""
+        clips.follow_setting()
+        self.follow_talk()
         hide = presence.fullscreen()
         if hide == self.isVisible():
             if hide and self.open:

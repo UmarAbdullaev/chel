@@ -92,6 +92,24 @@ def sounds(text, language):
     return made.strip()
 
 
+# How loud every voice is (12 December). Measured on one sentence: Jarvis -27 dB, HFC female and Fortune -24, Amy -20,
+# GLaDOS -10. Umar: "jarvis seems a bit low". Now each sentence is made as loud as Amy, and peaks are rounded off softly
+LOUDNESS = 10 ** (-19.5 / 20)  # the loudness of the sounding part, as a level from 0 to 1
+MOST_GAIN = 4.0  # never louder than this, so a whisper or a breath isn't blown up
+
+
+def even(sound):
+    """Make a sentence as loud as the others. Quiet parts and silence don't count when measuring."""
+    sounding = sound[np.abs(sound) > 1e-3]
+    if not sounding.size:
+        return sound
+    gain = min(MOST_GAIN, LOUDNESS / float(np.sqrt(np.mean(sounding ** 2))))
+    sound = sound * gain
+    loud = np.abs(sound) > 0.8  # above that, round off instead of clipping
+    sound[loud] = np.sign(sound[loud]) * (0.8 + 0.2 * np.tanh((np.abs(sound[loud]) - 0.8) / 0.2))
+    return sound.astype(np.float32)
+
+
 class Light:
     """Makes speech with a light voice."""
     kind = "light"
@@ -173,4 +191,4 @@ class Light:
             return np.zeros(0, np.float32)
         how.phoneme_codepoints = [[ord(one) for one in (unicodedata.normalize("NFD", read) if self.family == "vits" else read)]]
         made = self.model.generate(text, how, lambda *_: 0 if stopped() else 1)
-        return np.array(made.samples, np.float32)
+        return even(np.array(made.samples, np.float32))

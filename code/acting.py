@@ -39,8 +39,23 @@ class Acting:
             self.talk.say(steps.label(text, more))
             return
         if name == "parts":  # she can't wake up without them
-            self.open_settings("components")
+            if self.settings_window.components.wanted:  # she is getting them by herself: the island shows how far
+                self.show_tab("talk")
+            else:
+                self.open_settings("components")
             return
+        if name == "no ai":  # her AI is switched off: eyes open, no input, no nap
+            self.off = self.dozing = self.loading = False
+            self.plan, self.note, self.step = [], "", None
+            face.state, face.napping = "rest", False
+            face.show("neutral")
+            self.bottom.asleep(False)
+            self.bottom.no_ai(True)
+            if self.talk.question.isHidden():
+                self.talk.say("My AI is switched off. You can switch it on in Settings, Talk to Chel.")
+            self.show_tab(self.view)
+            return
+        self.bottom.no_ai(False)
         if name == "peek":  # you want to talk, but she naps: she only opens one eye
             face.look, self.plan = "peeking", []
             face.napping = True  # also if she was only just falling asleep

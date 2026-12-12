@@ -2,12 +2,16 @@
 
 import json
 from pathlib import Path
+import home
 
-FILE = Path(__file__).parents[1] / "settings.json"
+FILE = home.file("settings.json")
 
 # Each one: its name, how it starts, what the small preview shows while you change it,
 # and for a slider (lowest, highest, step, unit).
 SETTINGS = {
+    # Her AI: off, the island and its tools still work, she doesn't talk (shipping, 12 December). Asked at the first start
+    "talk": ("Talk to Chel", True, "", None),
+    "face": ("Her eyes", True, "rest", None),  # off: a plain island, no eyes
     "body": ("Body", True, "rest", None),
     "floating": ("Floating", True, "rest", None),
     "bubble": ("Bubble", True, "listening", None),
@@ -36,15 +40,19 @@ SETTINGS = {
     "system": ("Show the system monitor", True, "", None),
     "system warnings": ("Warnings next to her eyes", True, "", None),
     "shelf": ("Shelf for dropped files", True, "", None),  # see shelf.py
+    "clipboard": ("Clipboard history", True, "", None),  # see clips.py
+    "clipboard keep": ("Keep it after a restart", True, "", None),  # encrypted with your Windows login
 }
 PAGE = {"music": "music", "alert battery": "alerts", "alert charger": "alerts", "alert headphones": "alerts",
         "alert volume": "alerts", "claude": "claude", "claude aloud": "claude", "claude limits": "claude",
         "calendar": "calendar", "calendar beside": "calendar", "system": "system", "system warnings": "system"}  # the page of the settings window a setting is on, if not the Chel page
 # The group on the Chel page, and its icon in Segoe Fluent Icons (the redesign, 11 December)
-GROUP = {"body": ("Look", "\ue7f8"), "floating": ("Look", "\ue8a7"), "light": ("Look", "\ue706"), "size": ("Look", "\ue740"),
+GROUP = {"talk": ("Behaviour", "\ue8bd"), "face": ("Look", "\ue7b3"), "body": ("Look", "\ue7f8"), "floating": ("Look", "\ue8a7"), "light": ("Look", "\ue706"), "size": ("Look", "\ue740"),
          "eyes": ("Look", "\ue890"), "bubble": ("Behaviour", "\ue8bd"), "hello": ("Behaviour", "\ue8e1"),
-         "feelings": ("Behaviour", "\ue76e"), "grow": ("Behaviour", "\ue71e"), "hides": ("Behaviour", "\ued1a"), "shelf": ("Behaviour", "\ue7b8")}
+         "feelings": ("Behaviour", "\ue76e"), "grow": ("Behaviour", "\ue71e"), "hides": ("Behaviour", "\ued1a"), "shelf": ("Behaviour", "\ue7b8"),
+         "clipboard": ("Behaviour", "\ue77f"), "clipboard keep": ("Behaviour", "\ue72e")}
 START = {key: one[1] for key, one in SETTINGS.items()}
+START["asked"] = False  # did she ask "Do you want to talk to me?" yet. Settings from before count as asked
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it
 
@@ -52,7 +60,8 @@ START["voices"] = {}  # the voice you picked, as "Chel": its id in Mimvox
 START["light voices"] = {}  # the same for the light voices
 
 # The parts you picked in her components window, see parts.py. "" = she picks the best one that is there.
-START["ai"] = ""  # its id in parts.py, or the name of a .gguf file in the models folder
+START["ai"] = ""  # its id in parts.py, the name of a .gguf file in the models folder, or the path of one you chose
+START["own ais"] = []  # .gguf files you chose anywhere on the PC (Components, "Choose a model file…"), as paths
 START["runner"] = ""  # what runs the AI: "llama" or "mimvox"
 START["runs on"] = ""  # where the AI runs: "card" or "processor"
 START["speech"] = ""  # what makes her voice: "mimvox", "light" or "none"
@@ -75,12 +84,15 @@ def load():
             saved.setdefault("voices", {"Chel": saved["voice"]})
         if "hides" not in saved and "shy" in saved:  # from before "Shy" and "Stays out for" were one setting
             saved["hides"] = saved.get("stay", OLD_STAY) if saved["shy"] is True else 0
+        saved.setdefault("asked", True)  # settings from before the question: you already have her
         for key, start in START.items():
             value = saved.get(key)
             if type(value) is not type(start):
                 continue
             if key == "name":
                 value = value.strip()
+            elif key == "own ais":
+                value = [one for one in value if type(one) is str]
             elif key == "place":
                 value = min(1.0, max(0.0, value))
             elif key == "work":

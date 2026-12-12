@@ -364,7 +364,7 @@ class Island:
             ready = clamp(1 - abs(n["w"] - self.inside_w) / 24, 0, 1)
             after = self.ticking.width() if self.timing else 0
             self.row.draw(p, body, body.x + n["eyeX"] + 38 * values["size"] / 100 - 6 + after, ready)
-        if n["eye"] > 1.5:
+        if n["eye"] > 1.5 and values["face"]:  # "Her eyes" off: a plain island
             self.face.draw(p, body.x + n["eyeX"], body.y + n["eyeY"], n["eye"], px, ink and solid < .5)
         if self.rings:
             self.draw_rings(p, body)

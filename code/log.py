@@ -11,8 +11,9 @@ import threading
 import time
 import traceback
 from pathlib import Path
+import home
 
-FOLDER = Path(__file__).parents[1] / "logs"
+FOLDER = home.file("logs")
 KEEP = 20  # how many starts are kept. Older ones are deleted
 
 started = time.strftime("%Y-%m-%d %H-%M-%S")

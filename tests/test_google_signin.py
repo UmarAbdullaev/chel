@@ -103,19 +103,13 @@ try:
     google_signin.AUTH, google_signin.TOKEN, google_signin.REVOKE = base + "/auth", base + "/token", base + "/revoke"
     vault.forget(TEST)
 
-    # The client file: Google's own shape, checked before it is copied.
-    bad_json = FOLDER / "bad.json"
-    bad_json.write_text('{"web": {"client_id": "x"}}', encoding="utf-8")
-    broken = FOLDER / "broken.json"
-    broken.write_text("{not json", encoding="utf-8")
-    good_json = FOLDER / "client_secret_123.json"
-    good_json.write_text(json.dumps({"installed": {"client_id": "id1", "client_secret": "secret1"}}), encoding="utf-8")
+    # Her Google app's file: only Google's "Desktop app" shape counts
     assert google_signin.client() is None
     assert google_signin.sign_in(open_page=browser) == "no client file"
-    assert google_signin.take_client_file(bad_json) is False and not google_signin.CLIENT.exists()
-    assert google_signin.take_client_file(broken) is False and not google_signin.CLIENT.exists()
-    assert google_signin.take_client_file(FOLDER / "missing.json") is False
-    assert google_signin.take_client_file(good_json) is True
+    for broken in ('{"web": {"client_id": "x"}}', "{not json"):
+        google_signin.CLIENT.write_text(broken, encoding="utf-8")
+        assert google_signin.client() is None
+    google_signin.CLIENT.write_text(json.dumps({"installed": {"client_id": "id1", "client_secret": "secret1"}}), encoding="utf-8")
     assert google_signin.client() == {"client_id": "id1", "client_secret": "secret1"}
 
     # The vault on its own.

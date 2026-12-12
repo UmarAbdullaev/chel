@@ -16,8 +16,9 @@ import music
 import settings
 import shelf
 import system
+import home
 
-FILE = Path(__file__).parents[1] / "feelings.json"
+FILE = home.file("feelings.json")
 
 FADE = 20  # minutes until half of a bad mood is gone
 GOOD_FADE = 8 * 60  # the same for a good mood. It lasts much longer

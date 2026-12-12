@@ -1067,3 +1067,75 @@ Hand check (not tried live):
 4. Restart her: are the files still there? Delete one of them: is it gone from the shelf?
 5. Drag files past her quickly without stopping: does she get in the way?
 6. Drop a few files several times: does she sometimes say something about them, and not every time? Ask her what's on your shelf.
+
+## Clipboard history (12 December, branch `clipboard`)
+
+The last of Umar's small tools. My calls, unasked: text only; the last 10; kept only in memory, never in a file (copied text can be private); copies a password manager marks as private are skipped (the same marks Windows' own history, Win+V, respects); she isn't told what you copied.
+
+- [x] clips.py: the list, newest first; copying the same thing again moves it to the top.
+- [x] The Clipboard tab (clips_view.py): one line each with how long ago, click to copy it again ("Copied" in green), the cross on hover takes it out, "Clear all". Only there while something is in it.
+- [x] Switch "Clipboard history" on the Chel page (Behaviour), on by default.
+- [x] 12 December, Umar: "shouldn't we make possible all of those?" Now pictures (a thumbnail, up to 6 MB as PNG) and files (Explorer's copy; their icon and name) too, and kept after a restart in clipboard.dat, encrypted with his Windows login (DPAPI), git-ignored. Switch "Keep it after a restart", on by default; off deletes the file at once. Password managers' private copies are still always skipped (kept on purpose: that mark exists so histories don't keep passwords). Order when a copy has several kinds: files, then text, then a picture (Word and Excel put a picture of copied text too).
+- [x] Tests: tests/test_clips.py (offscreen, never your real clipboard or clipboard.dat). Picture: docs/upgrade/pictures/clipboard_tab.png.
+
+Hand check (not tried live):
+1. Copy a few things in different apps: do they show in the Clipboard tab, newest first?
+2. Click an older one, then paste it somewhere: is it the right text?
+3. Copy a password from your password manager (or Chrome's): it should not show up.
+4. Restart her: the list is still there. Switch "Keep it after a restart" off and restart: it starts empty.
+5. Copy a picture (a screenshot with Win+Shift+S) and a file in Explorer: do both show, and paste back right?
+
+## Shipping (12 December, branch `shipping`)
+
+Umar: "do all" (the five pieces: switches and island-only, her files in the user folder, the cut, cleanup for strangers, the installer). My calls, unasked: the Google ID stays out of git until he says yes; she is free, so eSpeak (GPL) stays; the installer comes last (it needs downloads, asked first).
+
+Piece 1, done:
+- [x] "Talk to Chel" (Behaviour) and "Her eyes" (Look) on the Chel page. Eyes off: a plain island, nothing else changes.
+- [x] Island-only (`chel.without_ai()`): nothing of her AI is loaded, eyes open, no input and no Nap (the ⋯ menu keeps Settings and Quit Chel), timers still ring without her saying them, the Chel tab only when there is no other tab and then says how to switch her on. Switching it on wakes her; with no parts she opens Components as before.
+- [x] First start ("asked" in settings; settings from before count as asked): she comes out by herself and asks "Hi, I'm Chel. Do you want to talk to me?" with "I'd download X GB for that. You can keep using your PC meanwhile." Yes: the Full setup with a big NVIDIA card, else Light, downloaded by herself; the Chel tab shows "Getting my parts: 1.2 of 1.9 GB" and she wakes when it's done. Not now: island-only.
+- [x] Tests: tests/test_shipping.py.
+
+Hand check (not tried live): delete settings.json (or start a fresh copy), start her: does she come out and ask? Not now, then switch Talk to Chel on in settings. Her eyes off.
+
+Piece 2, done:
+- [x] `code/home.py`: her program stays where it is; everything she writes goes to %LOCALAPPDATA%\Chel (CHEL_HOME moves it). At the start, `home.move_old()` moves settings, memory, chat, feelings, timers, shelf, clipboard history, calendar copy, limits and logs over once, never overwriting. The models folder stays next to her code when it's already there (19 GB), so this copy keeps using it; a new install keeps them in %LOCALAPPDATA%\Chel\models.
+- [x] Forget.cmd cleans both places, and now also forgets the shelf, the clipboard history and the calendar copy.
+- [x] Tests: tests/test_shipping.py (moving, never overwriting, models stay).
+
+Hand check: start her once; her files move to %LOCALAPPDATA%\Chel and she remembers you, the shelf and the clipboard.
+
+Piece 3, done:
+- [x] `build/cut.py`: trims a copy of her packages for the installer (refuses her own .venv). PySide6 keeps only QtCore, QtGui, QtWidgets, the Windows platform and style, and the picture formats she shows (GIF, ICO, JPEG, TIFF, WebP; PNG and BMP are built in). Gone: QML/Quick, Designer and the Qt tools, translations, software OpenGL, other plugins, pip, caches, tests, type stubs.
+- [x] 375 MB → 161 MB. Her 19 GB of models are not bundled: she downloads what fits the PC after "Yes" at the first start.
+- [x] Every code file is used; nothing to remove there.
+- [x] Test: tests/test_cut.py copies her packages, cuts the copy, then starts her pieces from it alone (-S): all of her imports, her pages draw, pictures read and write. About 15 s.
+
+Piece 4, done:
+- [x] Google: no "How to set it up" or "Choose file…" any more. Her Google app's file stays next to her program, out of git; the installer bundles it. A copy without it says "Google Calendar isn't included in this copy of Chel."
+- [x] Voices: GLaDOS is no longer offered in Components (made from Portal). A copy that has it keeps it. Umar keeps Jarvis, Clove and Fortune offered, though they have no licence.
+- [x] docs/THIRD-PARTY.md: what comes with her and what she downloads, with licences.
+- [ ] Umar decides: eSpeak NG is GPL-3.0, so bundling it means sharing Chel's code under a GPL-compatible licence, or downloading eSpeak separately. Ryan and HFC female are non-commercial. Amy/Alan's Mimic 3 licence to check.
+- [ ] Umar decides: the Google app's ID and secret in git, or kept out (now: out).
+
+Note: the memory note "test only with Chel, not Jarvis/Ultron/GLaDOS" is old; the other personalities were removed in "Strip 1 and 2".
+
+Piece 5, the installer, done (12 December):
+- [x] Downloaded with Umar's OK into build/tools (git-ignored): Python 3.12.10 embeddable (python.org, MD5 matches) and Inno Setup 6.7.4 (signature valid, Pyrsys B.V.), unpacked portable.
+- [x] `build/build.py` makes build/out/Chel (own Python, cut packages, code, Google app file, licences, icon) and `build/chel.iss` makes build/out/Chel-Setup-0.1.0.exe: 50 MB. For the user only (no admin), in %LOCALAPPDATA%\Programs\Chel, Start menu entry, "Start Chel" at the end. If she's running, Setup asks to quit her first.
+- [x] Uninstall: her program, Start menu entry, "Start with Windows", search leftovers always go. It asks "Also delete everything Chel saved?" (memories, settings, shelf, clipboard, Google sign-in, downloaded parts); Yes leaves the PC as before. Silent: kept unless /DELETEDATA. Only deletes a folder that is hers.
+- [x] Tests: build/smoke.py (runs inside the built copy), tests/test_installer.py (installs into a temp folder, uninstalls keeping data, then with /DELETEDATA: nothing left).
+- [x] Voices as loud as each other (Umar: "jarvis seems a bit low"): Jarvis was -27 dB, Amy -20, GLaDOS -10; now every sentence is made Amy's loudness, peaks rounded off.
+- [ ] Not tried by hand: run the installer, answer the first question, uninstall.
+- [ ] The installer has the Google app's secret in it (not in git). Not signed: Windows SmartScreen warns strangers ("unknown publisher") until it is signed with a certificate.
+
+Suggestions to review at the end:
+
+
+Choosing a model file anywhere (Umar, 12 December), done:
+- [x] Components, under AI: "Choose a model file…" picks a .gguf anywhere; it stays where it is, she remembers the path ("own ais" in settings) and uses it. Its card says where it is, with Use and Forget (Forget never deletes the file). A moved or deleted file just isn't listed. The picture part (mmproj) is refused with a short note.
+- [x] Tests: tests/test_shipping.py.
+- [ ] Not tried by hand. The installer in build/out was built before this: run build/build.py again for it.
+
+Separate folders (Umar, 12 December): the copy from git keeps its files next to its code, as before piece 2; only an installed copy (with its own Python, see `home.installed()`) uses %LOCALAPPDATA%\Chel. So testing the installer, and uninstalling it with "delete everything", never touches his own Chel. The one-time move (`home.move_old`) is gone, nothing was ever moved. Both copies can't run at once (the "Chel is running" mutex), so quit the repo copy before trying the installed one.
+
+Install folder (Umar: "where did it install it? why isn't it customizable", 12 December): the folder page is on. Normally %LOCALAPPDATA%\Programs\Chel, for you only, no admin; the first page also offers "for all users" (admin, Program Files). It refuses a folder that already has other files in it, and uninstalling only removes her own files, so a badly picked folder never loses anything (tests/test_installer.py). The installer test refuses to run while a real Chel install is on the PC: uninstall yours first.

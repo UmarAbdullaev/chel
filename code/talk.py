@@ -57,28 +57,64 @@ def button(text, do, icon=""):
 
 
 class Talk(QWidget):
-    """The Chel tab: what she says or does."""
+    """The Chel tab: what she says or does. At the very first start: "Do you want to talk to me?" with Yes and Not now."""
+    answered = Signal(bool)  # the first-start question: True for Yes
 
     def __init__(self):
         super().__init__()
         self.setFixedWidth(WIDE)
         self.label = QLabel(HINT, alignment=Qt.AlignHCenter | Qt.AlignTop, wordWrap=True, textFormat=Qt.PlainText)
+        self.question = QWidget()
+        ask = QVBoxLayout(self.question, spacing=10)
+        ask.setContentsMargins(0, 4, 0, 0)
+        self.asking = QLabel("Hi, I'm Chel. Do you want to talk to me?", alignment=Qt.AlignHCenter, wordWrap=True)
+        self.asking.setStyleSheet("font-size: 15px; font-weight: 600;")
+        self.cost = QLabel("", alignment=Qt.AlignHCenter, wordWrap=True)
+        self.cost.setStyleSheet("color: #8e8e93; font-size: 12px;")
+        buttons = QHBoxLayout(spacing=8)
+        self.yes = QPushButton("Yes")
+        self.yes.setObjectName("main")
+        self.not_now = QPushButton("Not now")
+        for one, answer in ((self.not_now, False), (self.yes, True)):
+            one.setFocusPolicy(Qt.NoFocus)
+            one.setCursor(Qt.PointingHandCursor)
+            one.clicked.connect(lambda _=False, answer=answer: self.answer(answer))
+            buttons.addWidget(one, 1)
+        for one in (self.asking, self.cost):
+            ask.addWidget(one)
+        ask.addLayout(buttons)
+        self.question.hide()
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.addWidget(self.label)
+        column.addWidget(self.question)
+
+    def ask_first(self, cost):
+        """The first-start question. cost: what Yes means, like "I'd download 3.3 GB for that. You can keep using your PC." """
+        self.cost.setText(cost)
+        self.label.hide()
+        self.question.show()
+
+    def answer(self, yes):
+        self.question.hide()
+        self.label.show()
+        self.answered.emit(yes)
 
     def say(self, text):
         """Show a text above the input."""
         self.label.setText(text if len(text) <= LONGEST else "..." + text[-LONGEST:].partition(" ")[2])
 
     def height_of_words(self):
+        if not self.question.isHidden():
+            return self.question.sizeHint().height()
         return max(LOWEST, self.label.heightForWidth(WIDE))
 
     def wanted_height(self, napping):
         return self.height_of_words()
 
     def move_on(self, dt):
-        self.label.setFixedHeight(self.height_of_words())
+        if self.question.isHidden():
+            self.label.setFixedHeight(self.height_of_words())
 
 
 class Bottom(QWidget):
@@ -132,7 +168,7 @@ class Bottom(QWidget):
 
     def close_menu(self):
         self.menu.hide()
-        self.input.show()
+        self.input.setVisible(not getattr(self, "without_ai", False))
         self.more.setText(MORE)
         self.more.setToolTip("More")
         self.more.setStyleSheet("")
@@ -140,3 +176,9 @@ class Bottom(QWidget):
     def asleep(self, off):
         """Nap becomes Wake up while everything is switched off."""
         self.nap.setText("Wake up" if off else "Nap")
+
+    def no_ai(self, on):
+        """Her AI is switched off: no input to type to her, and no Nap. "⋯" still has Settings and Quit Chel."""
+        self.input.setVisible(not on and not self.menu_open)
+        self.nap.setVisible(not on)
+        self.without_ai = on

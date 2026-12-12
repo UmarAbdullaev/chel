@@ -14,9 +14,10 @@ from pathlib import Path
 
 import settings
 from settings import values
+import home
 
 ROOT = Path(__file__).parents[1]
-FILE = ROOT / "limits.json"  # what her step saved last (not in git)
+FILE = home.file("limits.json")  # what her step saved last (not in git)
 CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
 SCRIPT = Path(__file__).with_name("statusline.py")
 WINDOWS = {"five_hour": "5 h", "seven_day": "Week"}

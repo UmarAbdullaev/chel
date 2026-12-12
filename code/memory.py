@@ -12,9 +12,10 @@ from pathlib import Path
 
 import events
 import settings
+import home
 
-FACTS = Path(__file__).parents[1] / "memory.json"
-CHAT = Path(__file__).parents[1] / "chat.json"
+FACTS = home.file("memory.json")
+CHAT = home.file("chat.json")
 
 LIMIT = 40  # how many facts she knows about you. When it is full, the least important one becomes an old fact
 OLD = 200  # how many old facts are kept in the file. She doesn't read them, but you can move them back

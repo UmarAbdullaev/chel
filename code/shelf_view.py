@@ -11,6 +11,7 @@ from PySide6.QtCore import QFileInfo, QMimeData, QPoint, QRectF, QSize, Qt, QUrl
 from PySide6.QtGui import QColor, QDrag, QFont, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QFileIconProvider, QWidget
 
+import clips
 import shelf
 from island import font
 from talk import WIDE
@@ -75,8 +76,14 @@ class ShelfView(QWidget):
         return None
 
     def icon(self, path):
+        """A picture file shows its picture; any other file its icon. Both at their size in pixels on screen."""
         if path not in self.icons:
-            self.icons[path] = QFileIconProvider().icon(QFileInfo(path)).pixmap(ICON, ICON)
+            from clips_view import small_picture
+            picture = small_picture(path, TILE_WIDE - 16, ICON) if clips.is_picture(path) else None
+            if picture is None:
+                picture = QFileIconProvider().icon(QFileInfo(path)).pixmap(ICON * 2, ICON * 2)
+                picture.setDevicePixelRatio(picture.width() / ICON)
+            self.icons[path] = picture
         return self.icons[path]
 
     # Drawing
@@ -102,12 +109,18 @@ class ShelfView(QWidget):
                 p.setBrush(HOVER)
                 p.drawRoundedRect(box.adjusted(3, 2, -3, -2), 10, 10)
             picture = self.icon(path)
-            p.drawPixmap(round(box.center().x() - ICON / 2), round(box.top() + 8), picture)
+            # into a fixed box: with a scaled screen Windows gives a bigger icon than asked for
+            size = picture.deviceIndependentSize()
+            spot = QRectF(box.center().x() - size.width() / 2, box.top() + 8 + (ICON - size.height()) / 2, size.width(), size.height())
+            p.drawPixmap(spot, picture, QRectF(picture.rect()))
             p.setPen(TEXT)
             p.setFont(font(11))
             name = Path(path).name
             words = QRectF(box.left() + 4, box.top() + 8 + ICON + 4, box.width() - 8, 30)
-            p.drawText(words, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, two_lines(p, name, words.width()))
+            shown = two_lines(p, name, words.width())
+            longest = max(p.fontMetrics().horizontalAdvance(word) for word in shown.split(" "))
+            wrap = Qt.TextWordWrap if longest <= words.width() else Qt.TextWrapAnywhere  # "claude_icon.png" has no space
+            p.drawText(words, Qt.AlignHCenter | Qt.AlignTop | wrap, shown)
             if n == self.hover:
                 cross = self.cross(n)
                 p.setPen(Qt.NoPen)
