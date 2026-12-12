@@ -1067,3 +1067,18 @@ Hand check (not tried live):
 4. Restart her: are the files still there? Delete one of them: is it gone from the shelf?
 5. Drag files past her quickly without stopping: does she get in the way?
 6. Drop a few files several times: does she sometimes say something about them, and not every time? Ask her what's on your shelf.
+
+## Clipboard history (12 December, branch `clipboard`)
+
+The last of Umar's small tools. My calls, unasked: text only; the last 10; kept only in memory, never in a file (copied text can be private); copies a password manager marks as private are skipped (the same marks Windows' own history, Win+V, respects); she isn't told what you copied.
+
+- [x] clips.py: the list, newest first; copying the same thing again moves it to the top.
+- [x] The Clipboard tab (clips_view.py): one line each with how long ago, click to copy it again ("Copied" in green), the cross on hover takes it out, "Clear all". Only there while something is in it.
+- [x] Switch "Clipboard history" on the Chel page (Behaviour), on by default.
+- [x] Tests: tests/test_clips.py (offscreen, never your real clipboard). Picture: docs/upgrade/pictures/clipboard_tab.png.
+
+Hand check (not tried live):
+1. Copy a few things in different apps: do they show in the Clipboard tab, newest first?
+2. Click an older one, then paste it somewhere: is it the right text?
+3. Copy a password from your password manager (or Chrome's): it should not show up.
+4. Restart her: the list starts empty.

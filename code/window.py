@@ -14,11 +14,12 @@ from ctypes import wintypes
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QGuiApplication, QPainter
-from PySide6.QtWidgets import QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect, QLineEdit, QVBoxLayout, QWidget
 
 import alerts
 import chime
 import claude
+import clips
 import shelf
 import system
 import google_calendar
@@ -32,6 +33,7 @@ from island import Island, font
 from settings import values
 from calendar_view import CalendarView
 from claude_view import ClaudeView
+from clips_view import ClipsView
 from shelf_view import ShelfView
 from system_view import SystemView
 from music_view import MusicView
@@ -93,6 +95,7 @@ class Window(Acting, QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAcceptDrops(True)  # files dropped on her go on the shelf
+        QApplication.clipboard().dataChanged.connect(self.copied)  # clipboard history, see clips.py
         self.setFont(font(13))
         self.setStyleSheet(STYLE)
         self.face = Face()
@@ -151,7 +154,8 @@ class Window(Acting, QWidget):
 
         self.talk, self.music, self.claude, self.calendar = Talk(), MusicView(), ClaudeView(), CalendarView()
         self.views = {"talk": self.talk, "music": self.music, "claude": self.claude,
-                      "calendar": self.calendar, "system": SystemView(), "shelf": ShelfView()}  # the tabs, in this order
+                      "calendar": self.calendar, "system": SystemView(), "shelf": ShelfView(),
+                      "clips": ClipsView()}  # the tabs, in this order
         self.watching = False  # is the System tab open, so system.py reads every second?
         self.view = "talk"  # the open one. It stays open for the next time she opens
         self.calendar.open_settings = self.open_settings  # its "Set up Google Calendar" link
@@ -176,7 +180,8 @@ class Window(Acting, QWidget):
                 + (["claude"] if values["claude"] and self.claude.there() else [])
                 + (["calendar"] if values["calendar"] else [])
                 + (["system"] if values["system"] else [])
-                + (["shelf"] if values["shelf"] and self.views["shelf"].there() else []))
+                + (["shelf"] if values["shelf"] and self.views["shelf"].there() else [])
+                + (["clips"] if values["clipboard"] and self.views["clips"].there() else []))
 
     def watch_system(self):
         """Tell system.py whether the System tab is open now. When it closes, its list goes back to sorting by CPU."""
@@ -265,6 +270,14 @@ class Window(Acting, QWidget):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self.grabbed = event.position()
+
+    def copied(self):
+        """You copied something somewhere: into the clipboard history, if it is text and not private."""
+        if not values["clipboard"]:
+            return
+        data = QApplication.clipboard().mimeData()
+        if data is not None:
+            clips.copied(data.text() if data.hasText() else "", data.formats())
 
     # ---------- The shelf: files dragged onto her ----------
 
