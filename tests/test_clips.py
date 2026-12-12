@@ -137,6 +137,26 @@ view.move_on(0)
 click(view.clear_box().center())
 assert clips.items == []
 
+# A copied picture file (claude_icon.png) shows its picture, fitted into the row
+icon_file = TEMP / "claude_icon.png"
+QImage(64, 64, QImage.Format_RGB32).save(str(icon_file))
+photo = TEMP / "photo.jpg"
+QImage(3000, 2000, QImage.Format_RGB32).save(str(photo))
+clips.copied_files([str(icon_file)])
+clips.copied_files([str(photo)])
+clips.copied_files([str(report)])
+view.move_on(0)
+assert [one.picture_file() for one in clips.items] == [False, True, True]
+assert view.height() == ROW + 2 * PICTURE_ROW + FOOT
+view.grab()
+assert {one.key() for one in clips.items[1:]} <= view.pictures and clips.items[0].key() not in view.pictures
+from clips_view import THUMB, small_picture  # noqa: E402
+for path in (icon_file, photo):
+    size = small_picture(str(path), THUMB * 2, THUMB).deviceIndependentSize()
+    assert size.width() <= THUMB * 2 + 0.5 and size.height() <= THUMB + 0.5, (path.name, size)
+assert small_picture(str(report), THUMB, THUMB) is None
+clips.clear()
+
 # ---------- Her window: files first, then text, then a picture ----------
 from window import Window  # noqa: E402
 

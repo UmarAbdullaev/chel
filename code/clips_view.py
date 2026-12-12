@@ -6,7 +6,7 @@ Click one to copy it again, then paste it where you want. The small cross on a l
 import time
 
 from PySide6.QtCore import QFileInfo, QMimeData, QRectF, QSize, Qt, QUrl
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QFileIconProvider, QWidget
 
 import clips
@@ -21,6 +21,25 @@ CROSS = 16
 FILE_ICON = 18  # pixels, a file's icon
 FLASH = 1.2  # seconds "Copied" shows on the line you clicked
 TEXT, FAINT, HOVER, BLUE, GREEN = QColor("#ffffff"), QColor("#8e8e93"), QColor("#1c1c1e"), QColor("#0a84ff"), QColor("#30d158")
+
+
+def small_picture(path, wide, high):
+    """A picture file fitted into wide x high pixels on screen, read already small so a big photo doesn't take long.
+    Sharp on scaled screens: read at up to twice that size. None if it can't be read."""
+    reader = QImageReader(path)
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if not size.isValid() or size.width() <= 0 or size.height() <= 0:
+        return None
+    fit = min(wide / size.width(), high / size.height(), 1)  # its size on screen, as a part of its real size
+    sharp = min(2 * fit, 1)  # how big it is read
+    reader.setScaledSize(QSize(max(1, round(size.width() * sharp)), max(1, round(size.height() * sharp))))
+    image = reader.read()
+    if image.isNull():
+        return None
+    picture = QPixmap.fromImage(image)
+    picture.setDevicePixelRatio(image.width() / max(1, size.width() * fit))
+    return picture
 
 
 def mime_for(clip):
@@ -43,6 +62,7 @@ class ClipsView(QWidget):
         self.flash = None  # (key, seconds left): the one you just copied again
         self.seen = None
         self.thumbs = {}  # key -> its little picture or icon
+        self.pictures = set()  # keys of picture files shown as their picture
         self.setMouseTracking(True)
         self.setFixedWidth(WIDE)
         self.setFixedHeight(self.wanted_height(False))
@@ -51,7 +71,7 @@ class ClipsView(QWidget):
         return bool(clips.items)
 
     def heights(self):
-        return [PICTURE_ROW if one.kind == "image" else ROW for one in clips.items]
+        return [PICTURE_ROW if one.kind == "image" or one.picture_file() else ROW for one in clips.items]
 
     def wanted_height(self, napping):
         return (sum(self.heights()) or ROW) + FOOT
@@ -97,8 +117,16 @@ class ClipsView(QWidget):
         key = clip.key()
         if key not in self.thumbs:
             if clip.kind == "image":
-                picture = QPixmap.fromImage(QImage.fromData(clip.png, "PNG"))
-                self.thumbs[key] = picture.scaled(THUMB * 2, THUMB, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                image = QImage.fromData(clip.png, "PNG")
+                fit = min(THUMB * 2 / max(1, image.width()), THUMB / max(1, image.height()), 1)
+                sharp = min(2 * fit, 1)
+                picture = QPixmap.fromImage(image.scaled(max(1, round(image.width() * sharp)), max(1, round(image.height() * sharp)),
+                                                         Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                picture.setDevicePixelRatio(sharp / fit if fit else 1)
+                self.thumbs[key] = picture
+            elif clip.picture_file() and (picture := small_picture(clip.files[0], THUMB * 2, THUMB)):
+                self.thumbs[key] = picture
+                self.pictures.add(key)
             else:
                 self.thumbs[key] = QFileIconProvider().icon(QFileInfo(clip.files[0])).pixmap(FILE_ICON * 2, FILE_ICON * 2)
         return self.thumbs[key]
@@ -125,7 +153,7 @@ class ClipsView(QWidget):
             p.drawText(QRectF(box.right() - right - 6, box.top(), right, box.height()), Qt.AlignRight | Qt.AlignVCenter,
                        "Copied" if copied else "" if n == self.hover else clips.ago(clip.when))
             left = 10
-            if clip.kind == "image":
+            if clip.kind == "image" or clip.picture_file() and (self.thumb(clip), clip.key() in self.pictures)[1]:
                 picture = self.thumb(clip)
                 wide, high = picture.deviceIndependentSize().width(), picture.deviceIndependentSize().height()
                 spot = QRectF(left, box.top() + (box.height() - high) / 2, wide, high)
@@ -141,6 +169,8 @@ class ClipsView(QWidget):
                 p.drawPixmap(QRectF(left, box.center().y() - FILE_ICON / 2, FILE_ICON, FILE_ICON), icon, QRectF(icon.rect()))
                 left += FILE_ICON + 8
             p.setPen(FAINT if clip.kind == "image" else TEXT)
+            if clip.kind == "files":
+                p.setPen(TEXT)
             p.setFont(font(13))
             room = box.width() - left - right - 16
             p.drawText(QRectF(left, box.top(), room, box.height()), Qt.AlignLeft | Qt.AlignVCenter,

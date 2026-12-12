@@ -35,6 +35,10 @@ class Clip:
     png: bytes = b""  # for a picture
     files: list = field(default_factory=list)  # for files: their paths
 
+    def picture_file(self):
+        """One picture file (claude_icon.png): the tab shows the picture, not the file's icon."""
+        return self.kind == "files" and len(self.files) == 1 and is_picture(self.files[0])
+
     def key(self):
         """What makes two copies the same one."""
         if self.kind == "image":
@@ -185,6 +189,13 @@ def load():
     items = [one for one in items if one.kind != "files" or all(Path(path).exists() for path in one.files)]
     global changed
     changed += 1
+
+
+PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico", ".tif", ".tiff"}
+
+
+def is_picture(path):
+    return Path(path).suffix.lower() in PICTURES and Path(path).is_file()
 
 
 def short(text):
