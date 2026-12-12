@@ -83,6 +83,15 @@ QPushButton#plain:disabled { color: #48484a; background: transparent; }
 """
 
 
+def png_bytes(image):
+    """A picture as PNG, for the clipboard history."""
+    from PySide6.QtCore import QBuffer, QIODevice
+    buffer = QBuffer()
+    buffer.open(QIODevice.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(buffer.data())
+
+
 class Window(Acting, QWidget):
     typed = Signal(str)  # you typed something to her
     shelved = Signal(list)  # you dropped these files on her shelf: their names
@@ -276,8 +285,18 @@ class Window(Acting, QWidget):
         if not values["clipboard"]:
             return
         data = QApplication.clipboard().mimeData()
-        if data is not None:
-            clips.copied(data.text() if data.hasText() else "", data.formats())
+        if data is None:
+            return
+        formats = data.formats()
+        files = [url.toLocalFile() for url in data.urls() if url.isLocalFile()] if data.hasUrls() else []
+        if files:  # files first: Explorer puts their names as text too
+            clips.copied_files(files, formats)
+        elif data.hasText() and data.text().strip():  # then text: Word and Excel put a picture of it too
+            clips.copied(data.text(), formats)
+        elif data.hasImage():
+            image = QApplication.clipboard().image()
+            if not image.isNull():
+                clips.copied_image(png_bytes(image), formats)
 
     # ---------- The shelf: files dragged onto her ----------
 
@@ -412,6 +431,7 @@ class Window(Acting, QWidget):
 
     def check_around(self):
         """Once a second: is there a fullscreen game, are you still there, and is she on something light?"""
+        clips.follow_setting()
         hide = presence.fullscreen()
         if hide == self.isVisible():
             if hide and self.open:

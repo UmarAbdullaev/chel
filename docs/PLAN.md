@@ -1075,10 +1075,12 @@ The last of Umar's small tools. My calls, unasked: text only; the last 10; kept 
 - [x] clips.py: the list, newest first; copying the same thing again moves it to the top.
 - [x] The Clipboard tab (clips_view.py): one line each with how long ago, click to copy it again ("Copied" in green), the cross on hover takes it out, "Clear all". Only there while something is in it.
 - [x] Switch "Clipboard history" on the Chel page (Behaviour), on by default.
-- [x] Tests: tests/test_clips.py (offscreen, never your real clipboard). Picture: docs/upgrade/pictures/clipboard_tab.png.
+- [x] 12 December, Umar: "shouldn't we make possible all of those?" Now pictures (a thumbnail, up to 6 MB as PNG) and files (Explorer's copy; their icon and name) too, and kept after a restart in clipboard.dat, encrypted with his Windows login (DPAPI), git-ignored. Switch "Keep it after a restart", on by default; off deletes the file at once. Password managers' private copies are still always skipped (kept on purpose: that mark exists so histories don't keep passwords). Order when a copy has several kinds: files, then text, then a picture (Word and Excel put a picture of copied text too).
+- [x] Tests: tests/test_clips.py (offscreen, never your real clipboard or clipboard.dat). Picture: docs/upgrade/pictures/clipboard_tab.png.
 
 Hand check (not tried live):
 1. Copy a few things in different apps: do they show in the Clipboard tab, newest first?
 2. Click an older one, then paste it somewhere: is it the right text?
 3. Copy a password from your password manager (or Chrome's): it should not show up.
-4. Restart her: the list starts empty.
+4. Restart her: the list is still there. Switch "Keep it after a restart" off and restart: it starts empty.
+5. Copy a picture (a screenshot with Win+Shift+S) and a file in Explorer: do both show, and paste back right?

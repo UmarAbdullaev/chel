@@ -37,6 +37,7 @@ SETTINGS = {
     "system warnings": ("Warnings next to her eyes", True, "", None),
     "shelf": ("Shelf for dropped files", True, "", None),  # see shelf.py
     "clipboard": ("Clipboard history", True, "", None),  # see clips.py
+    "clipboard keep": ("Keep it after a restart", True, "", None),  # encrypted with your Windows login
 }
 PAGE = {"music": "music", "alert battery": "alerts", "alert charger": "alerts", "alert headphones": "alerts",
         "alert volume": "alerts", "claude": "claude", "claude aloud": "claude", "claude limits": "claude",
@@ -45,7 +46,7 @@ PAGE = {"music": "music", "alert battery": "alerts", "alert charger": "alerts", 
 GROUP = {"body": ("Look", "\ue7f8"), "floating": ("Look", "\ue8a7"), "light": ("Look", "\ue706"), "size": ("Look", "\ue740"),
          "eyes": ("Look", "\ue890"), "bubble": ("Behaviour", "\ue8bd"), "hello": ("Behaviour", "\ue8e1"),
          "feelings": ("Behaviour", "\ue76e"), "grow": ("Behaviour", "\ue71e"), "hides": ("Behaviour", "\ued1a"), "shelf": ("Behaviour", "\ue7b8"),
-         "clipboard": ("Behaviour", "\ue77f")}
+         "clipboard": ("Behaviour", "\ue77f"), "clipboard keep": ("Behaviour", "\ue72e")}
 START = {key: one[1] for key, one in SETTINGS.items()}
 START["work"] = [3_590_000, 24_100, 7_155_000_000]  # how much work waking up was last time, see leash.work()
 START["place"] = 0.5  # where she is on the edge: 0 is left, 1 is right. Drag her to change it
