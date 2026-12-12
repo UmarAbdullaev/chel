@@ -215,3 +215,46 @@ assert abs(np.max(np.abs(whisper)) - 0.01 * lightvoice.MOST_GAIN) < 1e-3  # at m
 assert not lightvoice.even(np.zeros(50, np.float32)).any()  # silence stays silent
 assert np.max(np.abs(lightvoice.even(np.full(100, 1e-4, np.float32)))) <= 1e-4  # no noise blown up
 print("voices: all as loud")
+
+# ---------- A model file chosen anywhere on the PC (Umar, 12 December) ----------
+from PySide6.QtWidgets import QPushButton  # noqa: E402
+
+real_dialog, real_warning = workshop.QFileDialog.getOpenFileName, workshop.QMessageBox.warning
+settings.values.update({"own ais": [], "ai": ""})
+elsewhere = TEMP / "my models"
+elsewhere.mkdir()
+model = elsewhere / "Mistral-Small-Q4.gguf"
+model.write_bytes(b"GGUF")
+eyes_part = elsewhere / "mmproj-Mistral.gguf"
+eyes_part.write_bytes(b"GGUF")
+warned = []
+try:
+    workshop.QMessageBox.warning = lambda *a: warned.append(a[2])
+    page = workshop.ComponentsPage()
+    workshop.QFileDialog.getOpenFileName = lambda *a: (str(eyes_part), "")
+    page.choose_model()
+    assert warned and settings.values["own ais"] == [] and settings.values["ai"] == ""  # only the picture part: no
+    workshop.QFileDialog.getOpenFileName = lambda *a: (str(model), "")
+    page.choose_model()
+    page.choose_model()  # twice: still once on the list
+    key = str(model.resolve())
+    assert settings.values["own ais"] == [key] and settings.values["ai"] == key
+    assert parts.ais()[key] == ("Mistral-Small-Q4", model.resolve()) and parts.pick("ai", parts.ais()) == key
+    page.make()
+    words = [one.text() for one in page.findChildren(QPushButton)]
+    assert "Choose a model file…" in words and "Forget" in words
+    saved = json.loads(settings.FILE.read_text())
+    assert saved["own ais"] == [key] and saved["ai"] == key  # remembered after a restart
+    settings.FILE.write_text(json.dumps({**saved, "own ais": [key, 5, None]}))
+    settings.load()
+    assert settings.values["own ais"] == [key]  # broken entries dropped
+    model.rename(elsewhere / "moved.gguf")
+    assert key not in parts.ais()  # moved or deleted: not there, she picks another one
+    (elsewhere / "moved.gguf").rename(model)
+    page.forget_model(key)
+    assert settings.values["own ais"] == [] and settings.values["ai"] == "" and model.exists()  # the file stays
+    assert key not in parts.ais()
+finally:
+    workshop.QFileDialog.getOpenFileName, workshop.QMessageBox.warning = real_dialog, real_warning
+    settings.values.update({"own ais": [], "ai": ""})
+print("own model files: all good")

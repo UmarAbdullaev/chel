@@ -209,6 +209,10 @@ def ais():
     for file in sorted(MODELS.glob("*.gguf")):
         if file not in known and "mmproj" not in file.name:  # that is only the part of an AI that looks at pictures
             found[file.name] = file.stem, file
+    for one in settings.values["own ais"]:  # chosen anywhere on the PC. Moved or deleted: not there
+        file = Path(one)
+        if file.suffix.lower() == ".gguf" and file.is_file() and file not in known and file.parent != MODELS:
+            found[str(file)] = file.stem, file
     return found
 
 

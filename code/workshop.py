@@ -4,6 +4,7 @@ parts.py knows the parts.
 The window opens by itself on this page when she can't wake up without it."""
 
 import os
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
@@ -116,13 +117,16 @@ class ComponentsPage(QWidget):
         self.startup_card()
 
         ais = parts.ais()
-        self.title("AI", "Any other .gguf file works too, if you put it in the models folder.")
+        self.title("AI", "Any other .gguf file works too: choose it where it is, or put it in the models folder.")
         for id, part in parts.ALL.items():
             if part.kind == "ai":
                 self.part_card(id, "ai", id, ais)
-        for id, (name, _) in ais.items():
+        for id, (name, file) in ais.items():
             if id not in parts.ALL:
-                self.own_card(name, "ai", id, ais)
+                chosen = id in values["own ais"]
+                self.own_card(name, "ai", id, ais, f"You chose it: {file.parent}" if chosen else "You put it there yourself.",
+                              [button("Forget", lambda id=id: self.forget_model(id))] if chosen else [])
+        self.column.addWidget(button("Choose a model file…", self.choose_model), 0, Qt.AlignLeft)
         self.choice("It runs on", "runs on", {"": "Automatic", "card": "Video card", "processor": "Processor"},
                     f"Now: {'the video card' if parts.on_card() else 'the processor'}.")
 
@@ -233,11 +237,11 @@ class ComponentsPage(QWidget):
                 card.say(part.about)
         self.updates.append(update)
 
-    def own_card(self, name, key, value, there, about="You put it there yourself."):
+    def own_card(self, name, key, value, there, about="You put it there yourself.", more=()):
         used = parts.pick(key, there) == value
         pick = button("In use" if used else "Use", lambda: self.pick(key, value))
         pick.setEnabled(not used)
-        card = Card(name, about, pick)
+        card = Card(name, about, *more, pick)
         card.use(used)
         self.column.addWidget(card)
 
@@ -339,6 +343,27 @@ class ComponentsPage(QWidget):
         else:
             values["mimvox"] = before
             QMessageBox.warning(self, "Mimvox", "That is not the folder of Mimvox's code, or its setup.cmd is not finished yet.")
+        self.refresh()
+
+    def choose_model(self):
+        """A .gguf file anywhere on the PC. It stays where it is; she remembers the path and uses it."""
+        name, _ = QFileDialog.getOpenFileName(self, "Choose a model file", str(Path.home() / "Downloads"), "AI model (*.gguf)")
+        if not name:
+            return
+        file = Path(name).resolve()
+        if "mmproj" in file.name.lower():
+            QMessageBox.warning(self, "Choose a model file", "That is only the part of an AI that looks at pictures. Choose the model itself.")
+            return
+        if file.parent != parts.MODELS.resolve() and str(file) not in values["own ais"]:
+            values["own ais"] = values["own ais"] + [str(file)]
+        self.pick("ai", str(file) if file.parent != parts.MODELS.resolve() else file.name)
+
+    def forget_model(self, id):
+        """Off the list. The file stays where it is."""
+        values["own ais"] = [one for one in values["own ais"] if one != id]
+        if values["ai"] == id:
+            values["ai"] = ""
+        settings.save()
         self.refresh()
 
     def open_folder(self):

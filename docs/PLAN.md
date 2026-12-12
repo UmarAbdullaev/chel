@@ -1129,4 +1129,9 @@ Piece 5, the installer, done (12 December):
 - [ ] The installer has the Google app's secret in it (not in git). Not signed: Windows SmartScreen warns strangers ("unknown publisher") until it is signed with a certificate.
 
 Suggestions to review at the end:
-- Components: "Choose a model file…" anywhere on the PC, remembered by path, instead of copying it into the models folder (Umar asked, 12 December).
+
+
+Choosing a model file anywhere (Umar, 12 December), done:
+- [x] Components, under AI: "Choose a model file…" picks a .gguf anywhere; it stays where it is, she remembers the path ("own ais" in settings) and uses it. Its card says where it is, with Use and Forget (Forget never deletes the file). A moved or deleted file just isn't listed. The picture part (mmproj) is refused with a short note.
+- [x] Tests: tests/test_shipping.py.
+- [ ] Not tried by hand. The installer in build/out was built before this: run build/build.py again for it.

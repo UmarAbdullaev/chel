@@ -60,7 +60,8 @@ START["voices"] = {}  # the voice you picked, as "Chel": its id in Mimvox
 START["light voices"] = {}  # the same for the light voices
 
 # The parts you picked in her components window, see parts.py. "" = she picks the best one that is there.
-START["ai"] = ""  # its id in parts.py, or the name of a .gguf file in the models folder
+START["ai"] = ""  # its id in parts.py, the name of a .gguf file in the models folder, or the path of one you chose
+START["own ais"] = []  # .gguf files you chose anywhere on the PC (Components, "Choose a model file…"), as paths
 START["runner"] = ""  # what runs the AI: "llama" or "mimvox"
 START["runs on"] = ""  # where the AI runs: "card" or "processor"
 START["speech"] = ""  # what makes her voice: "mimvox", "light" or "none"
@@ -90,6 +91,8 @@ def load():
                 continue
             if key == "name":
                 value = value.strip()
+            elif key == "own ais":
+                value = [one for one in value if type(one) is str]
             elif key == "place":
                 value = min(1.0, max(0.0, value))
             elif key == "work":
