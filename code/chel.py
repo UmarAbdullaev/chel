@@ -664,14 +664,15 @@ def ring(text, asleep):
     """It went off. She waits until you stop the sound, then says it. Returns True if she can't say it, because she has no parts.
 
     You stop it with the key, by clicking her (window.poke) or by typing. Otherwise it stops after alarms.RING_FOR."""
+    able = parts.ready() and settings.values["talk"] and settings.values["asked"]  # with her AI off: only the sound
     try:
-        if asleep and parts.ready():
+        if asleep and able:
             wake()  # it rings meanwhile, so she is ready sooner
         window.tell("ringing", labels.pop(text, ""))
         alarms.wait_for_silence(lambda: presence.held() or not wishes.empty())
         while presence.held():  # so letting go doesn't start listening
             time.sleep(0.02)
-        if not parts.ready():
+        if not able:
             return True
         debug("it went off")
         if asleep:
@@ -681,6 +682,27 @@ def ring(text, asleep):
         return False
     finally:
         alarms.pending.clear()  # now the next one can go off
+
+
+def without_ai():
+    """Her AI is switched off (or you haven't answered "Do you want to talk to me?" yet): nothing of hers is loaded,
+    the island and its tools work, timers still ring. Returns the wish that ends it: "wake" when it is switched on, or "quit"."""
+    busy.set()
+    body.sleep()
+    if speech:
+        speech.engine = None
+    stop_learning()
+    window.tell("no ai")
+    print("(her AI is off)")
+    while True:
+        kind, text = wishes.get()
+        if kind == "quit":
+            return kind, text
+        if kind == "ring":
+            ring(text, True)  # the sound and the island; she can't say it
+            window.tell("no ai")
+        if settings.values["talk"] and settings.values["asked"]:
+            return "wake", ""
 
 
 def live():
@@ -693,6 +715,10 @@ def live():
         log.write(f"wish: {kind}")
         try:
             was_asleep = asleep
+            if not (settings.values["talk"] and settings.values["asked"]):  # her AI is switched off
+                wish = without_ai()
+                asleep, new = True, False
+                continue
             if kind == "ring":  # after a nap she naps again, so a game is not disturbed for long
                 if ring(text, asleep) or asleep and slept == "nap" or asleep and presence.away() > 60:
                     asleep = True
@@ -703,7 +729,10 @@ def live():
                 continue
             if asleep and kind in ("wake", "back", "say", "poked") and not parts.ready():
                 window.tell("parts")
-                wish = sleep(why="I need some parts first. Pick a setup in the components window.", short="I need some parts first.")
+                if window.settings_window.components.wanted:  # she is getting them by herself, see window.first_answer()
+                    wish = sleep(why="Getting my parts. You can keep using your PC.", short="Getting my parts.")
+                else:
+                    wish = sleep(why="I need some parts first. Pick a setup in the components window.", short="I need some parts first.")
                 continue
             if asleep and kind in ("wake", "back", "say", "poked"):
                 asleep = False

@@ -287,6 +287,15 @@ class ComponentsPage(QWidget):
                 parts.download(one)
         self.refresh()
 
+    def progress(self):
+        """The setup that is downloading: (bytes done, bytes in all)."""
+        if not self.wanted:
+            return 0, 0
+        needed = SETUPS[self.wanted][2]
+        total = sum(parts.ALL[one].size for one in needed)
+        done = sum(parts.ALL[one].size if parts.ALL[one].there() else parts.jobs[one].done if one in parts.jobs else 0 for one in needed)
+        return done, total
+
     def stop_setup(self):
         if self.wanted:
             for one in SETUPS[self.wanted][2]:

@@ -1084,3 +1084,15 @@ Hand check (not tried live):
 3. Copy a password from your password manager (or Chrome's): it should not show up.
 4. Restart her: the list is still there. Switch "Keep it after a restart" off and restart: it starts empty.
 5. Copy a picture (a screenshot with Win+Shift+S) and a file in Explorer: do both show, and paste back right?
+
+## Shipping (12 December, branch `shipping`)
+
+Umar: "do all" (the five pieces: switches and island-only, her files in the user folder, the cut, cleanup for strangers, the installer). My calls, unasked: the Google ID stays out of git until he says yes; she is free, so eSpeak (GPL) stays; the installer comes last (it needs downloads, asked first).
+
+Piece 1, done:
+- [x] "Talk to Chel" (Behaviour) and "Her eyes" (Look) on the Chel page. Eyes off: a plain island, nothing else changes.
+- [x] Island-only (`chel.without_ai()`): nothing of her AI is loaded, eyes open, no input and no Nap (the ⋯ menu keeps Settings and Quit Chel), timers still ring without her saying them, the Chel tab only when there is no other tab and then says how to switch her on. Switching it on wakes her; with no parts she opens Components as before.
+- [x] First start ("asked" in settings; settings from before count as asked): she comes out by herself and asks "Hi, I'm Chel. Do you want to talk to me?" with "I'd download X GB for that. You can keep using your PC meanwhile." Yes: the Full setup with a big NVIDIA card, else Light, downloaded by herself; the Chel tab shows "Getting my parts: 1.2 of 1.9 GB" and she wakes when it's done. Not now: island-only.
+- [x] Tests: tests/test_shipping.py.
+
+Hand check (not tried live): delete settings.json (or start a fresh copy), start her: does she come out and ask? Not now, then switch Talk to Chel on in settings. Her eyes off.

@@ -20,6 +20,7 @@ import alerts
 import chime
 import claude
 import clips
+import parts
 import shelf
 import system
 import google_calendar
@@ -70,6 +71,8 @@ QLineEdit { padding: 0 16px; placeholder-text-color: #8e8e93; selection-backgrou
 QPushButton:hover { background: #2c2c2e; }
 QPushButton:pressed { background: #3a3a3c; }
 QPushButton:disabled { color: #48484a; }
+QPushButton#main { background: #0a84ff; font-weight: 600; }
+QPushButton#main:hover { background: #409cff; }
 QPushButton#icon { min-width: 36px; max-width: 36px; padding: 0; font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
                    font-size: 14px; }
 QPushButton#play { min-width: 44px; max-width: 44px; min-height: 44px; max-height: 44px; border-radius: 22px; padding: 0;
@@ -90,6 +93,21 @@ def png_bytes(image):
     buffer.open(QIODevice.WriteOnly)
     image.save(buffer, "PNG")
     return bytes(buffer.data())
+
+
+def talking():
+    """Is her AI switched on? Not before you answered the first-start question."""
+    return values["talk"] and values["asked"]
+
+
+def first_cost():
+    """What Yes to "Do you want to talk to me?" means here."""
+    if parts.ready():
+        return "Everything I need is already on this PC."
+    from workshop import SETUPS
+    needed = SETUPS["full" if parts.big_card() else "light"][2]
+    missing = sum(parts.ALL[one].size for one in needed if not parts.ALL[one].there())
+    return f"I'd download {missing / 1e9:.1f} GB for that. You can keep using your PC meanwhile."
 
 
 class Window(Acting, QWidget):
@@ -144,6 +162,11 @@ class Window(Acting, QWidget):
         self.settings_window.chel.quit.connect(lambda: self.pressed.emit("quit"))
         self.settings_window.chel.voice_changed.connect(lambda: self.try_voice())
         self.make_panel()
+        self.talking = talking()  # is her AI switched on (and was the first-start question answered)?
+        self.talk.answered.connect(self.first_answer)
+        if not values["asked"]:
+            self.talk.ask_first(first_cost())
+            QTimer.singleShot(1500, self.come_out)  # she asks by herself
         self.told.connect(self.moment)
         self.fit()
         QGuiApplication.primaryScreen().geometryChanged.connect(self.fit)
@@ -182,10 +205,40 @@ class Window(Acting, QWidget):
             column.addWidget(one)
         self.show_tab("talk")
 
+    # ---------- Her AI switched on or off, and the first-start question ----------
+
+    def first_answer(self, yes):
+        """You answered "Do you want to talk to me?". Yes: she gets the parts that fit this PC by herself."""
+        values["asked"], values["talk"] = True, yes
+        settings.save()
+        if yes and not parts.ready():
+            self.settings_window.components.start_setup("full" if parts.big_card() else "light")
+        if not yes:
+            self.talk.say("OK. You can switch me on later in Settings, Talk to Chel.")
+            self.open_until = time.perf_counter() + 4
+        self.follow_talk()
+
+    def follow_talk(self):
+        """Tell her life when her AI was switched on or off in settings."""
+        now = talking()
+        if now != self.talking:
+            self.talking = now
+            self.pressed.emit("wake" if now else "talk off")
+            self.show_tab(self.view)
+        components = self.settings_window.components
+        if self.off and components.wanted:  # she is getting her parts: how far
+            done, total = components.progress()
+            self.talk.say(f"Getting my parts: {done / 1e9:.1f} of {total / 1e9:.1f} GB. You can keep using your PC.")
+
     def tabs_now(self):
         """The tabs to show now: the Chel tab, Music while something is in a player, Claude while a session is open,
         and the Calendar and System always while their switches are on."""
-        return (["talk"] + (["music"] if self.music.there() else [])
+        chel = talking() or not self.talk.question.isHidden() or self.settings_window.components.wanted
+        others = self.other_tabs()
+        return (["talk"] if chel or not others else []) + others
+
+    def other_tabs(self):
+        return ((["music"] if self.music.there() else [])
                 + (["claude"] if values["claude"] and self.claude.there() else [])
                 + (["calendar"] if values["calendar"] else [])
                 + (["system"] if values["system"] else [])
@@ -433,6 +486,7 @@ class Window(Acting, QWidget):
     def check_around(self):
         """Once a second: is there a fullscreen game, are you still there, and is she on something light?"""
         clips.follow_setting()
+        self.follow_talk()
         hide = presence.fullscreen()
         if hide == self.isVisible():
             if hide and self.open:

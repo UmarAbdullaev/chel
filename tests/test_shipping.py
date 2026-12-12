@@ -1,0 +1,154 @@
+"""Shipping, piece 1 (12 December): "Talk to Chel" and "Her eyes" switches, island-only mode, the first-start question.
+Offscreen, never her real settings, never a real download."""
+
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.insert(0, str(Path(__file__).parents[1] / "code"))
+
+import settings  # noqa: E402
+
+TEMP = Path(tempfile.mkdtemp())
+REAL = settings.FILE
+real_before = REAL.read_bytes() if REAL.exists() else None
+settings.FILE = TEMP / "settings.json"
+
+# ---------- Settings: the question only for a new install ----------
+settings.load()
+assert settings.values["asked"] is False and settings.values["talk"] is True and settings.values["face"] is True
+settings.FILE.write_text(json.dumps({"size": 110}))  # settings from before the question
+settings.load()
+assert settings.values["asked"] is True  # you already have her: she doesn't ask
+settings.FILE.write_text(json.dumps({"asked": False}))
+settings.load()
+assert settings.values["asked"] is False
+assert "talk" in settings.SETTINGS and "face" in settings.SETTINGS and "talk" not in settings.PAGE  # on the Chel page
+
+# ---------- Her window ----------
+from PySide6.QtGui import QImage, QPainter  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+app = QApplication.instance() or QApplication([])
+import parts  # noqa: E402
+import window as window_module  # noqa: E402
+from window import Window  # noqa: E402
+
+settings.values.update(calendar=False, system=False, asked=False, talk=True)
+real_ready, real_card = parts.ready, parts.big_card
+parts.ready, parts.big_card = (lambda: False), (lambda: True)
+try:
+    assert window_module.first_cost().startswith("I'd download ") and "GB" in window_module.first_cost()
+    island = Window()
+    asked = []
+    island.settings_window.components.start_setup = asked.append  # never a real download
+    pressed = []
+    island.pressed.connect(pressed.append)
+    assert not island.talk.question.isHidden() and island.tabs_now() == ["talk"]  # she asks in the Chel tab
+    assert not window_module.talking()  # not before you answered
+
+    # Yes: the parts that fit this PC, by herself
+    island.talk.yes.click()
+    assert settings.values["asked"] and settings.values["talk"] and asked == ["full"] and pressed == ["wake"]
+    assert island.talk.question.isHidden()
+    parts.big_card = lambda: False
+    settings.values["asked"] = False
+    island2 = Window()
+    island2.settings_window.components.start_setup = asked.append
+    island2.talk.answer(True)
+    assert asked[-1] == "light"  # no big NVIDIA card: the light setup
+
+    # Not now: her AI stays off, the island and its tools work
+    settings.values.update(asked=False, talk=True)
+    island3 = Window()
+    gone = []
+    island3.pressed.connect(gone.append)
+    island3.talk.not_now.click()
+    assert settings.values["asked"] and not settings.values["talk"] and gone == []  # it was off already while she asked
+    assert "later in Settings" in island3.talk.label.text()
+    assert island3.tabs_now() == ["talk"]  # nothing else to show: the Chel tab says how to switch her on
+    settings.values["calendar"] = True
+    assert island3.tabs_now() == ["calendar"]  # with other tabs, no Chel tab while her AI is off
+    settings.values["calendar"] = False
+
+    # Island-only: eyes open, no input, no Nap; Settings and Quit stay
+    island3.moment("no ai", "", "")
+    assert island3.bottom.input.isHidden() and island3.bottom.nap.isHidden() and not island3.off
+    assert island3.face.state == "rest" and not island3.face.napping
+    assert "switched off" in island3.talk.label.text()
+    island3.bottom.more.click()
+    island3.bottom.more.click()
+    assert island3.bottom.input.isHidden()  # closing the menu doesn't bring the input back
+    island3.moment("waking", "", "")
+    assert not island3.bottom.input.isHidden() and not island3.bottom.nap.isHidden()
+
+    # Switched on again in settings: her life hears "wake"
+    settings.values["talk"] = True
+    island3.follow_talk()
+    assert gone[-1] == "wake"
+
+    # While she gets her parts, the Chel tab says how far
+    island3.settings_window.components.wanted = "light"
+    island3.settings_window.components.progress = lambda: (1_200_000_000, 1_900_000_000)
+    island3.off = True
+    island3.follow_talk()
+    assert island3.talk.label.text().startswith("Getting my parts: 1.2 of 1.9 GB")
+    shown = []
+    island3.open_settings = shown.append
+    island3.moment("parts", "", "")
+    assert shown == [] and island3.view == "talk"  # she doesn't open Components while she gets them herself
+    island3.settings_window.components.wanted = ""
+    island3.moment("parts", "", "")
+    assert shown == ["components"]
+
+    # "Her eyes" off: a plain island
+    drawn = []
+    island3.face.draw = lambda *a: drawn.append(1)
+    island3.tick()  # one step, so she has a place to be drawn at
+    image = QImage(600, 120, QImage.Format_ARGB32)
+    for on in (True, False):
+        settings.values["face"] = on
+        p = QPainter(image)
+        island3.live.draw(p, 1)
+        p.end()
+    assert drawn == [1]  # drawn with the switch on, not with it off
+    settings.values["face"] = True
+finally:
+    parts.ready, parts.big_card = real_ready, real_card
+
+# ---------- Her life without her AI ----------
+import chel  # noqa: E402
+
+
+class Told:
+    def __init__(self):
+        self.said = []
+        self.settings_window = type("S", (), {"components": type("C", (), {"wanted": ""})()})()
+
+    def tell(self, *what):
+        self.said.append(what[0])
+
+
+chel.window = Told()
+slept, rang = [], []
+real_sleep, real_ring = chel.body.sleep, chel.ring
+chel.body.sleep = lambda: slept.append(1)
+chel.ring = lambda text, asleep: rang.append((text, asleep))
+try:
+    settings.values.update(talk=False, asked=True)
+    chel.wishes.put(("say", "hello"))  # typed to her while it is off: nothing
+    chel.wishes.put(("ring", "Tea"))
+    chel.wishes.put(("quit", ""))
+    assert chel.without_ai() == ("quit", "")
+    assert slept and rang == [("Tea", True)] and chel.window.said == ["no ai", "no ai"]
+    settings.values["talk"] = True
+    chel.wishes.put(("wake", ""))
+    assert chel.without_ai() == ("wake", "")  # switched on: she wakes
+finally:
+    chel.body.sleep, chel.ring = real_sleep, real_ring
+
+assert (REAL.read_bytes() if REAL.exists() else None) == real_before, "her real settings.json changed"
+print("shipping: all good")

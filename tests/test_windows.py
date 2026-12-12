@@ -34,6 +34,7 @@ google_calendar.FILE = FOLDER / "calendar.json"
 google_signin.CLIENT = FOLDER / "google_client.json"
 google_signin.signed_in = lambda: False  # never his real Google sign-in
 settings.values["calendar"] = False  # the older tests expect only the Chel tab; the calendar tests switch it on
+settings.values["asked"] = True  # the first-start question has its own test (first_start)
 settings.values["system"] = False  # the same for the System tab
 
 from PySide6.QtCore import QPoint, Qt  # noqa: E402
@@ -103,6 +104,7 @@ def reset():
     assert settings.values["size"] == settings.START["size"] and settings.values["body"] is True
     assert settings.values["place"] == .2 and settings.values["ai"] == "qwen-4b"
     settings.values["calendar"] = False  # reset switched it back on; the tests after this expect only the Chel tab
+    settings.values["asked"] = True
     settings.values["system"] = False
     made.close()
 
