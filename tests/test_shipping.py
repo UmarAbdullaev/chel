@@ -174,7 +174,8 @@ assert home.move_old(old, new) == []  # only once
 # ---------- Piece 4: cleanup for strangers ----------
 # Voices from films and games are not offered; the ones with a known licence are
 offered = {id for id, part in parts.ALL.items() if part.kind == "voice" and part.offered}
-assert not offered & set(parts.NOT_OFFERED) and {"amy", "cori", "kokoro"} <= offered
+assert not offered & set(parts.NOT_OFFERED) and {"amy", "cori", "kokoro", "vits-piper-en_GB-jarvis-high"} <= offered
+assert parts.NOT_OFFERED == ["glados"]  # Umar: keep Fortune, Clove and Jarvis
 import workshop  # noqa: E402
 
 listed = []
@@ -188,7 +189,7 @@ try:
     listed.clear()
     parts.Part.there = lambda self: self is parts.ALL["glados"]  # a copy that already has one keeps it
     page.make()
-    assert "glados" in listed and "vits-piper-en_GB-jarvis-high" not in listed
+    assert "glados" in listed
 finally:
     workshop.ComponentsPage.part_card, parts.Part.there = real_card, real_there
 
@@ -199,3 +200,18 @@ assert not hasattr(google_signin, "take_client_file")
 
 assert (REAL.read_bytes() if REAL.exists() else None) == real_before, "her real settings.json changed"
 print("shipping: all good")
+
+# ---------- Every light voice as loud as Amy (Umar: "jarvis seems a bit low") ----------
+import numpy as np  # noqa: E402
+import lightvoice  # noqa: E402
+
+t = np.linspace(0, 1, 22050, dtype=np.float32)
+for level in (0.05, 0.1, 0.5):  # a quiet voice like Jarvis, a normal one, a loud one like GLaDOS
+    made = lightvoice.even(level * np.sin(2 * np.pi * 220 * t).astype(np.float32))
+    loud = 20 * np.log10(np.sqrt(np.mean(made[np.abs(made) > 1e-3] ** 2)))
+    assert abs(loud + 19.5) < 1 and np.max(np.abs(made)) <= 1.0 and made.dtype == np.float32, (level, loud)
+whisper = lightvoice.even(0.01 * np.sin(2 * np.pi * 220 * t).astype(np.float32))
+assert abs(np.max(np.abs(whisper)) - 0.01 * lightvoice.MOST_GAIN) < 1e-3  # at most 4 times louder
+assert not lightvoice.even(np.zeros(50, np.float32)).any()  # silence stays silent
+assert np.max(np.abs(lightvoice.even(np.full(100, 1e-4, np.float32)))) <= 1e-4  # no noise blown up
+print("voices: all as loud")

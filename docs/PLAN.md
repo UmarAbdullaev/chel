@@ -1112,9 +1112,21 @@ Piece 3, done:
 
 Piece 4, done:
 - [x] Google: no "How to set it up" or "Choose file…" any more. Her Google app's file stays next to her program, out of git; the installer bundles it. A copy without it says "Google Calendar isn't included in this copy of Chel."
-- [x] Voices: GLaDOS, Jarvis, Clove and Fortune are no longer offered in Components (film/game characters or unknown recordings). A copy that has one keeps it.
+- [x] Voices: GLaDOS is no longer offered in Components (made from Portal). A copy that has it keeps it. Umar keeps Jarvis, Clove and Fortune offered, though they have no licence.
 - [x] docs/THIRD-PARTY.md: what comes with her and what she downloads, with licences.
 - [ ] Umar decides: eSpeak NG is GPL-3.0, so bundling it means sharing Chel's code under a GPL-compatible licence, or downloading eSpeak separately. Ryan and HFC female are non-commercial. Amy/Alan's Mimic 3 licence to check.
 - [ ] Umar decides: the Google app's ID and secret in git, or kept out (now: out).
 
 Note: the memory note "test only with Chel, not Jarvis/Ultron/GLaDOS" is old; the other personalities were removed in "Strip 1 and 2".
+
+Piece 5, the installer, done (12 December):
+- [x] Downloaded with Umar's OK into build/tools (git-ignored): Python 3.12.10 embeddable (python.org, MD5 matches) and Inno Setup 6.7.4 (signature valid, Pyrsys B.V.), unpacked portable.
+- [x] `build/build.py` makes build/out/Chel (own Python, cut packages, code, Google app file, licences, icon) and `build/chel.iss` makes build/out/Chel-Setup-0.1.0.exe: 50 MB. For the user only (no admin), in %LOCALAPPDATA%\Programs\Chel, Start menu entry, "Start Chel" at the end. If she's running, Setup asks to quit her first.
+- [x] Uninstall: her program, Start menu entry, "Start with Windows", search leftovers always go. It asks "Also delete everything Chel saved?" (memories, settings, shelf, clipboard, Google sign-in, downloaded parts); Yes leaves the PC as before. Silent: kept unless /DELETEDATA. Only deletes a folder that is hers.
+- [x] Tests: build/smoke.py (runs inside the built copy), tests/test_installer.py (installs into a temp folder, uninstalls keeping data, then with /DELETEDATA: nothing left).
+- [x] Voices as loud as each other (Umar: "jarvis seems a bit low"): Jarvis was -27 dB, Amy -20, GLaDOS -10; now every sentence is made Amy's loudness, peaks rounded off.
+- [ ] Not tried by hand: run the installer, answer the first question, uninstall.
+- [ ] The installer has the Google app's secret in it (not in git). Not signed: Windows SmartScreen warns strangers ("unknown publisher") until it is signed with a certificate.
+
+Suggestions to review at the end:
+- Components: "Choose a model file…" anywhere on the PC, remembered by path, instead of copying it into the models folder (Umar asked, 12 December).

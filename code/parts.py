@@ -57,9 +57,10 @@ class Part:
         return (self.path / self.needs).exists() if self.needs else self.path.is_file()
 
 
-# Voices made from a film's or a game's character, or from recordings nobody says may be used (shipping, 12 December).
-# Not offered to download, so Chel doesn't hand them out. A copy that already has one keeps using it.
-NOT_OFFERED = ["glados", "vits-piper-en_GB-jarvis-high", "vits-piper-en_US-clove", "vits-piper-en_US-fortune-multi"]
+# Not offered to download, so Chel doesn't hand it out: GLaDOS is made from the Portal games (shipping, 12 December).
+# A copy that already has it keeps using it. Jarvis, Clove and Fortune stay offered (Umar, 12 December), though nobody
+# says what their recordings are (see docs/THIRD-PARTY.md).
+NOT_OFFERED = ["glados"]
 
 
 def piper(name, about, voice, size, check):
