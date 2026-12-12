@@ -1103,3 +1103,9 @@ Piece 2, done:
 - [x] Tests: tests/test_shipping.py (moving, never overwriting, models stay).
 
 Hand check: start her once; her files move to %LOCALAPPDATA%\Chel and she remembers you, the shelf and the clipboard.
+
+Piece 3, done:
+- [x] `build/cut.py`: trims a copy of her packages for the installer (refuses her own .venv). PySide6 keeps only QtCore, QtGui, QtWidgets, the Windows platform and style, and the picture formats she shows (GIF, ICO, JPEG, TIFF, WebP; PNG and BMP are built in). Gone: QML/Quick, Designer and the Qt tools, translations, software OpenGL, other plugins, pip, caches, tests, type stubs.
+- [x] 375 MB → 161 MB. Her 19 GB of models are not bundled: she downloads what fits the PC after "Yes" at the first start.
+- [x] Every code file is used; nothing to remove there.
+- [x] Test: tests/test_cut.py copies her packages, cuts the copy, then starts her pieces from it alone (-S): all of her imports, her pages draw, pictures read and write. About 15 s.
