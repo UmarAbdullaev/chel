@@ -26,7 +26,13 @@ assert not clips.copied("   \n ") and not clips.copied("")
 assert not clips.copied("x" * (clips.LONGEST + 1))
 secret = 'application/x-qt-windows-mime;value="ExcludeClipboardContentFromMonitorProcessing"'
 assert not clips.copied("hunter2", ["text/plain", secret]) and len(clips.items) == 1  # a password manager's copy
-assert not clips.copied("hunter2", ['application/x-qt-windows-mime;value="CanIncludeInClipboardHistory"'])
+asks = 'application/x-qt-windows-mime;value="CanIncludeInClipboardHistory"'
+assert clips.says_no([asks], lambda _: b"\x00\x00\x00\x00")  # a password manager: "don't keep this"
+assert not clips.says_no([asks], lambda _: b"\x01\x00\x00\x00")  # the Snipping Tool: "keep it" (screenshots were skipped)
+assert not clips.says_no(["text/plain"], lambda _: b"")
+assert not clips.copied("hunter2", [asks], no=True)
+assert clips.copied("a screenshot's tag says yes", [asks, 'application/x-qt-windows-mime;value="CanUploadToCloudClipboard"'])
+clips.remove(clips.items[0])
 clips.copied("world", now=200)
 clips.copied("hello", now=300)
 assert [(one.text, one.when) for one in clips.items] == [("hello", 300), ("world", 200)]  # to the top, not twice
@@ -87,7 +93,7 @@ assert clips.short("  a\n\n  b\tc ") == "a b c"
 assert [clips.ago(0, s) for s in (5, 300, 7200, 90000, 3 * 86400)] == ["now", "5 min", "2 h", "yesterday", "3 days"]
 
 # ---------- The tab ----------
-from PySide6.QtCore import QPointF, Qt, QUrl  # noqa: E402
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QMouseEvent  # noqa: E402
 from clips_view import FOOT, PICTURE_ROW, ROW, ClipsView, mime_for  # noqa: E402
 
@@ -132,7 +138,6 @@ click(view.clear_box().center())
 assert clips.items == []
 
 # ---------- Her window: files first, then text, then a picture ----------
-from PySide6.QtCore import QMimeData  # noqa: E402
 from window import Window  # noqa: E402
 
 settings.values["calendar"] = settings.values["system"] = False
@@ -146,6 +151,18 @@ try:
     real.setImage(image)
     island.copied()
     assert clips.items[0].kind == "image"
+    shot = QMimeData()  # what the Snipping Tool puts: a picture, and "yes, keep it in the history"
+    shot.setImageData(image.copy(0, 0, 60, 40))
+    shot.setData(asks, b"\x01\x00\x00\x00")
+    real.setMimeData(shot)
+    island.copied()
+    assert clips.items[0].kind == "image" and len(clips.items[0].png) != len(png)
+    secret_copy = QMimeData()
+    secret_copy.setText("hunter2")
+    secret_copy.setData(asks, b"\x00\x00\x00\x00")
+    real.setMimeData(secret_copy)
+    island.copied()
+    assert clips.items[0].text != "hunter2"
     both = QMimeData()
     both.setUrls([QUrl.fromLocalFile(str(report))])
     both.setText(str(report))

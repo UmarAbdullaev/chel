@@ -288,15 +288,16 @@ class Window(Acting, QWidget):
         if data is None:
             return
         formats = data.formats()
+        no = clips.says_no(formats, data.data)  # a password manager's "don't keep this"
         files = [url.toLocalFile() for url in data.urls() if url.isLocalFile()] if data.hasUrls() else []
         if files:  # files first: Explorer puts their names as text too
-            clips.copied_files(files, formats)
+            clips.copied_files(files, formats, no=no)
         elif data.hasText() and data.text().strip():  # then text: Word and Excel put a picture of it too
-            clips.copied(data.text(), formats)
+            clips.copied(data.text(), formats, no=no)
         elif data.hasImage():
             image = QApplication.clipboard().image()
             if not image.isNull():
-                clips.copied_image(png_bytes(image), formats)
+                clips.copied_image(png_bytes(image), formats, no=no)
 
     # ---------- The shelf: files dragged onto her ----------
 

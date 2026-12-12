@@ -22,7 +22,9 @@ MOST = 10  # things in the list; the oldest goes when a new one comes
 LONGEST = 20_000  # characters; longer text is skipped, it is rarely worth copying again
 BIGGEST = 6_000_000  # bytes of PNG; bigger pictures are skipped, so the saved file stays small
 # What password managers put next to a password, so clipboard histories leave it alone
-PRIVATE = ("ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "Clipboard Viewer Ignore")
+PRIVATE = ("ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore")
+# This one is a yes or a no: 0 from a password manager, 1 from the Snipping Tool (12 December: screenshots were skipped)
+ASKS_HISTORY = "CanIncludeInClipboardHistory"
 
 
 @dataclass
@@ -74,9 +76,19 @@ def follow_setting():
         save()
 
 
-def private(formats):
-    """Does the copy ask not to be remembered? formats: the names Qt gives for what is on the clipboard."""
-    return any(name in one for one in formats for name in PRIVATE)
+def private(formats, says_no=False):
+    """Does the copy ask not to be remembered? formats: the names Qt gives for what is on the clipboard.
+    says_no: its CanIncludeInClipboardHistory is there and says 0 (see history_answer())."""
+    return says_no or any(name in one for one in formats for name in PRIVATE)
+
+
+def says_no(formats, read):
+    """Is CanIncludeInClipboardHistory there with a 0? read(format) gives a format's bytes."""
+    for one in formats:
+        if ASKS_HISTORY in one:
+            value = bytes(read(one))[:4]
+            return len(value) == 4 and int.from_bytes(value, "little") == 0
+    return False
 
 
 def add(clip):
@@ -88,24 +100,24 @@ def add(clip):
     return True
 
 
-def copied(text, formats=(), now=None):
-    """Text was copied. Returns True if it went into the list."""
-    if not text or not text.strip() or len(text) > LONGEST or private(formats):
+def copied(text, formats=(), now=None, no=False):
+    """Text was copied. Returns True if it went into the list. no: it asked not to be kept (see says_no())."""
+    if not text or not text.strip() or len(text) > LONGEST or private(formats, no):
         return False
     return add(Clip("text", time.time() if now is None else now, text=text))
 
 
-def copied_image(png, formats=(), now=None):
+def copied_image(png, formats=(), now=None, no=False):
     """A picture was copied, as PNG bytes."""
-    if not png or len(png) > BIGGEST or private(formats):
+    if not png or len(png) > BIGGEST or private(formats, no):
         return False
     return add(Clip("image", time.time() if now is None else now, png=png))
 
 
-def copied_files(paths, formats=(), now=None):
+def copied_files(paths, formats=(), now=None, no=False):
     """Files were copied, in Explorer for example."""
     paths = [str(one) for one in paths if one]
-    if not paths or private(formats):
+    if not paths or private(formats, no):
         return False
     return add(Clip("files", time.time() if now is None else now, files=paths))
 
